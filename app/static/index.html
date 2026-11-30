@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#075e54" />
+  <title>Jarvisbot</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='46' fill='%23075e54'/><text x='50' y='64' font-size='46' text-anchor='middle' fill='white' font-family='Arial'>J</text></svg>" />
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div class="app" id="app">
+
+    <!-- Sidebar: chat list -->
+    <aside class="sidebar" id="sidebar">
+      <header class="sidebar-header">
+        <div class="avatar avatar-bot">J</div>
+        <div class="header-actions">
+          <button class="icon-btn" id="theme-btn" title="Toggle theme" aria-label="Toggle theme">◐</button>
+          <button class="icon-btn" id="new-chat-btn" title="New chat" aria-label="New chat">+</button>
+        </div>
+      </header>
+
+      <div class="search-wrap">
+        <input id="search" type="search" placeholder="Search or start a new chat" />
+      </div>
+
+      <ul class="chat-list" id="chat-list"></ul>
+    </aside>
+
+    <!-- Main chat panel -->
+    <section class="chat" id="chat">
+      <header class="chat-header">
+        <button class="icon-btn back-btn" id="back-btn" aria-label="Back">←</button>
+        <div class="avatar avatar-bot">J</div>
+        <div class="chat-title">
+          <div class="name" id="chat-name">Jarvisbot</div>
+          <div class="status" id="chat-status">online</div>
+        </div>
+        <div class="menu-wrap">
+          <button class="icon-btn" id="menu-btn" aria-label="Chat menu">⋮</button>
+          <div class="menu" id="menu" hidden>
+            <button data-action="rename">Rename chat</button>
+            <button data-action="export">Export chat</button>
+            <button data-action="clear">Clear messages</button>
+            <button data-action="delete" class="danger">Delete chat</button>
+          </div>
+        </div>
+      </header>
+
+      <main class="messages" id="messages"></main>
+
+      <footer class="composer">
+        <textarea id="input" rows="1" placeholder="Message Jarvisbot"></textarea>
+        <button class="send-btn" id="send-btn" aria-label="Send">➤</button>
+      </footer>
+    </section>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
