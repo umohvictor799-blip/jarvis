@@ -6,6 +6,11 @@ import os
 AI_GATEWAY_API_KEY = os.environ.get("AI_GATEWAY_API_KEY", "")
 AI_GATEWAY_MODEL = os.environ.get("AI_GATEWAY_MODEL", "google/gemini-2.5-flash")
 
+# Groq (free tier, OpenAI-compatible). Used when set and no gateway key is set.
+GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
+GROQ_MODEL = os.environ.get("GROQ_MODEL", "llama-3.3-70b-versatile")
+GROQ_TIMEOUT = float(os.environ.get("GROQ_TIMEOUT", "25"))
+
 # Gemini direct API, used only if no gateway key is set.
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
