@@ -186,6 +186,7 @@
     ];
 
     if (msg.error) {
+      bubbleChildren.push(el("div", { class: "error-text", text: msg.error }));
       bubbleChildren.push(el("button", { class: "retry-btn", text: "Retry" }));
     }
 
@@ -257,11 +258,16 @@
       .slice(-MAX_HISTORY)
       .map(({ role, content }) => ({ role, content }));
 
+    // Give up after 30 seconds so the user sees an error and can retry, instead of waiting forever.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 30000);
+
     try {
       const response = await fetch(API_CHAT, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ messages: history }),
+        signal: controller.signal,
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
@@ -272,8 +278,11 @@
       chat.messages.push({ id: uid(), role: "assistant", content: data.reply, time: Date.now() });
     } catch (err) {
       // Keep the user's message and mark it as failed so they can retry it.
-      userMsg.error = String(err.message || err);
+      userMsg.error = err.name === "AbortError"
+        ? "No reply after 30 seconds. Tap Retry."
+        : String(err.message || err);
     } finally {
+      clearTimeout(timer);
       pending.delete(chat.id);
       saveState();
       renderAll();

@@ -1,7 +1,7 @@
-"""Picks the model backend: Gemini when a key is set, otherwise local Ollama."""
+"""Picks the model backend: Vercel AI Gateway, then Gemini, then local Ollama."""
 
-from app import gemini_client, ollama_client
-from app.config import GEMINI_API_KEY, JARVISBOT_MODEL
+from app import gateway_client, gemini_client, ollama_client
+from app.config import AI_GATEWAY_API_KEY, GEMINI_API_KEY, JARVISBOT_MODEL
 
 
 class LLMError(RuntimeError):
@@ -9,13 +9,23 @@ class LLMError(RuntimeError):
 
 
 def backend_name() -> str:
-    return "gemini" if GEMINI_API_KEY else "ollama"
+    if AI_GATEWAY_API_KEY:
+        return "ai-gateway"
+    if GEMINI_API_KEY:
+        return "gemini"
+    return "ollama"
 
 
 def generate(messages: list[dict]) -> str:
     try:
+        if AI_GATEWAY_API_KEY:
+            return gateway_client.chat(messages)
         if GEMINI_API_KEY:
             return gemini_client.chat(messages)
         return ollama_client.chat(JARVISBOT_MODEL, messages)
-    except (gemini_client.GeminiError, ollama_client.OllamaError) as exc:
+    except (
+        gateway_client.GatewayError,
+        gemini_client.GeminiError,
+        ollama_client.OllamaError,
+    ) as exc:
         raise LLMError(str(exc)) from exc

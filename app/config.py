@@ -2,7 +2,11 @@
 
 import os
 
-# Gemini (free tier). When this key is set, Jarvisbot uses Gemini instead of Ollama.
+# Vercel AI Gateway. When this key is set, Jarvisbot uses the gateway (hosted deploy).
+AI_GATEWAY_API_KEY = os.environ.get("AI_GATEWAY_API_KEY", "")
+AI_GATEWAY_MODEL = os.environ.get("AI_GATEWAY_MODEL", "google/gemini-2.5-flash")
+
+# Gemini direct API, used only if no gateway key is set.
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
 
@@ -14,6 +18,9 @@ JARVISBOT_MODEL = os.environ.get("JARVISBOT_MODEL", "llama3.2")
 
 # Seconds to wait for Ollama before giving up.
 OLLAMA_TIMEOUT = float(os.environ.get("OLLAMA_TIMEOUT", "120"))
+
+# Seconds to wait for the hosted AI Gateway. Kept under the Vercel function limit.
+GATEWAY_TIMEOUT = float(os.environ.get("GATEWAY_TIMEOUT", "45"))
 
 # System prompt that sets Jarvisbot's behaviour. Edit freely.
 SYSTEM_PROMPT = os.environ.get(
