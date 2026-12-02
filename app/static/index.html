@@ -8,9 +8,20 @@
   <meta name="theme-color" content="#075e54" />
   <title>Jarvisbot</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='46' fill='%23075e54'/><text x='50' y='64' font-size='46' text-anchor='middle' fill='white' font-family='Arial'>J</text></svg>" />
+  <link rel="manifest" href="/static/manifest.json" />
+  <link rel="apple-touch-icon" href="/static/icon.svg" />
   <link rel="stylesheet" href="/static/style.css" />
 </head>
 <body>
+  <!-- Loading screen: slides the name in, then fades away on its own -->
+  <div class="splash" id="splash" aria-hidden="true">
+    <div class="splash-word">
+      <span style="--i:0">j</span><span style="--i:1">a</span><span style="--i:2">r</span><span style="--i:3">v</span><span style="--i:4">i</span><span style="--i:5">s</span><span style="--i:6">b</span><span style="--i:7">o</span><span style="--i:8">t</span>
+    </div>
+    <div class="splash-tag">your personal AI</div>
+    <div class="splash-bar"><span></span></div>
+  </div>
+
   <div class="app" id="app">
 
     <!-- Sidebar: chat list -->
@@ -18,8 +29,7 @@
       <header class="sidebar-header">
         <h1 class="title-large">Chats</h1>
         <div class="header-actions">
-          <button class="icon-btn" id="theme-btn" title="Toggle theme" aria-label="Toggle theme">◐</button>
-          <button class="icon-btn" id="new-chat-btn" title="New chat" aria-label="New chat">+</button>
+          <button class="icon-btn" id="settings-btn" title="Settings" aria-label="Settings">⚙</button>
         </div>
       </header>
 
@@ -39,6 +49,7 @@
           <div class="name" id="chat-name">Jarvisbot</div>
           <div class="status" id="chat-status">online</div>
         </div>
+        <button class="icon-btn" id="call-btn" title="Voice call" aria-label="Voice call">📞</button>
         <div class="menu-wrap">
           <button class="icon-btn" id="menu-btn" aria-label="Chat menu">⋮</button>
           <div class="menu" id="menu" hidden>
@@ -53,10 +64,49 @@
       <main class="messages" id="messages"></main>
 
       <footer class="composer">
-        <textarea id="input" rows="1" placeholder="Message Jarvisbot"></textarea>
+        <div class="attach-bar" id="attach-bar" hidden>
+          <img id="attach-thumb" alt="Photo to send" />
+          <span class="attach-label">Photo ready to send</span>
+          <button class="icon-btn" id="attach-clear" aria-label="Remove photo">✕</button>
+        </div>
+        <button class="icon-btn attach-btn" id="attach-btn" aria-label="Add photo or create picture" title="Add">+</button>
+        <textarea id="input" rows="1" placeholder="massage"></textarea>
         <button class="send-btn" id="send-btn" aria-label="Send">➤</button>
       </footer>
     </section>
+  </div>
+
+  <!-- Hidden file pickers: camera opens the phone camera, gallery opens photos -->
+  <input type="file" id="file-camera" accept="image/*" capture="environment" hidden />
+  <input type="file" id="file-gallery" accept="image/*" hidden />
+
+  <!-- Voice call screen: full screen, opened from the call button in the chat header -->
+  <div class="call" id="call" hidden>
+    <div class="call-top">
+      <div class="call-kicker">Voice call</div>
+      <div class="call-time" id="call-time">00:00</div>
+    </div>
+    <div class="call-middle">
+      <div class="call-avatar">J</div>
+      <div class="call-name">Jarvisbot</div>
+      <div class="call-status" id="call-status"></div>
+      <div class="call-lines" id="call-lines"></div>
+    </div>
+    <div class="call-controls">
+      <button class="call-btn" id="call-mute" type="button" aria-pressed="false"><span class="round">🎙</span><span class="label">Mute</span></button>
+      <button class="call-btn call-end" id="call-end" type="button"><span class="round">📞</span><span class="label">End</span></button>
+    </div>
+  </div>
+
+  <!-- Sheet: settings, dashboard, saved ideas, add photo, create picture -->
+  <div class="sheet" id="sheet" hidden>
+    <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+      <header class="sheet-head">
+        <h2 id="sheet-title"></h2>
+        <button class="icon-btn" id="sheet-close" aria-label="Close">✕</button>
+      </header>
+      <div class="sheet-body" id="sheet-body"></div>
+    </div>
   </div>
 
   <script src="/static/app.js"></script>

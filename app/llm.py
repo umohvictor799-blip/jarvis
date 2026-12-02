@@ -18,15 +18,16 @@ def backend_name() -> str:
     return "ollama"
 
 
-def generate(messages: list[dict]) -> str:
+def generate(messages: list[dict]) -> tuple[str, int | None]:
+    """Return (reply text, tokens used or None when the backend does not report it)."""
     try:
         if AI_GATEWAY_API_KEY:
-            return gateway_client.chat(messages)
+            return gateway_client.chat(messages), None
         if GROQ_API_KEY:
             return groq_client.chat(messages)
         if GEMINI_API_KEY:
-            return gemini_client.chat(messages)
-        return ollama_client.chat(JARVISBOT_MODEL, messages)
+            return gemini_client.chat(messages), None
+        return ollama_client.chat(JARVISBOT_MODEL, messages), None
     except (
         gateway_client.GatewayError,
         groq_client.GroqError,

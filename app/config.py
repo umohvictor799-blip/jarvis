@@ -10,6 +10,8 @@ AI_GATEWAY_MODEL = os.environ.get("AI_GATEWAY_MODEL", "google/gemini-2.5-flash")
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
 GROQ_MODEL = os.environ.get("GROQ_MODEL", "llama-3.3-70b-versatile")
 GROQ_TIMEOUT = float(os.environ.get("GROQ_TIMEOUT", "25"))
+# Groq model that can read photos. Used only when a message includes a photo.
+GROQ_VISION_MODEL = os.environ.get("GROQ_VISION_MODEL", "qwen/qwen3.8-27b")
 
 # Gemini direct API, used only if no gateway key is set.
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
@@ -27,9 +29,18 @@ OLLAMA_TIMEOUT = float(os.environ.get("OLLAMA_TIMEOUT", "120"))
 # Seconds to wait for the hosted AI Gateway. Kept under the Vercel function limit.
 GATEWAY_TIMEOUT = float(os.environ.get("GATEWAY_TIMEOUT", "45"))
 
+# Neon Postgres (added through Vercel). Holds long-term memory about the user. Off when unset.
+DATABASE_URL = os.environ.get("DATABASE_URL", "")
+
+# ElevenLabs text-to-speech for the call voice. Off when either value is unset.
+ELEVENLABS_API_KEY = os.environ.get("ELEVENLABS_API_KEY", "")
+ELEVENLABS_VOICE_ID = os.environ.get("ELEVENLABS_VOICE_ID", "")  # the "Victor-Friendly" voice
+ELEVENLABS_MODEL = os.environ.get("ELEVENLABS_MODEL", "eleven_turbo_v2_5")
+
 # System prompt that sets Jarvisbot's behaviour. Edit freely.
 SYSTEM_PROMPT = os.environ.get(
     "JARVISBOT_SYSTEM_PROMPT",
     "You are Jarvisbot, a helpful personal AI assistant. "
+    "Address the user as \"Master Victor\". "
     "Be clear, concise and honest. If you are unsure, say so.",
 )

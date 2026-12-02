@@ -16,9 +16,12 @@ class GroqError(RuntimeError):
     """Raised when Groq is unreachable or returns an error."""
 
 
-def chat(messages: list[dict]) -> str:
-    """Send a conversation to Groq and return the reply text."""
-    payload = json.dumps({"model": GROQ_MODEL, "messages": messages}).encode("utf-8")
+def chat(messages: list[dict], model: str | None = None) -> tuple[str, int | None]:
+    """Send a conversation to Groq. Returns (reply text, total tokens used or None).
+
+    `model` overrides the default text model, for example the vision model for photos.
+    """
+    payload = json.dumps({"model": model or GROQ_MODEL, "messages": messages}).encode("utf-8")
 
     request = urllib.request.Request(
         GROQ_URL,
@@ -42,6 +45,10 @@ def chat(messages: list[dict]) -> str:
         raise GroqError(f"Could not reach Groq ({exc.reason})") from exc
 
     try:
-        return body["choices"][0]["message"]["content"]
+        reply = body["choices"][0]["message"]["content"]
     except (KeyError, IndexError, TypeError) as exc:
         raise GroqError(f"Groq gave no reply: {body!r}") from exc
+
+    # Total tokens used by this request, so the app can show usage.
+    tokens = (body.get("usage") or {}).get("total_tokens")
+    return reply, tokens

@@ -1,10 +1,38 @@
-/* Jarvisbot chat front end. Chats are stored in this browser (localStorage). */
+/* Jarvisbot chat front end. Chats, ideas, usage, look settings and photos are stored in this browser (localStorage). */
 
 (() => {
   const STORAGE_KEY = "jarvisbot.state.v1";
   const THEME_KEY = "jarvisbot.theme";
+  const LOOK_KEY = "jarvisbot.look.v1";
   const API_CHAT = "/chat";
   const MAX_HISTORY = 40; // messages sent to the server per request
+  const MAX_TEXT = 8000;  // the server accepts at most this many characters per message
+
+  // Colours the user can change in Settings, and the CSS variable each one sets.
+  const DEFAULT_LOOK = {
+    header: "#075e54",
+    bubbleOut: "#caf5be",
+    bubbleIn: "#ffffff",
+    accent: "#00a884",
+    chatBg: "#efeae2",
+  };
+  const LOOK_VARS = {
+    header: "--header",
+    bubbleOut: "--bubble-out",
+    bubbleIn: "--bubble-in",
+    accent: "--accent",
+    chatBg: "--chat-bg",
+  };
+  const LOOK_LABELS = {
+    header: "Header colour",
+    bubbleOut: "Your message colour",
+    bubbleIn: "Jarvisbot message colour",
+    accent: "Buttons and accent",
+    chatBg: "Chat wallpaper colour",
+  };
+
+  // "create a picture of a fox", "draw me a sunset", "generate an image of ..."
+  const PICTURE_REQUEST = /^\s*(?:please\s+)?(?:create|draw|generate|make|paint)\s+(?:me\s+)?(?:a|an|some)?\s*(?:picture|image|photo|drawing|painting|illustration)s?\s+(?:of|showing|with)?\s*(.+)$/i;
 
   // ---------- State ----------
 
@@ -17,22 +45,85 @@
   function loadState() {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-      if (saved && Array.isArray(saved.chats) && saved.chats.length) return saved;
+      if (saved && Array.isArray(saved.chats) && saved.chats.length) {
+        saved.ideas = Array.isArray(saved.ideas) ? saved.ideas : [];
+        saved.allowance = Number(saved.allowance) || 0;
+        saved.calls = Array.isArray(saved.calls) ? saved.calls : [];
+        return saved;
+      }
     } catch (_) { /* fall through to a fresh state */ }
     const chat = freshChat();
-    return { chats: [chat], activeId: chat.id };
+    return { chats: [chat], activeId: chat.id, ideas: [], allowance: 0, usage: null, calls: [] };
   }
 
   let state = loadState();
 
+  // Photos are stored as small thumbnails. If storage is full, drop the photos and keep the text.
+  function stripPhotos() {
+    for (const chat of state.chats) {
+      for (const msg of chat.messages) {
+        if (msg.image && msg.image.startsWith("data:")) delete msg.image;
+      }
+    }
+  }
+
   function saveState() {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (_) {
+      stripPhotos();
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (_) { /* storage blocked; the chat still works for this visit */ }
+    }
   }
 
   const activeChat = () => state.chats.find((c) => c.id === state.activeId) || state.chats[0];
 
   // Sending indicator per chat, so switching chats mid-reply is safe.
   const pending = new Set();
+
+  // A photo chosen but not sent yet: { thumb, full } as JPEG data URLs.
+  let pendingPhoto = null;
+
+  // ---------- Look (colours) ----------
+
+  function loadLook() {
+    try {
+      const value = JSON.parse(localStorage.getItem(LOOK_KEY));
+      return value && typeof value === "object" ? value : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  let look = loadLook();
+
+  function saveLook(value) {
+    try {
+      localStorage.setItem(LOOK_KEY, JSON.stringify(value));
+    } catch (_) { /* ignore: colours simply reset on next visit */ }
+  }
+
+  // Dark text on light header colours, white text on dark ones.
+  function readableOn(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    const r = (n >> 16) & 255;
+    const g = (n >> 8) & 255;
+    const b = n & 255;
+    const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    return luminance > 0.6 ? "#111b21" : "#ffffff";
+  }
+
+  function applyLook(values) {
+    const style = document.documentElement.style;
+    for (const [key, cssVar] of Object.entries(LOOK_VARS)) {
+      if (values[key]) style.setProperty(cssVar, values[key]);
+      else style.removeProperty(cssVar);
+    }
+    if (values.header) style.setProperty("--header-text", readableOn(values.header));
+    else style.removeProperty("--header-text");
+  }
 
   // ---------- Elements ----------
 
@@ -46,6 +137,13 @@
   const menu = $("menu");
   const chatNameEl = $("chat-name");
   const chatStatusEl = $("chat-status");
+  const sheet = $("sheet");
+  const sheetTitle = $("sheet-title");
+  const sheetBody = $("sheet-body");
+  const attachBar = $("attach-bar");
+  const attachThumb = $("attach-thumb");
+  const fileCamera = $("file-camera");
+  const fileGallery = $("file-gallery");
 
   // ---------- Helpers ----------
 
@@ -78,7 +176,50 @@
     const last = chat.messages[chat.messages.length - 1];
     if (!last) return "No messages yet";
     const prefix = last.role === "user" ? "You: " : "";
-    return prefix + last.content.replace(/\s+/g, " ").slice(0, 60);
+    return prefix + (last.content || "Photo").replace(/\s+/g, " ").slice(0, 60);
+  }
+
+  // Token usage for today, kept in this browser. Resets when the date changes.
+  function todayKey() {
+    const d = new Date();
+    return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+  }
+
+  function usageToday() {
+    const day = todayKey();
+    if (!state.usage || state.usage.day !== day) {
+      state.usage = { day, tokens: 0, requests: 0, models: {} };
+    }
+    state.usage.models = state.usage.models || {};
+    return state.usage;
+  }
+
+  // Pictures are made by Pollinations: no key needed, free, limited per visitor.
+  function pictureUrl(prompt) {
+    const seed = Math.floor(Math.random() * 1000000);
+    return `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=768&height=768&seed=${seed}`;
+  }
+
+  // Shrink a picture file to a JPEG data URL no bigger than maxSide pixels.
+  function compressImage(file, maxSide, quality) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        URL.revokeObjectURL(url);
+        resolve(canvas.toDataURL("image/jpeg", quality));
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error("That file is not a picture Jarvisbot can read."));
+      };
+      img.src = url;
+    });
   }
 
   // ---------- Rendering: sidebar ----------
@@ -132,14 +273,18 @@
     chatStatusEl.textContent = pending.has(chat.id) ? "typing…" : "online";
   }
 
-  function renderMessages(scrollToEnd = true) {
+  // `force` scrolls to the newest message (used when the user sends). Otherwise the
+  // list keeps the user's place, unless they were already at the bottom.
+  function renderMessages(force = false) {
     const chat = activeChat();
+    const previousTop = messagesEl.scrollTop;
+    const wasNearBottom = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 80;
     messagesEl.innerHTML = "";
 
     if (!chat.messages.length) {
       messagesEl.append(el("div", {
         class: "welcome",
-        text: "Messages with Jarvisbot are saved in this browser. Say hello to get started.",
+        text: "Messages with Jarvisbot are saved in this browser. Say hello, send a photo with +, or ask for a picture.",
       }));
     }
 
@@ -161,7 +306,8 @@
       ]));
     }
 
-    if (scrollToEnd) messagesEl.scrollTop = messagesEl.scrollHeight;
+    if (force || wasNearBottom) messagesEl.scrollTop = messagesEl.scrollHeight;
+    else messagesEl.scrollTop = previousTop;
   }
 
   function renderBubble(msg, chat, index) {
@@ -179,11 +325,31 @@
       }));
     }
 
-    const bubbleChildren = [
-      el("div", { class: "text", text: msg.content }),
-      el("div", { class: "footer" }, footerParts),
-      el("button", { class: "copy-btn", text: "Copy", title: "Copy message" }),
-    ];
+    const bubbleChildren = [];
+
+    if (msg.image) {
+      const photo = el("img", { class: "photo", src: msg.image, alt: isUser ? "Your photo" : "Picture" });
+      photo.addEventListener("error", () => {
+        photo.replaceWith(el("div", { class: "photo-fail", text: "This picture could not load. Try again." }));
+      });
+      bubbleChildren.push(photo);
+    }
+
+    if (msg.content) bubbleChildren.push(el("div", { class: "text", text: msg.content }));
+    bubbleChildren.push(el("div", { class: "footer" }, footerParts));
+
+    if (!msg.error) {
+      const saved = state.ideas.some((i) => i.text === msg.content);
+      bubbleChildren.push(el("div", { class: "actions" }, [
+        el("button", { class: "act-btn", type: "button", text: "Copy", "data-act": "copy" }),
+        el("button", {
+          class: "act-btn",
+          type: "button",
+          text: saved ? "Saved ✓" : "Save idea",
+          "data-act": "save",
+        }),
+      ]));
+    }
 
     if (msg.error) {
       bubbleChildren.push(el("div", { class: "error-text", text: msg.error }));
@@ -192,17 +358,32 @@
 
     const row = el("div", { class: rowClass }, [el("div", { class: "bubble" }, bubbleChildren)]);
 
-    row.querySelector(".copy-btn").addEventListener("click", () => {
+    row.querySelector('[data-act="copy"]')?.addEventListener("click", () => {
       navigator.clipboard?.writeText(msg.content);
+    });
+
+    row.querySelector('[data-act="save"]')?.addEventListener("click", () => {
+      if (!msg.content || state.ideas.some((i) => i.text === msg.content)) return;
+      state.ideas.unshift({
+        id: uid(),
+        text: msg.content,
+        from: isUser ? "You" : "Jarvisbot",
+        chat: chat.title,
+        time: Date.now(),
+      });
+      saveState();
+      renderAll();
     });
 
     const retry = row.querySelector(".retry-btn");
     if (retry) {
       retry.addEventListener("click", () => {
-        // Drop the failed message and resend its text.
-        chat.messages.splice(index, 1);
+        // Drop the failed message and resend its text (and photo, if it had one).
+        const failed = chat.messages.splice(index, 1)[0];
         saveState();
-        input.value = msg.content;
+        input.value = failed.content;
+        if (failed.image && failed.image.startsWith("data:")) pendingPhoto = { thumb: failed.image, full: failed.image };
+        renderAttachBar();
         send();
       });
     }
@@ -210,10 +391,16 @@
     return row;
   }
 
-  function renderAll() {
+  function renderAll(force = false) {
     renderList();
     renderHeader();
-    renderMessages();
+    renderMessages(force);
+  }
+
+  // Shows the chosen photo above the composer until it is sent or removed.
+  function renderAttachBar() {
+    attachBar.hidden = !pendingPhoto;
+    attachThumb.src = pendingPhoto ? pendingPhoto.thumb : "";
   }
 
   // ---------- Actions ----------
@@ -222,7 +409,7 @@
     state.activeId = id;
     saveState();
     app.classList.add("show-chat");
-    renderAll();
+    renderAll(true);
     input.focus();
   }
 
@@ -232,31 +419,90 @@
     state.activeId = chat.id;
     saveState();
     app.classList.add("show-chat");
-    renderAll();
+    renderAll(true);
     input.focus();
+  }
+
+  // Adds a picture made from a prompt. No model call: the image comes straight from Pollinations.
+  function sendPicture(userText, prompt) {
+    const chat = activeChat();
+    chat.messages.push({ id: uid(), role: "user", content: userText, time: Date.now(), status: "read" });
+    chat.messages.push({
+      id: uid(),
+      role: "assistant",
+      content: `Here is your picture of ${prompt}.`,
+      image: pictureUrl(prompt),
+      time: Date.now(),
+    });
+    if (chat.title === "New chat") chat.title = prompt.slice(0, 32);
+    saveState();
+    renderAll(true);
+    respond(`Here is your picture of ${prompt}.`);
+  }
+
+  // Short excerpts from the three most recently active other chats, sent with each request.
+  function buildRecall(current) {
+    const lastTime = (c) => (c.messages.length ? c.messages[c.messages.length - 1].time || 0 : 0);
+    const others = state.chats
+      .filter((c) => c.id !== current.id && c.messages.some((m) => !m.error && m.content))
+      .sort((a, b) => lastTime(b) - lastTime(a))
+      .slice(0, 3);
+    const lines = [];
+    for (const chat of others) {
+      lines.push(`Chat "${chat.title}":`);
+      chat.messages
+        .filter((m) => !m.error && m.content)
+        .slice(-4)
+        .forEach((m) => lines.push(`- ${m.role === "user" ? "User" : "Jarvisbot"}: ${m.content.slice(0, 200)}`));
+    }
+    return lines.join("\n").slice(0, 3500) || null;
   }
 
   async function send() {
     const text = input.value.trim();
-    if (!text) return;
+    const photo = pendingPhoto;
+    if (!text && !photo) return;
 
     const chat = activeChat();
     if (pending.has(chat.id)) return;
 
     input.value = "";
     autoGrow();
+    pendingPhoto = null;
+    renderAttachBar();
 
-    const userMsg = { id: uid(), role: "user", content: text, time: Date.now(), status: "sent" };
+    // "create a picture of a fox" is answered with a picture, not a model reply.
+    const request = !photo && text.match(PICTURE_REQUEST);
+    if (request) {
+      sendPicture(text, request[1].replace(/\s+/g, " ").trim());
+      return;
+    }
+
+    // Photo-only messages keep empty text in the chat; the model is asked to describe it.
+    const userMsg = {
+      id: uid(),
+      role: "user",
+      content: text,
+      time: Date.now(),
+      status: "sent",
+      image: photo ? photo.thumb : undefined,
+    };
     chat.messages.push(userMsg);
-    if (chat.title === "New chat") chat.title = text.slice(0, 32);
+    if (chat.title === "New chat") chat.title = (text || "Photo").slice(0, 32);
     pending.add(chat.id);
     saveState();
-    renderAll();
+    renderAll(true);
 
     const history = chat.messages
       .filter((m) => !m.error)
       .slice(-MAX_HISTORY)
-      .map(({ role, content }) => ({ role, content }));
+      .map(({ role, content }) => ({ role, content: (content || "Photo").slice(0, MAX_TEXT) }));
+
+    if (photo) {
+      const last = history[history.length - 1];
+      last.content = text || "Describe this picture.";
+      last.image = photo.full;
+    }
 
     // Give up after 30 seconds so the user sees an error and can retry, instead of waiting forever.
     const controller = new AbortController();
@@ -266,32 +512,359 @@
       const response = await fetch(API_CHAT, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: history }),
+        body: JSON.stringify({ messages: history, context: buildRecall(chat) }),
         signal: controller.signal,
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error(data.detail || `Server error ${response.status}`);
+        // FastAPI sends a list of problems for bad requests; show them as readable text.
+        const detail = typeof data.detail === "string"
+          ? data.detail
+          : Array.isArray(data.detail)
+            ? data.detail.map((d) => `${(d.loc || []).slice(-1)[0] || "request"}: ${d.msg}`).join("; ")
+            : null;
+        throw new Error(detail || `Server error ${response.status}`);
       }
 
       userMsg.status = "read";
       chat.messages.push({ id: uid(), role: "assistant", content: data.reply, time: Date.now() });
+      respond(data.reply);
+
+      const usage = usageToday();
+      usage.requests += 1;
+      if (typeof data.tokens === "number") usage.tokens += data.tokens;
+      if (data.model) usage.models[data.model] = (usage.models[data.model] || 0) + 1;
     } catch (err) {
       // Keep the user's message and mark it as failed so they can retry it.
       userMsg.error = err.name === "AbortError"
         ? "No reply after 30 seconds. Tap Retry."
         : String(err.message || err);
+      respond("Sorry, I could not reply. Please try again.");
     } finally {
       clearTimeout(timer);
       pending.delete(chat.id);
       saveState();
-      renderAll();
+      renderAll(false);
     }
   }
 
   function autoGrow() {
     input.style.height = "auto";
     input.style.height = Math.min(input.scrollHeight, 140) + "px";
+  }
+
+  // Called when the camera or gallery picker returns a file.
+  async function onPhotoChosen(file) {
+    if (!file) return;
+    try {
+      const full = await compressImage(file, 1024, 0.8);
+      const thumb = await compressImage(file, 360, 0.7);
+      pendingPhoto = { full, thumb };
+      renderAttachBar();
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      fileCamera.value = "";
+      fileGallery.value = "";
+    }
+  }
+
+  // ---------- Sheets: settings, dashboard, saved ideas, add photo, create picture ----------
+
+  function openSheet(title, build) {
+    sheetTitle.textContent = title;
+    sheetBody.innerHTML = "";
+    build(sheetBody);
+    sheet.hidden = false;
+  }
+
+  function closeSheet() {
+    sheet.hidden = true;
+    sheetBody.innerHTML = "";
+  }
+
+  function statCard(label, value) {
+    return el("div", { class: "stat" }, [
+      el("div", { class: "stat-label", text: label }),
+      el("div", { class: "stat-value", text: value }),
+    ]);
+  }
+
+  const fmt = (n) => Number(n).toLocaleString();
+
+  // A titled block inside the Settings sheet.
+  function sectionBox(title, parent) {
+    const box = el("div", { class: "settings-section" });
+    box.append(el("h3", { class: "section-title", text: title }));
+    parent.append(box);
+    return box;
+  }
+
+  function currentTheme() {
+    return document.documentElement.getAttribute("data-theme") || "light";
+  }
+
+  function themeLabel() {
+    return currentTheme() === "dark" ? "Switch to light mode" : "Switch to dark mode";
+  }
+
+  // Token usage for today, shown at the top of Settings.
+  function buildDashboard(body) {
+    const usage = usageToday();
+    const allowance = state.allowance;
+    const left = allowance ? Math.max(allowance - usage.tokens, 0) : null;
+    const percent = allowance ? Math.min(100, Math.round((usage.tokens / allowance) * 100)) : 0;
+
+    body.append(
+      statCard("Used today", `${fmt(usage.tokens)} tokens`),
+      statCard("Requests today", fmt(usage.requests)),
+      statCard("Daily allowance", allowance ? `${fmt(allowance)} tokens` : "Not set. Add it below"),
+      statCard("Left today", left === null ? "Not set" : `${fmt(left)} tokens`),
+    );
+
+    if (allowance) {
+      const fill = el("div", { class: "bar-fill" });
+      fill.style.width = percent + "%";
+      body.append(el("div", { class: "bar" }, [fill]));
+    }
+
+    const models = Object.entries(usage.models || {});
+    body.append(el("p", {
+      class: "muted small",
+      text: models.length
+        ? "Models used today: " + models.map(([name, n]) => `${name} (${n})`).join(", ")
+        : "No replies yet today.",
+    }));
+
+    const callsToday = state.calls.filter((c) => c.at >= new Date().setHours(0, 0, 0, 0));
+    body.append(statCard("Voice calls today", fmt(callsToday.length)));
+    if (state.calls.length) {
+      body.append(el("p", {
+        class: "muted small",
+        text: "Recent calls: " + state.calls.slice(0, 5).map((c) =>
+          `${new Date(c.at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}, ` +
+          `${formatCallTime(c.seconds * 1000)}, ${c.turns} ${c.turns === 1 ? "turn" : "turns"}`
+        ).join(" · "),
+      }));
+    }
+
+    body.append(el("p", {
+      class: "muted small",
+      text: "Groq does not tell Jarvisbot how much credit you have left, so these numbers count what " +
+        "this browser has used. Set your daily allowance from your Groq plan below, and check " +
+        "your real balance at console.groq.com.",
+    }));
+  }
+
+  // Saved ideas list, shown inside the Settings sheet.
+  function renderIdeas(container) {
+    container.querySelectorAll(".idea, .muted-note").forEach((node) => node.remove());
+
+    if (!state.ideas.length) {
+      container.append(el("p", { class: "muted small muted-note", text: "Nothing saved yet. Tap \"Save idea\" under any message." }));
+      return;
+    }
+
+    for (const idea of state.ideas) {
+      const copy = el("button", { class: "act-btn", type: "button", text: "Copy" });
+      copy.addEventListener("click", () => navigator.clipboard?.writeText(idea.text));
+
+      const remove = el("button", { class: "act-btn danger", type: "button", text: "Delete" });
+      remove.addEventListener("click", () => {
+        state.ideas = state.ideas.filter((i) => i.id !== idea.id);
+        saveState();
+        renderIdeas(container);
+      });
+
+      container.append(el("div", { class: "idea" }, [
+        el("div", { class: "idea-text", text: idea.text }),
+        el("div", {
+          class: "idea-meta muted small",
+          text: `${idea.from} · ${idea.chat} · ${new Date(idea.time).toLocaleString()}`,
+        }),
+        el("div", { class: "actions" }, [copy, remove]),
+      ]));
+    }
+  }
+
+  function openSettings() {
+    openSheet("Settings", (body) => {
+      // Usage numbers first, then colours and allowance, then theme and saved ideas.
+      buildDashboard(sectionBox("Usage today", body));
+
+      const current = { ...DEFAULT_LOOK, ...look };
+      const inputs = {};
+      const form = el("form", { class: "settings" });
+      body.append(el("h3", { class: "section-title", text: "Colours and allowance" }));
+
+      // Current colours are read from the inputs, so the preview follows every change.
+      const collect = () => {
+        const values = {};
+        for (const key of Object.keys(inputs)) values[key] = inputs[key].value;
+        return values;
+      };
+
+      for (const key of Object.keys(LOOK_LABELS)) {
+        const input = el("input", { type: "color", value: current[key] });
+        inputs[key] = input;
+        input.addEventListener("input", () => applyLook(collect()));
+        form.append(el("label", { class: "field" }, [el("span", { text: LOOK_LABELS[key] }), input]));
+      }
+
+      const allowanceInput = el("input", {
+        type: "number",
+        min: "0",
+        step: "1000",
+        inputmode: "numeric",
+        placeholder: "e.g. 100000",
+        value: state.allowance || "",
+      });
+      form.append(el("label", { class: "field" }, [
+        el("span", { text: "Daily token allowance (from your Groq plan)" }),
+        allowanceInput,
+      ]));
+
+      const resetBtn = el("button", { class: "secondary-btn", type: "button", text: "Reset colours" });
+      const saveBtn = el("button", { class: "primary-btn", type: "submit", text: "Save" });
+      form.append(el("div", { class: "form-buttons" }, [resetBtn, saveBtn]));
+
+      resetBtn.addEventListener("click", () => {
+        for (const key of Object.keys(inputs)) inputs[key].value = DEFAULT_LOOK[key];
+        applyLook({});
+      });
+
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const picked = collect();
+        // Only store colours that differ from the defaults, so the dark theme keeps its own look.
+        look = {};
+        for (const key of Object.keys(picked)) {
+          if (picked[key] !== DEFAULT_LOOK[key]) look[key] = picked[key];
+        }
+        saveLook(look);
+        applyLook(look);
+
+        state.allowance = Math.max(0, Number(allowanceInput.value) || 0);
+        saveState();
+        closeSheet();
+        renderAll(false);
+      });
+
+      body.append(form);
+
+      const themeBtn = el("button", { class: "secondary-btn", type: "button", text: themeLabel() });
+      themeBtn.addEventListener("click", () => {
+        applyTheme(currentTheme() === "dark" ? "light" : "dark");
+        themeBtn.textContent = themeLabel();
+      });
+      sectionBox("Appearance", body).append(themeBtn);
+
+      // Actions that used to be home-screen icons now live here.
+      const chatsBox = sectionBox("Chats", body);
+      const newChatBtn = el("button", { class: "secondary-btn", type: "button", text: "New chat" });
+      newChatBtn.addEventListener("click", () => {
+        closeSheet();
+        newChat();
+      });
+      chatsBox.append(newChatBtn);
+
+      renderIdeas(sectionBox("Saved ideas", body));
+      renderMemory(sectionBox("Memory", body));
+    });
+  }
+
+  // Facts Jarvisbot remembers about you, from the server. Each one can be forgotten.
+  async function renderMemory(container) {
+    const note = el("p", { class: "muted small", text: "Loading…" });
+    container.append(note);
+    let data;
+    try {
+      const response = await fetch("/memory");
+      if (!response.ok) throw new Error();
+      data = await response.json();
+    } catch (_) {
+      note.textContent = "Memory is not available right now.";
+      return;
+    }
+    note.remove();
+    if (!data.enabled) {
+      container.append(el("p", { class: "muted small", text: "Memory is off. Add a database to turn it on." }));
+      return;
+    }
+    if (!data.facts.length) {
+      container.append(el("p", { class: "muted small", text: "Nothing yet. Tell Jarvisbot about yourself and it will remember." }));
+      return;
+    }
+    const list = el("ul", { class: "memory-list" });
+    for (const item of data.facts) {
+      const forget = el("button", { class: "link-btn", type: "button", text: "Forget" });
+      forget.addEventListener("click", async () => {
+        try {
+          await fetch(`/memory/${item.id}`, { method: "DELETE" });
+          li.remove();
+        } catch (_) { forget.textContent = "Try again"; }
+      });
+      const li = el("li", { class: "memory-item" }, [el("span", { text: item.fact }), forget]);
+      list.append(li);
+    }
+    container.append(list);
+    const clearAll = el("button", { class: "secondary-btn", type: "button", text: "Forget everything" });
+    clearAll.addEventListener("click", async () => {
+      if (!confirm("Forget everything Jarvisbot remembers about you?")) return;
+      try {
+        await fetch("/memory", { method: "DELETE" });
+        list.remove();
+        clearAll.remove();
+      } catch (_) { clearAll.textContent = "Try again"; }
+    });
+    container.append(clearAll);
+  }
+
+  // The "+" button: take a photo, choose one, or create a picture.
+  function openAddSheet() {
+    openSheet("Add", (body) => {
+      const option = (label, icon, onClick) => {
+        const button = el("button", { class: "option-btn", type: "button" }, [
+          el("span", { class: "option-icon", text: icon }),
+          el("span", { text: label }),
+        ]);
+        button.addEventListener("click", onClick);
+        return button;
+      };
+
+      body.append(
+        option("Take photo", "📷", () => {
+          closeSheet();
+          fileCamera.click();
+        }),
+        option("Choose photo", "🖼", () => {
+          closeSheet();
+          fileGallery.click();
+        }),
+        option("Create picture", "✨", () => openCreatePicture()),
+      );
+    });
+  }
+
+  function openCreatePicture() {
+    openSheet("Create picture", (body) => {
+      const prompt = el("textarea", {
+        class: "prompt-input",
+        rows: "3",
+        placeholder: "Describe the picture, e.g. a red fox in snowy mountains, digital art",
+      });
+      const go = el("button", { class: "primary-btn", type: "button", text: "Create" });
+
+      go.addEventListener("click", () => {
+        const text = prompt.value.trim();
+        if (!text) return;
+        closeSheet();
+        sendPicture(`Create a picture of ${text}`, text.replace(/\s+/g, " "));
+      });
+
+      body.append(prompt, el("div", { class: "form-buttons" }, [go]));
+      prompt.focus();
+    });
   }
 
   // ---------- Menu actions ----------
@@ -317,7 +890,7 @@
       app.classList.remove("show-chat");
     } else if (action === "export") {
       const lines = chat.messages.map((m) =>
-        `[${new Date(m.time).toLocaleString()}] ${m.role === "user" ? "You" : "Jarvisbot"}: ${m.content}`
+        `[${new Date(m.time).toLocaleString()}] ${m.role === "user" ? "You" : "Jarvisbot"}: ${m.content || "[photo]"}`
       );
       const blob = new Blob([lines.join("\n")], { type: "text/plain" });
       const a = el("a", { href: URL.createObjectURL(blob), download: `${chat.title}.txt` });
@@ -328,14 +901,283 @@
     }
 
     saveState();
-    renderAll();
+    renderAll(true);
   }
 
   // ---------- Theme ----------
 
   function applyTheme(theme) {
     document.documentElement.setAttribute("data-theme", theme);
-    localStorage.setItem(THEME_KEY, theme);
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+    } catch (_) { /* ignore */ }
+  }
+
+  // ---------- Voice call ----------
+  // Speech in and out uses the browser's built-in speech tools, so no extra key is needed.
+  // Works best in Safari on iPhone and in Chrome.
+
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const SpeechOut = window.speechSynthesis && window.SpeechSynthesisUtterance;
+
+  const callEl = $("call");
+  const callTimeEl = $("call-time");
+  const callStatusEl = $("call-status");
+  const callLinesEl = $("call-lines");
+  const muteBtn = $("call-mute");
+
+  // phase: "idle" | "listening" | "thinking" | "speaking"
+  const call = {
+    active: false,
+    muted: false,
+    phase: "idle",
+    you: "",
+    recognizer: null,
+    timer: null,
+    startedAt: 0,
+    turns: 0,
+    utterance: null,
+    speakId: 0, // changes on every reply or interruption, so stale audio is ignored
+  };
+
+  function formatCallTime(ms) {
+    const total = Math.floor(ms / 1000);
+    const m = String(Math.floor(total / 60)).padStart(2, "0");
+    const s = String(total % 60).padStart(2, "0");
+    return `${m}:${s}`;
+  }
+
+  function setCallStatus(text) {
+    callStatusEl.textContent = text;
+  }
+
+  function showCallLines(you, reply) {
+    callLinesEl.innerHTML = "";
+    if (you) callLinesEl.append(el("p", { class: "call-you", text: you }));
+    if (reply) callLinesEl.append(el("p", { class: "call-reply", text: reply }));
+  }
+
+  function setSpeaking(on) {
+    callEl.classList.toggle("speaking", on);
+  }
+
+  function stopListening() {
+    call.phase = "idle";
+    try {
+      call.recognizer?.stop();
+    } catch (_) { /* already stopped */ }
+  }
+
+  function startListening() {
+    if (!call.active || call.muted || call.phase === "speaking" || call.phase === "thinking") return;
+    if (!SpeechRec) {
+      setCallStatus("Voice needs Safari or Chrome. You can still type.");
+      return;
+    }
+
+    if (!call.recognizer) {
+      const recognizer = new SpeechRec();
+      recognizer.lang = "en-US";
+      recognizer.continuous = false;
+      recognizer.interimResults = false;
+      recognizer.maxAlternatives = 1;
+
+      recognizer.onresult = (e) => {
+        const text = Array.from(e.results).map((r) => r[0].transcript).join(" ").trim();
+        if (!text) return;
+        call.phase = "thinking";
+        call.you = text;
+        call.turns += 1;
+        setCallStatus("Thinking…");
+        showCallLines(text, "");
+        // The spoken words go through the same path as typed ones, so they appear in the chat too.
+        input.value = text;
+        send();
+      };
+
+      recognizer.onerror = (e) => {
+        if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+          call.phase = "idle";
+          setCallStatus("Microphone is blocked. Allow it in your browser settings.");
+        }
+      };
+
+      recognizer.onend = () => {
+        // Keep listening after silence, but never while Jarvisbot is thinking or speaking.
+        if (call.phase === "listening" && call.active && !call.muted) {
+          setTimeout(startListening, 300);
+        }
+      };
+
+      call.recognizer = recognizer;
+    }
+
+    call.phase = "listening";
+    setCallStatus("Listening…");
+    try {
+      call.recognizer.start();
+    } catch (_) { /* already running */ }
+  }
+
+  // One audio element is reused for every ElevenLabs reply. It is unlocked by the tap that starts
+  // the call, because iPhone Safari only allows audio to play after a tap.
+  const voiceAudio = new Audio();
+
+  // A tiny silent WAV, played once on the call-start tap to unlock voiceAudio.
+  function silentWav() {
+    const rate = 8000, samples = 800;
+    const buf = new ArrayBuffer(44 + samples);
+    const v = new DataView(buf);
+    const text = (offset, s) => [...s].forEach((c, i) => v.setUint8(offset + i, c.charCodeAt(0)));
+    text(0, "RIFF"); v.setUint32(4, 36 + samples, true); text(8, "WAVE");
+    text(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, rate, true); v.setUint32(28, rate, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+    text(36, "data"); v.setUint32(40, samples, true);
+    for (let i = 0; i < samples; i++) v.setUint8(44 + i, 128);
+    return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+  }
+
+  function stopVoice() {
+    voiceAudio.onended = null;
+    voiceAudio.onerror = null;
+    try { voiceAudio.pause(); } catch (_) { /* nothing playing */ }
+    if (SpeechOut) {
+      try { speechSynthesis.cancel(); } catch (_) { /* speech unavailable */ }
+    }
+  }
+
+  // The phone's built-in voice, used when ElevenLabs is not set up.
+  function speakWithPhoneVoice(text, done) {
+    if (!SpeechOut) {
+      setCallStatus("Reply is in the chat.");
+      done();
+      return;
+    }
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = "en-US";
+    utterance.rate = 1;
+    utterance.onend = done;
+    utterance.onerror = done;
+    call.utterance = utterance; // hold a reference so the browser does not drop it mid-sentence
+    try {
+      speechSynthesis.cancel();
+      speechSynthesis.speak(utterance);
+    } catch (_) {
+      done(); // speech failed: carry on with the reply shown in the call screen
+    }
+  }
+
+  // Asks the server for ElevenLabs audio. Falls back to the phone's voice if that is not available.
+  async function speakAloud(text, done, token) {
+    try {
+      const response = await fetch("/speak", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+      });
+      if (!response.ok) throw new Error("voice unavailable");
+      const blob = await response.blob();
+      if (token !== call.speakId) return; // interrupted while the audio was loading
+      const url = URL.createObjectURL(blob);
+      voiceAudio.onended = () => { URL.revokeObjectURL(url); done(); };
+      voiceAudio.onerror = () => { URL.revokeObjectURL(url); speakWithPhoneVoice(text, done); };
+      voiceAudio.src = url;
+      await voiceAudio.play();
+    } catch (_) {
+      if (token === call.speakId) speakWithPhoneVoice(text, done);
+    }
+  }
+
+  // Speaks a reply aloud, then goes back to listening.
+  function respond(text) {
+    if (!call.active) return;
+    stopListening();
+    stopVoice();
+    showCallLines(call.you, text);
+
+    call.phase = "speaking";
+    setCallStatus("Speaking…");
+    setSpeaking(true);
+
+    const token = ++call.speakId;
+    const done = () => {
+      if (token !== call.speakId) return; // a newer reply or an interruption has taken over
+      setSpeaking(false);
+      call.phase = "idle";
+      if (!call.active) return;
+      if (call.muted) setCallStatus("Muted");
+      else startListening();
+    };
+    speakAloud(text, done, token);
+  }
+
+  function startCall() {
+    if (call.active) return;
+    call.active = true;
+    call.muted = false;
+    call.you = "";
+    call.turns = 0;
+    call.startedAt = Date.now();
+
+    // Unlock audio on this tap (see voiceAudio above).
+    voiceAudio.src = silentWav();
+    voiceAudio.play().catch(() => { /* the phone voice still works */ });
+
+    muteBtn.setAttribute("aria-pressed", "false");
+    muteBtn.querySelector(".label").textContent = "Mute";
+    callTimeEl.textContent = "00:00";
+    clearInterval(call.timer);
+    call.timer = setInterval(() => {
+      callTimeEl.textContent = formatCallTime(Date.now() - call.startedAt);
+    }, 1000);
+
+    callEl.hidden = false;
+    showCallLines("", "");
+    // Greeting from the tap itself, which lets the browser start speaking on iPhone.
+    respond("Hi, I'm listening. What can I do for you?");
+  }
+
+  function endCall() {
+    if (!call.active) return;
+    call.active = false;
+    call.speakId++;
+    stopListening();
+    setSpeaking(false);
+    stopVoice();
+    clearInterval(call.timer);
+    callEl.hidden = true;
+
+    // Keep a short log of each call for the dashboard.
+    state.calls.unshift({
+      at: call.startedAt,
+      seconds: Math.round((Date.now() - call.startedAt) / 1000),
+      turns: call.turns,
+    });
+    state.calls = state.calls.slice(0, 50);
+    saveState();
+  }
+
+  // Tapping the avatar while Jarvisbot is speaking stops it and listens again.
+  function interruptSpeech() {
+    if (!call.active || call.phase !== "speaking") return;
+    call.speakId++;
+    stopVoice();
+    setSpeaking(false);
+    call.phase = "idle";
+    if (call.muted) setCallStatus("Muted");
+    else startListening();
+  }
+
+  function toggleMute() {
+    call.muted = !call.muted;
+    muteBtn.setAttribute("aria-pressed", String(call.muted));
+    muteBtn.querySelector(".label").textContent = call.muted ? "Unmute" : "Mute";
+    if (call.muted) {
+      if (call.phase === "listening") stopListening();
+      setCallStatus("Muted");
+    } else if (call.phase === "idle") {
+      startListening();
+    }
   }
 
   // ---------- Wiring ----------
@@ -353,7 +1195,21 @@
 
   searchEl.addEventListener("input", renderList);
 
-  $("new-chat-btn").addEventListener("click", newChat);
+  // Tapping or scrolling the messages must not take focus away from the keyboard.
+  messagesEl.addEventListener("mousedown", (e) => e.preventDefault());
+
+  $("attach-btn").addEventListener("click", openAddSheet);
+  fileCamera.addEventListener("change", (e) => onPhotoChosen(e.target.files[0]));
+  fileGallery.addEventListener("change", (e) => onPhotoChosen(e.target.files[0]));
+  $("attach-clear").addEventListener("click", () => {
+    pendingPhoto = null;
+    renderAttachBar();
+  });
+
+  $("call-btn").addEventListener("click", startCall);
+  $("call-end").addEventListener("click", endCall);
+  callEl.querySelector(".call-avatar").addEventListener("click", interruptSpeech);
+  muteBtn.addEventListener("click", toggleMute);
   $("back-btn").addEventListener("click", () => app.classList.remove("show-chat"));
 
   $("menu-btn").addEventListener("click", (e) => {
@@ -368,16 +1224,30 @@
 
   document.addEventListener("click", () => toggleMenu(false));
 
-  $("theme-btn").addEventListener("click", () => {
-    const current = document.documentElement.getAttribute("data-theme") || "light";
-    applyTheme(current === "dark" ? "light" : "dark");
+  $("settings-btn").addEventListener("click", openSettings);
+  $("sheet-close").addEventListener("click", closeSheet);
+  sheet.addEventListener("click", (e) => {
+    if (e.target === sheet) closeSheet();
   });
+
+  // When the on-screen keyboard opens, shrink the app to the visible area so the
+  // header and composer stay on screen instead of being pushed off the top.
+  if (window.visualViewport) {
+    const fitToViewport = () => {
+      app.style.height = window.visualViewport.height + "px";
+      window.scrollTo(0, 0);
+    };
+    window.visualViewport.addEventListener("resize", fitToViewport);
+    window.visualViewport.addEventListener("scroll", fitToViewport);
+    fitToViewport();
+  }
 
   // Initial theme: saved choice, otherwise the system preference.
   applyTheme(
     localStorage.getItem(THEME_KEY) ||
       (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
   );
+  applyLook(look);
 
-  renderAll();
+  renderAll(true);
 })();
