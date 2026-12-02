@@ -529,7 +529,7 @@
       userMsg.status = "read";
       chat.messages.push({ id: uid(), role: "assistant", content: data.reply, time: Date.now() });
       respond(data.reply);
-      notifyIfAway(data.reply);
+      notifyIfAway(data.reply, chat.id);
 
       const usage = usageToday();
       usage.requests += 1;
@@ -788,8 +788,37 @@
     }
   }
 
-  async function notifyIfAway(text) {
-    if (!notificationsOn() || !document.hidden) return;
+  // Drops a glass banner from the top when a reply lands in a chat you are not looking at.
+  const toastEl = $("toast");
+  const toastText = $("toast-text");
+  let toastTimer = null;
+  let toastChatId = null;
+
+  function hideBanner() {
+    toastEl.classList.remove("show");
+  }
+
+  function showBanner(text, chatId) {
+    if (!document.hidden && chatId === activeChat().id) return; // already on this chat
+    toastText.textContent = text.slice(0, 140);
+    toastChatId = chatId;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideBanner, 4500);
+  }
+
+  // Tapping the banner opens the chat that replied.
+  toastEl.addEventListener("click", () => {
+    hideBanner();
+    if (toastChatId && state.chats.some((c) => c.id === toastChatId)) openChat(toastChatId);
+  });
+
+  async function notifyIfAway(text, chatId) {
+    if (!document.hidden) {
+      showBanner(text, chatId);
+      return;
+    }
+    if (!notificationsOn()) return;
     try {
       const reg = await navigator.serviceWorker.ready;
       await reg.showNotification("Jarvisbot", {
