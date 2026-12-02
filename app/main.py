@@ -86,6 +86,12 @@ def chat_ui() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html")
 
 
+@app.get("/sw.js", include_in_schema=False)
+def service_worker() -> FileResponse:
+    # Served from the root so the worker controls the whole app.
+    return FileResponse(STATIC_DIR / "sw.js", media_type="application/javascript")
+
+
 @app.get("/health")
 def health() -> dict:
     return {"status": "ok", "backend": backend_name(), "ollama_url": OLLAMA_URL}

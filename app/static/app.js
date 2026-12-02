@@ -529,6 +529,7 @@
       userMsg.status = "read";
       chat.messages.push({ id: uid(), role: "assistant", content: data.reply, time: Date.now() });
       respond(data.reply);
+      notifyIfAway(data.reply);
 
       const usage = usageToday();
       usage.requests += 1;
@@ -770,7 +771,72 @@
 
       renderIdeas(sectionBox("Saved ideas", body));
       renderMemory(sectionBox("Memory", body));
+      renderNotifications(sectionBox("Notifications", body));
     });
+  }
+
+  // ---------- Notifications ----------
+  // A notification is shown when a reply arrives while the app is in the background.
+  const NOTIFY_KEY = "jarvisbot.notify";
+
+  function notificationsOn() {
+    try {
+      return localStorage.getItem(NOTIFY_KEY) === "on" &&
+        "Notification" in window && Notification.permission === "granted";
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function notifyIfAway(text) {
+    if (!notificationsOn() || !document.hidden) return;
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      await reg.showNotification("Jarvisbot", {
+        body: text.slice(0, 140),
+        icon: "/static/icon.svg",
+        tag: "jarvisbot-reply",
+      });
+    } catch (_) { /* notifications blocked or unsupported: the reply is still in the chat */ }
+  }
+
+  function renderNotifications(container) {
+    const supported = "Notification" in window && "serviceWorker" in navigator;
+    container.append(el("p", {
+      class: "muted small",
+      text: "On iPhone, first add Jarvisbot to your Home Screen (Share, then Add to Home Screen). " +
+        "Then turn this on. You'll get a notification when a reply arrives while the app is in the background.",
+    }));
+    const btn = el("button", { class: "secondary-btn", type: "button" });
+    const note = el("p", { class: "muted small" });
+    const refresh = () => {
+      if (!supported) {
+        btn.textContent = "Not supported in this browser";
+        btn.disabled = true;
+      } else if (notificationsOn()) {
+        btn.textContent = "Turn notifications off";
+      } else {
+        btn.textContent = "Turn notifications on";
+      }
+      note.textContent = supported && Notification.permission === "denied"
+        ? "Notifications are blocked. Allow them in your phone's settings for Jarvisbot."
+        : "";
+    };
+    btn.addEventListener("click", async () => {
+      try {
+        if (notificationsOn()) {
+          localStorage.removeItem(NOTIFY_KEY);
+        } else {
+          const permission = Notification.permission === "granted"
+            ? "granted"
+            : await Notification.requestPermission();
+          if (permission === "granted") localStorage.setItem(NOTIFY_KEY, "on");
+        }
+      } catch (_) { /* storage or permission unavailable */ }
+      refresh();
+    });
+    refresh();
+    container.append(btn, note);
   }
 
   // Facts Jarvisbot remembers about you, from the server. Each one can be forgotten.
@@ -1209,6 +1275,9 @@
   $("call-btn").addEventListener("click", startCall);
   $("call-end").addEventListener("click", endCall);
   callEl.querySelector(".call-avatar").addEventListener("click", interruptSpeech);
+
+  // Registers the service worker that shows notifications (see sw.js). Safe to fail silently.
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
   muteBtn.addEventListener("click", toggleMute);
   $("back-btn").addEventListener("click", () => app.classList.remove("show-chat"));
 
