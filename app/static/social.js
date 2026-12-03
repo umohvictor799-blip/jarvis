@@ -673,6 +673,7 @@
     return row;
   }
 
+  // Friends with a chat appear straight in the list, under Jarvis, like Telegram's chat list.
   function renderConvos() {
     const list = $("chat-list");
     if (!list) return;
@@ -681,15 +682,8 @@
       box = el("section", { class: "soc-convos", id: "soc-convos" });
       list.after(box); // friends come after Jarvis's own chats
     }
-    // Always shown while signed in, so adding a friend is always one tap away.
-    box.hidden = !session();
-    const addBtn = el("button", { class: "soc-add", type: "button", "aria-label": "Add a friend", title: "Add a friend", text: "+ Add" });
-    addBtn.addEventListener("click", openPeople);
-    const head = el("div", { class: "soc-friends-head" }, [el("p", { class: "soc-label", text: "Friends" }), addBtn]);
-    const rows = convos.length
-      ? convos.map(convoRow)
-      : [el("p", { class: "soc-note soc-empty", text: "No friends yet. Tap + Add to find someone by username." })];
-    box.replaceChildren(head, ...rows);
+    box.hidden = !session() || convos.length === 0;
+    box.replaceChildren(...convos.map(convoRow));
   }
 
   function openFriend(friend) {
@@ -849,19 +843,14 @@
 
   // ---------- Start ----------
 
-  // First visit: use the WhatsApp iOS look until the user picks another colour.
+  // First visit: the dark glass look until the user picks another colour.
   function applyDefaultLook() {
     let saved = null;
     try { saved = localStorage.getItem(LOOK_KEY); } catch (_) { return; }
     if (saved) return;
-    const values = LOOKS["WhatsApp iOS"];
+    // The default is the dark glass look in the stylesheet: clear any inline colours.
     const style = document.documentElement.style;
-    style.setProperty("--header", values.header);
-    style.setProperty("--header-text", "#111b21");
-    style.setProperty("--bubble-out", values.bubbleOut);
-    style.setProperty("--bubble-in", values.bubbleIn);
-    style.setProperty("--accent", values.accent);
-    style.setProperty("--chat-bg", values.chatBg);
+    for (const name of ["--header", "--header-text", "--bubble-out", "--bubble-in", "--accent", "--chat-bg"]) style.removeProperty(name);
   }
 
   function init() {

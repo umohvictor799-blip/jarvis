@@ -532,3 +532,8 @@ body::before {
 .msg-row.out .bubble { background: var(--bubble-out) !important; color: #ffffff !important; }
 .msg-row .bubble .footer { color: var(--muted); }
 .soc-convo-line, .soc-convo-time, .preview, .time { color: var(--muted); }
+
+/* Jarvis's greeting card: dark glass like the other bubbles */
+.welcome { background: var(--bubble-in) !important; color: var(--text) !important; border-radius: 20px; }
+.welcome * { color: inherit; }
+body::before { background: linear-gradient(180deg, rgba(6,12,18,0.90), rgba(6,12,18,0.95)) !important; }

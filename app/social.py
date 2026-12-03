@@ -199,7 +199,7 @@ def inbox(account_id: int) -> list[dict]:
         return []
     with db.connect() as conn:
         rows = conn.execute(
-            "SELECT id, sender_id, content, created_at, kind, recipient_id FROM direct_messages "
+            "SELECT id, sender_id, content, created_at, kind, recipient_id, read_at FROM direct_messages "
             "WHERE sender_id = %s OR recipient_id = %s ORDER BY id DESC LIMIT 2000",
             (account_id, account_id),
         ).fetchall()
@@ -207,7 +207,7 @@ def inbox(account_id: int) -> list[dict]:
     for row in rows:
         partner = row[5] if row[1] == account_id else row[1]
         if partner not in last:
-            last[partner] = _message(row[:5], account_id)
+            last[partner] = _message((row[0], row[1], row[2], row[3], row[4], row[6]), account_id)
     with db.connect() as conn:
         unread = dict(conn.execute(
             "SELECT sender_id, count(*) FROM direct_messages "
