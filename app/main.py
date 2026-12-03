@@ -386,7 +386,7 @@ class NicknameRequest(BaseModel):
 
 class StatusRequest(BaseModel):
     kind: str = Field(max_length=10)
-    content: str = Field(min_length=1, max_length=260_000)
+    content: str = Field(min_length=1, max_length=10_000_000)
 
 
 @app.put("/friends/nickname")

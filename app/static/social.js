@@ -125,6 +125,7 @@
   const ICON_CONTACTS = svg('<circle cx="9" cy="8" r="3.6"/><path d="M2.6 20c.9-3.2 3.4-4.8 6.4-4.8s5.5 1.6 6.4 4.8"/><circle cx="17" cy="9" r="2.8"/><path d="M16.2 14.4c2.5.3 4.2 1.8 5 4.6"/>');
   const ICON_SETTINGS = `<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.49.49 0 0 0 .12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.47.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.01-1.58zM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2z"/></svg>`;
   const ICON_PROFILE = svg('<circle cx="12" cy="8.2" r="4"/><path d="M4.5 20.5c.9-3.9 3.9-6 7.5-6s6.6 2.1 7.5 6"/>');
+  const ICON_UPDATES = svg('<circle cx="12" cy="12" r="8.6" stroke-dasharray="3.2 2.4"/><circle cx="12" cy="12" r="4.6"/>');
   const ICON_PENCIL = svg('<path d="M4 20l1.1-4.2L15.6 5.3a2 2 0 0 1 2.8 0l.3.3a2 2 0 0 1 0 2.8L8.2 18.9z"/><path d="M13.8 7.1l3.1 3.1"/>');
 
   function renderTabBar() {
@@ -142,7 +143,11 @@
     chatsTab.addEventListener("click", () => { closeDm(); document.querySelector(".app").classList.remove("show-chat"); window.scrollTo(0, 0); });
     settingsTab.addEventListener("click", () => { const btn = $("settings-btn"); if (btn) btn.click(); });
     profileTab.addEventListener("click", openProfile);
-    const tabs = el("nav", { class: "soc-tabs", id: "soc-tabs", "aria-label": "Main" }, [chatsTab, settingsTab, profileTab]);
+    const updatesTab = el("button", { class: "soc-tab", type: "button", "aria-label": "Updates" }, [
+      el("span", { class: "soc-tab-icon", html: ICON_UPDATES }), el("span", { text: "Updates" }),
+    ]);
+    updatesTab.addEventListener("click", openUpdates);
+    const tabs = el("nav", { class: "soc-tabs", id: "soc-tabs", "aria-label": "Main" }, [chatsTab, updatesTab, settingsTab, profileTab]);
     const fab = el("button", { class: "soc-fab", type: "button", "aria-label": "New message", title: "New message", html: ICON_PENCIL });
     fab.addEventListener("click", openPeople);
     sidebar.append(tabs, fab);
@@ -152,7 +157,9 @@
   function refreshMyAvatar() {
     const btn = $("profile-btn");
     if (!btn) return;
-    btn.querySelector(".soc-tab-icon").replaceChildren(avatarEl(me && me.avatar, me ? me.name : session() ? session().name : "", 26));
+    const icon = avatarEl(me && me.avatar, me ? me.name : session() ? session().name : "", 26);
+    if (statusData.mine && statusData.mine.length) icon.classList.add("soc-ringed", "fresh");
+    btn.querySelector(".soc-tab-icon").replaceChildren(icon);
   }
 
   // ---------- Sheet helpers (the sheet is shared with app.js) ----------
@@ -355,7 +362,7 @@
 
   function userRow(user, actions) {
     return el("div", { class: "soc-row-user" }, [
-      avatarEl(user.avatar, displayName(user), 44),
+      ringAvatar(avatarEl(user.avatar, displayName(user), 44), user.username),
       el("div", { class: "soc-meta" }, [
         el("div", { class: "soc-name", text: displayName(user) }),
         el("div", { class: "soc-handle", text: "@" + user.username }),
@@ -390,7 +397,7 @@
     const menuBtn = el("button", { class: "icon-btn", type: "button", "aria-label": "Edit contact name", title: "Edit contact name", text: "⋮" });
     const header = el("header", { class: "chat-header" }, [
       back,
-      avatarEl(user.avatar, displayName(user), 38),
+      ringAvatar(avatarEl(user.avatar, displayName(user), 38), user.username),
       el("div", { class: "chat-title" }, [nameEl, handleEl]),
       menuBtn,
     ]);
@@ -653,7 +660,7 @@
     const unread = friend.unread || 0;
     const badge = unread > 0 ? el("span", { class: "soc-badge", text: unread > 99 ? "99+" : String(unread) }) : null;
     const row = el("button", { class: "soc-convo" + (unread > 0 ? " unseen" : ""), type: "button", "data-search": `${displayName(friend)} ${friend.username}`.toLowerCase() }, [
-      avatarEl(friend.avatar, displayName(friend), 56),
+      ringAvatar(avatarEl(friend.avatar, displayName(friend), 56), friend.username),
       el("div", { class: "soc-convo-body" }, [
         el("div", { class: "soc-convo-top" }, [
           el("span", { class: "soc-convo-name", text: displayName(friend) }),
@@ -837,6 +844,274 @@
     body.prepend(box);
   }
 
+  // ---------- Updates: photos and videos that last 24 hours, with a green ring when someone has one ----------
+  let statusData = { mine: [], friends: [] };
+  const statusState = new Map(); // username -> "new" (unseen) or "seen"
+  let storyTimer = null;
+  let storyNode = null;
+  let postInput = null;
+
+  function timeAgo(iso) {
+    const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+    if (minutes < 1) return "just now";
+    if (minutes < 60) return `${minutes}m ago`;
+    return `${Math.round(minutes / 60)}h ago`;
+  }
+
+  async function refreshStatuses() {
+    if (!session()) return;
+    let data;
+    try {
+      data = await api("/status");
+    } catch (_) {
+      return; // try again on the next tick
+    }
+    statusData = data;
+    statusState.clear();
+    for (const entry of data.friends) statusState.set(entry.user.username, entry.all_viewed ? "seen" : "new");
+    refreshMyAvatar();
+    renderConvos();
+    const screen = document.querySelector(".soc-screen-updates");
+    if (screen) paintUpdates(screen.querySelector(".soc-screen-body"));
+  }
+
+  // Adds the green ring (or a grey ring once seen) when this person has an update.
+  function ringAvatar(box, username) {
+    const state = statusState.get(username);
+    if (state) box.classList.add("soc-ringed", state === "seen" ? "seen" : "fresh");
+    return box;
+  }
+
+  function openUpdates() {
+    if (!session()) {
+      openScreen("Updates", signedOutNote());
+      return;
+    }
+    const screen = openScreen("Updates", el("div", { class: "soc-updates" }));
+    screen.classList.add("soc-screen-updates");
+    paintUpdates(screen.querySelector(".soc-screen-body"));
+    refreshStatuses();
+  }
+
+  function paintUpdates(body) {
+    if (!body) return;
+    const mine = statusData.mine || [];
+    const who = session();
+    const profile = me || who || {};
+    const addBtn = el("button", { type: "button", class: "soc-add", "aria-label": "Add an update", text: "+ Add" });
+    addBtn.addEventListener("click", (event) => { event.stopPropagation(); pickUpdate(); });
+    const myRow = el("button", { class: "soc-convo soc-my-update", type: "button" }, [
+      ringAvatar(avatarEl(profile.avatar, profile.name || (who && who.name) || "", 56), who ? who.username : ""),
+      el("div", { class: "soc-convo-body" }, [
+        el("div", { class: "soc-convo-top" }, [el("span", { class: "soc-convo-name", text: "My update" })]),
+        el("div", { class: "soc-convo-line" }, [
+          el("span", { text: mine.length ? `${mine.length} posted · tap to view` : "Tap to add a photo or video" }),
+        ]),
+      ]),
+      addBtn,
+    ]);
+    myRow.addEventListener("click", () => (mine.length ? openStory(mine, 0, profile) : pickUpdate()));
+    const friendRows = (statusData.friends || []).map((entry) => {
+      const newest = entry.items[entry.items.length - 1];
+      const row = el("button", { class: "soc-convo", type: "button" }, [
+        ringAvatar(avatarEl(entry.user.avatar, entry.user.name || entry.user.username, 56), entry.user.username),
+        el("div", { class: "soc-convo-body" }, [
+          el("div", { class: "soc-convo-top" }, [
+            el("span", { class: "soc-convo-name", text: entry.user.name || entry.user.username }),
+            el("span", { class: "soc-convo-time", text: newest ? timeAgo(newest.at) : "" }),
+          ]),
+          el("div", { class: "soc-convo-line" }, [el("span", { text: `${entry.items.length} update${entry.items.length === 1 ? "" : "s"}` })]),
+        ]),
+      ]);
+      row.addEventListener("click", () => openStory(entry.items, 0, entry.user));
+      return row;
+    });
+    body.replaceChildren(
+      el("p", { class: "soc-label", text: "My update" }),
+      myRow,
+      el("p", { class: "soc-label soc-recent", text: "Recent updates" }),
+      ...(friendRows.length ? friendRows : [el("p", { class: "soc-note", text: "No updates from friends yet. Photos and videos disappear after 24 hours." })]),
+    );
+  }
+
+  function pickUpdate() {
+    if (!postInput) {
+      postInput = el("input", { type: "file", accept: "image/*,video/*", hidden: "" });
+      postInput.addEventListener("change", () => {
+        const file = postInput.files && postInput.files[0];
+        postInput.value = "";
+        if (file) previewUpdate(file);
+      });
+      document.body.append(postInput);
+    }
+    postInput.click();
+  }
+
+  // Reads the picture or video, then shows it before anything is posted.
+  function previewUpdate(file) {
+    const isVideo = file.type.startsWith("video/");
+    const overlay = el("div", { class: "soc-preview", role: "dialog", "aria-label": "Preview your update" });
+    const status = el("p", { class: "soc-note" });
+    const cancel = el("button", { type: "button", class: "soc-btn soc-ghost", text: "Cancel" });
+    const post = el("button", { type: "button", class: "soc-btn", text: "Post update" });
+    const stage = el("div", { class: "soc-preview-stage", text: "Preparing…" });
+    overlay.append(stage, status, el("div", { class: "soc-preview-actions" }, [cancel, post]));
+    document.body.append(overlay);
+    let payload = null;
+    cancel.addEventListener("click", () => overlay.remove());
+
+    (async () => {
+      try {
+        if (isVideo) {
+          if (file.size > 6 * 1024 * 1024) throw new Error("Pick a video under 6 MB.");
+          payload = { kind: "video", content: await readAsDataUrl(file) };
+          const video = el("video", { controls: "", playsinline: "", src: payload.content });
+          stage.replaceChildren(video);
+        } else {
+          payload = { kind: "image", content: await shrinkPicture(file, 1080) };
+          stage.replaceChildren(el("img", { src: payload.content, alt: "" }));
+        }
+        status.textContent = "";
+      } catch (err) {
+        stage.textContent = "";
+        status.textContent = err.message;
+      }
+    })();
+
+    post.addEventListener("click", async () => {
+      if (!payload) return;
+      post.disabled = true;
+      status.textContent = "Posting…";
+      try {
+        await api("/status", { method: "POST", body: JSON.stringify(payload) });
+        overlay.remove();
+        await refreshStatuses();
+      } catch (err) {
+        status.textContent = err.message;
+        post.disabled = false;
+      }
+    });
+  }
+
+  function readAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error("That file could not be read."));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  // Shrinks a picture so it stays small enough to post.
+  function shrinkPicture(file, maxSide) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/jpeg", 0.8));
+      };
+      img.onerror = () => reject(new Error("That picture could not be opened."));
+      img.src = URL.createObjectURL(file);
+    });
+  }
+
+  function closeStory() {
+    clearTimeout(storyTimer);
+    if (storyNode) storyNode.remove();
+    storyNode = null;
+    refreshStatuses();
+  }
+
+  // Full-screen viewer: progress bars, tap left or right to move, 5 seconds for a photo, the whole length for a video.
+  function openStory(items, startAt, owner) {
+    if (!items || !items.length) return;
+    if (storyNode) storyNode.remove();
+    clearTimeout(storyTimer);
+    const isMine = items === statusData.mine;
+    let index = Math.max(0, Math.min(startAt, items.length - 1));
+    const bars = el("div", { class: "soc-story-bars" }, items.map(() => el("div", { class: "soc-story-bar" }, [el("span")])));
+    const closeBtn = el("button", { type: "button", class: "soc-story-close", "aria-label": "Close", text: "×" });
+    const head = el("div", { class: "soc-story-head" }, [
+      avatarEl(owner && owner.avatar, owner ? (owner.name || owner.username) : "", 36),
+      el("div", { class: "soc-story-meta" }, [
+        el("div", { class: "soc-story-name", text: isMine ? "My update" : (owner.name || owner.username) }),
+        el("div", { class: "soc-story-time" }),
+      ]),
+      closeBtn,
+    ]);
+    const stage = el("div", { class: "soc-story-stage" });
+    const foot = el("div", { class: "soc-story-foot" });
+    const left = el("button", { type: "button", class: "soc-story-zone left", "aria-label": "Previous" });
+    const right = el("button", { type: "button", class: "soc-story-zone right", "aria-label": "Next" });
+    const node = el("div", { class: "soc-story", role: "dialog", "aria-label": "Update" }, [stage, bars, head, left, right, foot]);
+    storyNode = node;
+    document.body.append(node);
+    closeBtn.addEventListener("click", closeStory);
+    left.addEventListener("click", () => show(index - 1));
+    right.addEventListener("click", () => show(index + 1));
+
+    function show(next) {
+      clearTimeout(storyTimer);
+      if (next < 0) next = 0;
+      if (next >= items.length) return closeStory();
+      index = next;
+      const item = items[index];
+      bars.replaceChildren(...items.map((_, n) => el("div", {
+        class: "soc-story-bar" + (n < index ? " done" : n === index ? " active" : ""),
+      }, [el("span")])));
+      head.querySelector(".soc-story-time").textContent = timeAgo(item.at);
+      foot.replaceChildren();
+      if (isMine) {
+        foot.append(
+          el("span", { text: `${item.views || 0} view${item.views === 1 ? "" : "s"}` }),
+          deleteButton(item),
+        );
+      } else if (!item.viewed) {
+        item.viewed = true;
+        api(`/status/${item.id}/view`, { method: "POST" }).catch(() => {});
+      }
+      const activeBar = bars.children[index].firstChild;
+      if (item.kind === "video") {
+        const video = el("video", { src: item.content, playsinline: "", autoplay: "" });
+        video.addEventListener("loadedmetadata", () => {
+          activeBar.style.setProperty("--dur", `${Math.max(1, video.duration)}s`);
+        });
+        video.addEventListener("ended", () => show(index + 1));
+        video.addEventListener("error", () => show(index + 1));
+        stage.replaceChildren(video);
+        video.play().catch(() => {});
+        activeBar.style.setProperty("--dur", "30s");
+      } else {
+        stage.replaceChildren(el("img", { src: item.content, alt: "" }));
+        activeBar.style.setProperty("--dur", "5s");
+        storyTimer = setTimeout(() => show(index + 1), 5000);
+      }
+    }
+
+    function deleteButton(item) {
+      const btn = el("button", { type: "button", class: "soc-story-delete", text: "Delete" });
+      btn.addEventListener("click", async () => {
+        btn.disabled = true;
+        try {
+          await api(`/status/${item.id}`, { method: "DELETE" });
+          items.splice(items.indexOf(item), 1);
+          if (!items.length) closeStory();
+          else show(Math.min(index, items.length - 1));
+          refreshStatuses();
+        } catch (err) {
+          btn.disabled = false;
+        }
+      });
+      return btn;
+    }
+
+    show(index);
+  }
+
   // ---------- Chat wallpaper: plain by default, or a suggested picture, or one from the gallery ----------
   const WALLPAPER_KEY = "jarvisbot.wallpaper";
   const WALLPAPERS = [
@@ -979,6 +1254,8 @@
       refreshInbox();
     });
     startInbox();
+    refreshStatuses();
+    setInterval(refreshStatuses, 15000);
     wireSearch();
   }
 

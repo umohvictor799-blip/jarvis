@@ -279,7 +279,8 @@ def set_nickname(account_id: int, username: str, nickname: str) -> None:
 # ---------- Status: text or photo updates that friends can see for 24 hours ----------
 
 MAX_STATUS_TEXT = 500
-MAX_STATUS_PHOTO_CHARS = 250_000
+MAX_STATUS_PHOTO_CHARS = 1_500_000  # a 1080px JPEG, about 1 MB
+MAX_STATUS_VIDEO_CHARS = 8_400_000  # about a 6 MB video
 
 
 def create_status(account_id: int, kind: str, content: str) -> None:
@@ -290,12 +291,18 @@ def create_status(account_id: int, kind: str, content: str) -> None:
         if len(clean) > MAX_STATUS_TEXT:
             raise SocialError("That status is too long.")
     elif kind == "image":
-        if not content.startswith(AVATAR_PREFIXES) or len(content) > MAX_STATUS_PHOTO_CHARS:
-            raise SocialError("Pick a photo under 250 KB.")
+        if not content.startswith("data:image/") or len(content) > MAX_STATUS_PHOTO_CHARS:
+            raise SocialError("Pick a photo under 1 MB.")
+        clean = content
+    elif kind == "video":
+        if not content.startswith("data:video/") or len(content) > MAX_STATUS_VIDEO_CHARS:
+            raise SocialError("Pick a video under 6 MB.")
         clean = content
     else:
         raise SocialError("Unknown status type.")
     with db.connect() as conn:
+        # Statuses vanish after 24 hours: remove the expired ones as new ones arrive.
+        conn.execute("DELETE FROM statuses WHERE created_at < now() - interval '24 hours'")
         conn.execute(
             "INSERT INTO statuses (account_id, kind, content) VALUES (%s, %s, %s)", (account_id, kind, clean)
         )
