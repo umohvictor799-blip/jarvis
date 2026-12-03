@@ -837,6 +837,113 @@
     body.prepend(box);
   }
 
+  // ---------- Chat wallpaper: plain by default, or a suggested picture, or one from the gallery ----------
+  const WALLPAPER_KEY = "jarvisbot.wallpaper";
+  const WALLPAPERS = [
+    { name: "Plain", value: "" },
+    { name: "Aurora", value: "radial-gradient(900px 600px at 15% 10%, rgba(31,111,107,0.85), transparent 60%), radial-gradient(800px 700px at 95% 95%, rgba(43,47,122,0.8), transparent 55%), linear-gradient(#0d1b22, #0d1b22)" },
+    { name: "Ocean dusk", value: "linear-gradient(170deg, #0f2027 0%, #203a43 50%, #2c5364 100%)" },
+    { name: "Velvet", value: "radial-gradient(700px 500px at 80% 0%, rgba(120,70,170,0.55), transparent 60%), linear-gradient(170deg, #1a1033 0%, #2d1f4f 100%)" },
+    { name: "Forest mist", value: "radial-gradient(700px 500px at 20% 90%, rgba(70,140,100,0.45), transparent 60%), linear-gradient(170deg, #0f2b1e 0%, #1c4a37 100%)" },
+    { name: "Linen", value: "radial-gradient(600px 400px at 90% 10%, rgba(200,170,130,0.22), transparent 60%), linear-gradient(170deg, #2b2620 0%, #3f362d 100%)" },
+    { name: "Graphite", value: "linear-gradient(160deg, #14171c 0%, #232a33 60%, #1a1f26 100%)" },
+  ];
+
+  function wallpaperValue(stored) {
+    if (!stored) return "";
+    if (stored.startsWith("data:image/")) return `url("${stored}")`;
+    const preset = WALLPAPERS.find((item) => item.name === stored);
+    return preset ? preset.value : "";
+  }
+
+  function applyWallpaper(stored) {
+    const value = wallpaperValue(stored);
+    const root = document.documentElement.style;
+    root.setProperty("--chat-wallpaper-image", value || "none");
+  }
+
+  function savedWallpaper() {
+    try { return localStorage.getItem(WALLPAPER_KEY) || ""; } catch (_) { return ""; }
+  }
+
+  // Shrinks a picture from the gallery so it fits in storage and loads quickly.
+  function shrinkWallpaper(file) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, 1080 / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/jpeg", 0.82));
+      };
+      img.onerror = () => reject(new Error("That picture could not be opened."));
+      img.src = URL.createObjectURL(file);
+    });
+  }
+
+  function addWallpaperSection() {
+    const body = $("sheet-body");
+    if (!body || $("soc-wallpapers") || $("sheet-title").textContent !== "Settings") return;
+    const status = el("p", { class: "soc-note" });
+    const fileInput = el("input", { type: "file", accept: "image/*", hidden: "" });
+    const chips = el("div", { class: "soc-wp-grid" });
+
+    function markSelected() {
+      const current = savedWallpaper();
+      chips.querySelectorAll(".soc-wp-chip").forEach((chip) => {
+        chip.classList.toggle("selected", chip.dataset.name === (current || "Plain"));
+      });
+    }
+
+    function choose(stored) {
+      try {
+        if (stored) localStorage.setItem(WALLPAPER_KEY, stored);
+        else localStorage.removeItem(WALLPAPER_KEY);
+        status.textContent = "";
+      } catch (_) {
+        status.textContent = "This picture is too large to keep. Try a smaller one.";
+        return;
+      }
+      applyWallpaper(stored);
+      markSelected();
+    }
+
+    for (const item of WALLPAPERS) {
+      const chip = el("button", { type: "button", class: "soc-wp-chip", "data-name": item.name, "aria-label": item.name, title: item.name });
+      chip.style.backgroundImage = item.value || "none";
+      chip.style.backgroundColor = "#0c1319";
+      chip.append(el("span", { text: item.name }));
+      chip.addEventListener("click", () => choose(item.name === "Plain" ? "" : `${item.name}`));
+      chips.append(chip);
+    }
+    fileInput.addEventListener("change", async () => {
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      status.textContent = "Preparing your picture…";
+      try {
+        choose(await shrinkWallpaper(file));
+        status.textContent = "Wallpaper set.";
+      } catch (err) {
+        status.textContent = err.message;
+      }
+      fileInput.value = "";
+    });
+    const galleryBtn = el("button", { type: "button", class: "soc-wp-gallery", text: "Choose a picture from your gallery" });
+    galleryBtn.addEventListener("click", () => fileInput.click());
+
+    const box = el("div", { class: "soc-wallpapers", id: "soc-wallpapers" }, [
+      el("p", { class: "soc-label", text: "Chat wallpaper" }),
+      chips,
+      galleryBtn,
+      status,
+      fileInput,
+    ]);
+    body.prepend(box);
+    markSelected();
+  }
+
   // ---------- Start ----------
 
   // First visit: the dark glass look until the user picks another colour.
@@ -852,10 +959,14 @@
   function init() {
     applyDefaultLook();
     applyTelegramClass();
+    applyWallpaper(savedWallpaper());
     renderTabBar();
     loadMe().then(refreshMyAvatar);
     const sheetObserver = new MutationObserver(() => {
-      if (!$("sheet").hidden) addLookPresets();
+      if (!$("sheet").hidden) {
+        addLookPresets();
+        addWallpaperSection();
+      }
     });
     sheetObserver.observe($("sheet"), { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
     // Account changes (sign in, switch, log out) show up as a new session; refresh the picture then.

@@ -4,6 +4,7 @@
   const STORAGE_KEY = "jarvisbot.state.v1";
   const THEME_KEY = "jarvisbot.theme";
   const LOOK_KEY = "jarvisbot.look.v1";
+  const BOT_NAME = "Jarvis bot"; // the chat is named after the bot, not after the conversation
   const API_CHAT = "/chat";
   const ACCOUNTS_KEY = "jarvisbot.accounts"; // accounts signed in on this device: [{id, username, name, token}]
   const ACTIVE_KEY = "jarvisbot.active";     // id of the account in use ("" when none)
@@ -294,7 +295,7 @@
         el("div", { class: "avatar avatar-bot", text: "J" }),
         el("div", { class: "meta" }, [
           el("div", { class: "row" }, [
-            el("span", { class: "title", text: chat.title }),
+            el("span", { class: "title", text: BOT_NAME }),
             el("span", { class: "time", text: formatTime(lastActivity(chat)) }),
           ]),
           el("div", { class: "preview", text: previewOf(chat) }),
@@ -314,7 +315,7 @@
 
   function renderHeader() {
     const chat = activeChat();
-    chatNameEl.textContent = chat.title;
+    chatNameEl.textContent = BOT_NAME;
     chatStatusEl.textContent = pending.has(chat.id) ? "typing…" : "online";
   }
 

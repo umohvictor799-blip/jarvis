@@ -490,7 +490,7 @@ body {
   background: #0a1117 !important;
   color: var(--text);
 }
-.app, .chat, .messages { background: transparent !important; }
+.app, .chat { background: transparent !important; }
 .sidebar, .chat-header, .composer, .sheet-card, .soc-screen-head, .toast {
   background: var(--glass) !important;
   -webkit-backdrop-filter: blur(36px) saturate(180%) !important;
@@ -586,3 +586,45 @@ body::before { display: none !important; }
 .soc-tab-icon .soc-avatar { width: 26px !important; height: 26px !important; }
 .sidebar-body { padding-bottom: 96px !important; }
 .soc-fab { bottom: 92px !important; right: 18px !important; }
+
+/* Every chat row is a glass card, like the Jarvis chat */
+.chat-item, .soc-convo {
+  background: rgba(255, 255, 255, 0.05) !important;
+  border: 1px solid rgba(255, 255, 255, 0.07) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07) !important;
+  border-radius: 18px !important;
+  margin: 6px 10px !important;
+  padding: 12px 14px !important;
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  backdrop-filter: blur(24px) saturate(160%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 6px 18px rgba(0, 0, 0, 0.18);
+}
+.chat-item.active, .soc-convo.active { background: rgba(255, 255, 255, 0.09) !important; }
+.chat-item:hover, .soc-convo:hover { background: rgba(255, 255, 255, 0.09) !important; }
+.soc-convos { padding: 0 !important; }
+.soc-convo.unseen .soc-convo-name { color: #ffffff; }
+
+/* Chat wallpaper: plain by default, or a suggested picture or gallery photo */
+:root { --chat-plain: #0c1319; --chat-wallpaper-image: none; }
+.messages {
+  background-color: var(--chat-plain) !important;
+  background-image: linear-gradient(rgba(6,12,18,0.18), rgba(6,12,18,0.18)), var(--chat-wallpaper-image) !important;
+  background-size: cover !important;
+  background-position: center !important;
+  background-attachment: fixed !important;
+}
+.soc-wallpapers .soc-wp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 10px; margin: 8px 0 12px; }
+.soc-wp-chip {
+  height: 84px; border-radius: 16px; border: 2px solid transparent;
+  background-size: cover; background-position: center;
+  color: #ffffff; font-size: 12px; font-weight: 600;
+  display: flex; align-items: flex-end; justify-content: center; padding: 6px;
+  text-shadow: 0 1px 4px rgba(0,0,0,0.6); cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,0.08);
+}
+.soc-wp-chip.selected { border-color: #3fd1a6; box-shadow: 0 0 0 3px rgba(63,209,166,0.25); }
+.soc-wp-gallery {
+  width: 100%; padding: 12px; border-radius: 14px; border: 0; cursor: pointer;
+  background: linear-gradient(180deg, #3ad46a, #1fae52); color: #fff; font-weight: 700;
+}
+.soc-wallpapers .soc-note { margin: 8px 0 0; }
