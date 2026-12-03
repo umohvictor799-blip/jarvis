@@ -261,6 +261,10 @@
   // ---------- People: search, requests and friends ----------
 
   // A full-screen page with its own header; the body scrolls inside it.
+  function closeScreen() {
+    document.querySelectorAll(".soc-screen").forEach((node) => node.remove());
+  }
+
   function openScreen(title, body) {
     document.querySelectorAll(".soc-screen").forEach((node) => node.remove());
     const back = el("button", { type: "button", class: "soc-screen-back", text: "←", "aria-label": "Close" });
@@ -279,6 +283,7 @@
       return;
     }
     const body = el("div", { class: "soc-people" });
+    let friendNames = new Set();
     const searchInput = el("input", { type: "search", placeholder: "Search by username", autocapitalize: "none", autocorrect: "off", spellcheck: "false" });
     const results = el("div", { class: "soc-list" });
     const lists = el("div", { class: "soc-lists", text: "Loading…" });
@@ -288,13 +293,14 @@
     async function reload() {
       try {
         const data = await api("/friends");
+        friendNames = new Set((data.friends || []).map((user) => user.username));
         lists.replaceChildren(
           section("Requests for you", data.incoming, (user) => [
             button("Accept", async () => { await api("/friends/respond", { method: "POST", body: JSON.stringify({ username: user.username, accept: true }) }); reload(); }),
             button("Decline", async () => { await api("/friends/respond", { method: "POST", body: JSON.stringify({ username: user.username, accept: false }) }); reload(); }, true),
           ]),
           section("Friends", data.friends, (user) => [
-            button("Message", () => openDm(user)),
+            button("Message", () => { closeScreen(); openDm(user); }),
             button("Remove", async () => { await api("/friends/remove", { method: "POST", body: JSON.stringify({ username: user.username }) }); reload(); }, true),
           ]),
           section("Sent requests", data.outgoing, () => [el("span", { class: "soc-pending", text: "Waiting" })]),
@@ -335,7 +341,7 @@
           const data = await api(`/users/search?q=${encodeURIComponent(q)}`);
           results.replaceChildren(
             ...(data.users.length
-              ? data.users.map((user) => userRow(user, [button("Add", async () => {
+              ? data.users.map((user) => userRow(user, friendNames.has(user.username) ? [button("Message", () => { closeScreen(); openDm(user); })] : [button("Add", async () => {
                   const res = await api("/friends/request", { method: "POST", body: JSON.stringify({ username: user.username }) });
                   results.textContent = res.status === "accepted" ? `You and ${user.username} are now friends.` : `Request sent to ${user.username}.`;
                   reload();
@@ -721,9 +727,11 @@
     try {
       data = await api("/dm/inbox");
     } catch (_) {
-      return; // offline or signed out: try again on the next tick
+      renderConvos(); // offline: keep showing the last friends list
+      return; // try again on the next tick
     }
     convos = data.friends;
+    renderConvos();
     prefetch(convos.slice(0, 5));
     if (!seenLoaded) {
       // First look on this device: treat what is already there as seen, so old chats do not alert.
@@ -860,7 +868,7 @@
     applyDefaultLook();
     applyTelegramClass();
     renderTabBar();
-    loadMe();
+    loadMe().then(refreshMyAvatar);
     const sheetObserver = new MutationObserver(() => {
       if (!$("sheet").hidden) addLookPresets();
     });
