@@ -166,8 +166,14 @@ def messages_with(account_id: int, username: str, limit: int = 100) -> list[dict
         other = _account_id_for(conn, username)
         if not _are_friends(conn, account_id, other):
             raise SocialError("You can message people once you are friends.")
+        # Opening the chat means you have read what they sent.
+        conn.execute(
+            "UPDATE direct_messages SET read_at = now() "
+            "WHERE sender_id = %s AND recipient_id = %s AND read_at IS NULL",
+            (other, account_id),
+        )
         rows = conn.execute(
-            "SELECT id, sender_id, content, created_at, kind FROM direct_messages "
+            "SELECT id, sender_id, content, created_at, kind, read_at FROM direct_messages "
             "WHERE (sender_id = %s AND recipient_id = %s) OR (sender_id = %s AND recipient_id = %s) "
             "ORDER BY id DESC LIMIT %s",
             (account_id, other, other, account_id, limit),
@@ -182,6 +188,7 @@ def _message(row, account_id: int) -> dict:
         "text": row[2],
         "at": row[3].isoformat(),
         "kind": row[4],
+        "read": row[5] is not None,
     }
 
 
@@ -201,10 +208,21 @@ def inbox(account_id: int) -> list[dict]:
         partner = row[5] if row[1] == account_id else row[1]
         if partner not in last:
             last[partner] = _message(row[:5], account_id)
+    with db.connect() as conn:
+        unread = dict(conn.execute(
+            "SELECT sender_id, count(*) FROM direct_messages "
+            "WHERE recipient_id = %s AND read_at IS NULL GROUP BY sender_id",
+            (account_id,),
+        ).fetchall())
+        names = dict(conn.execute(
+            "SELECT friend_id, nickname FROM contact_names WHERE owner_id = %s", (account_id,)
+        ).fetchall())
     out = []
     for friend in data:
         item = dict(friend)
         item["last"] = last.get(friend["id"])
+        item["unread"] = int(unread.get(friend["id"], 0))
+        item["nickname"] = names.get(friend["id"], "")
         out.append(item)
     out.sort(key=lambda item: item["last"]["id"] if item["last"] else 0, reverse=True)
     return out
@@ -238,3 +256,107 @@ def send_message(account_id: int, username: str, text: str, kind: str = "text") 
             (account_id, other, clean, kind),
         ).fetchone()
     return {"id": row[0], "mine": True, "text": clean, "at": row[1].isoformat(), "kind": kind}
+
+
+def set_nickname(account_id: int, username: str, nickname: str) -> None:
+    clean = nickname.strip()[:40]
+    with db.connect() as conn:
+        other = _account_id_for(conn, username)
+        if not _are_friends(conn, account_id, other):
+            raise SocialError("You can name contacts once you are friends.")
+        if clean:
+            conn.execute(
+                "INSERT INTO contact_names (owner_id, friend_id, nickname) VALUES (%s, %s, %s) "
+                "ON CONFLICT (owner_id, friend_id) DO UPDATE SET nickname = EXCLUDED.nickname",
+                (account_id, other, clean),
+            )
+        else:
+            conn.execute(
+                "DELETE FROM contact_names WHERE owner_id = %s AND friend_id = %s", (account_id, other)
+            )
+
+
+# ---------- Status: text or photo updates that friends can see for 24 hours ----------
+
+MAX_STATUS_TEXT = 500
+MAX_STATUS_PHOTO_CHARS = 250_000
+
+
+def create_status(account_id: int, kind: str, content: str) -> None:
+    if kind == "text":
+        clean = content.strip()
+        if not clean:
+            raise SocialError("Write something for your status.")
+        if len(clean) > MAX_STATUS_TEXT:
+            raise SocialError("That status is too long.")
+    elif kind == "image":
+        if not content.startswith(AVATAR_PREFIXES) or len(content) > MAX_STATUS_PHOTO_CHARS:
+            raise SocialError("Pick a photo under 250 KB.")
+        clean = content
+    else:
+        raise SocialError("Unknown status type.")
+    with db.connect() as conn:
+        conn.execute(
+            "INSERT INTO statuses (account_id, kind, content) VALUES (%s, %s, %s)", (account_id, kind, clean)
+        )
+
+
+def list_statuses(account_id: int) -> dict:
+    """Your statuses (with who viewed them) and your friends' statuses from the last 24 hours."""
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT s.id, s.account_id, a.username, a.name, a.avatar, s.kind, s.content, s.created_at, "
+            "(sv.viewer_id IS NOT NULL) "
+            "FROM statuses s JOIN accounts a ON a.id = s.account_id "
+            "LEFT JOIN status_views sv ON sv.status_id = s.id AND sv.viewer_id = %s "
+            "WHERE s.created_at > now() - interval '24 hours' AND (s.account_id = %s OR s.account_id IN ("
+            "  SELECT CASE WHEN requester_id = %s THEN addressee_id ELSE requester_id END FROM friendships "
+            "  WHERE status = 'accepted' AND (requester_id = %s OR addressee_id = %s))) "
+            "ORDER BY s.created_at",
+            (account_id, account_id, account_id, account_id, account_id),
+        ).fetchall()
+        view_counts = dict(conn.execute(
+            "SELECT sv.status_id, count(*) FROM status_views sv JOIN statuses s ON s.id = sv.status_id "
+            "WHERE s.account_id = %s GROUP BY sv.status_id",
+            (account_id,),
+        ).fetchall())
+    mine, by_user = [], {}
+    for row in rows:
+        item = {
+            "id": row[0], "kind": row[5], "content": row[6], "at": row[7].isoformat(), "viewed": bool(row[8]),
+        }
+        if row[1] == account_id:
+            item["views"] = int(view_counts.get(row[0], 0))
+            mine.append(item)
+        else:
+            user = by_user.setdefault(row[1], {
+                "user": {"id": row[1], "username": row[2], "name": row[3], "avatar": row[4]},
+                "items": [],
+            })
+            user["items"].append(item)
+    friends_status = list(by_user.values())
+    for entry in friends_status:
+        entry["all_viewed"] = all(item["viewed"] for item in entry["items"])
+    return {"mine": mine, "friends": friends_status}
+
+
+def view_status(account_id: int, status_id: int) -> None:
+    with db.connect() as conn:
+        owner = conn.execute("SELECT account_id FROM statuses WHERE id = %s", (status_id,)).fetchone()
+        if not owner:
+            raise SocialError("That status has gone.")
+        if owner[0] != account_id and not conn.execute(
+            "SELECT 1 FROM friendships WHERE status = 'accepted' AND "
+            "((requester_id = %s AND addressee_id = %s) OR (requester_id = %s AND addressee_id = %s))",
+            (account_id, owner[0], owner[0], account_id),
+        ).fetchone():
+            raise SocialError("You can only see your friends' statuses.")
+        conn.execute(
+            "INSERT INTO status_views (status_id, viewer_id) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+            (status_id, account_id),
+        )
+
+
+def delete_status(account_id: int, status_id: int) -> None:
+    with db.connect() as conn:
+        conn.execute("DELETE FROM statuses WHERE id = %s AND account_id = %s", (status_id, account_id))

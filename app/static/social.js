@@ -314,41 +314,77 @@
 
   function userRow(user, actions) {
     return el("div", { class: "soc-row-user" }, [
-      avatarEl(user.avatar, user.name || user.username, 44),
+      avatarEl(user.avatar, displayName(user), 44),
       el("div", { class: "soc-meta" }, [
-        el("div", { class: "soc-name", text: user.name || user.username }),
+        el("div", { class: "soc-name", text: displayName(user) }),
         el("div", { class: "soc-handle", text: "@" + user.username }),
       ]),
       el("div", { class: "soc-actions" }, actions),
     ]);
   }
 
-  // ---------- Direct messages with a friend ----------
+  // ---------- Direct messages with a friend: the same layout as Jarvis's chat ----------
+  // The chat opens in the chat panel, with Jarvis's header, bubbles and composer.
 
-  let dm = null; // the open conversation: {user, timer, root, list, input}
+  let dm = null; // the open conversation: {user, pane, list, input, error, timer, stopRecording}
+
+  // The name you see for someone: your own name for them, otherwise their name, otherwise their username.
+  function displayName(person) {
+    return (person && (person.nickname || person.name || person.username)) || "";
+  }
+
+  function timeOf(iso) {
+    return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
 
   function openDm(user) {
     closeDm();
-    const root = el("div", { class: "soc-dm", role: "dialog", "aria-label": `Chat with ${user.name || user.username}` });
-    const back = el("button", { class: "icon-btn", type: "button", "aria-label": "Back", text: "←" });
-    const title = el("div", { class: "soc-dm-title" }, [
-      el("div", { class: "soc-dm-name", text: user.name || user.username }),
-      el("div", { class: "soc-dm-handle", text: "@" + user.username }),
-    ]);
-    const header = el("header", { class: "soc-dm-head" }, [back, avatarEl(user.avatar, user.name || user.username, 36), title]);
-    const list = el("main", { class: "soc-dm-list" });
-    const error = el("p", { class: "soc-dm-error" });
-    const input = el("textarea", { rows: "1", placeholder: "Message" });
-    const send = el("button", { class: "send-btn", type: "button", "aria-label": "Send", text: "➤" });
-    const mic = el("button", { class: "soc-mic", type: "button", "aria-label": "Record a voice note", title: "Voice note", text: "🎤" });
-    const recTime = el("span", { class: "soc-rec-time", hidden: "" });
-    const composer = el("form", { class: "soc-dm-composer" }, [recTime, input, mic, send]);
-    root.append(header, list, error, composer);
-    document.body.append(root);
+    const app = $("app");
+    const pane = el("section", { class: "chat soc-pane", "aria-label": `Chat with ${displayName(user)}` });
 
-    dm = { user, root, list, input, error, timer: null, lastId: 0 };
+    const back = el("button", { class: "icon-btn back-btn", type: "button", "aria-label": "Back", text: "←" });
+    const nameEl = el("div", { class: "name", text: displayName(user) });
+    const handleEl = el("div", { class: "status", text: "@" + user.username });
+    const menuBtn = el("button", { class: "icon-btn", type: "button", "aria-label": "Edit contact name", title: "Edit contact name", text: "⋮" });
+    const header = el("header", { class: "chat-header" }, [
+      back,
+      avatarEl(user.avatar, displayName(user), 38),
+      el("div", { class: "chat-title" }, [nameEl, handleEl]),
+      menuBtn,
+    ]);
+
+    const list = el("main", { class: "messages" });
+    const error = el("p", { class: "error-text" });
+    const recTime = el("span", { class: "soc-rec-time", hidden: "" });
+    const input = el("textarea", { rows: "1", placeholder: "Message" });
+    const mic = el("button", { class: "soc-mic", type: "button", "aria-label": "Record a voice note", title: "Voice note", text: "🎤" });
+    const send = el("button", { class: "send-btn", type: "button", "aria-label": "Send", text: "➤" });
+    const composer = el("form", { class: "composer" }, [recTime, input, mic, send]);
+    pane.append(header, list, error, composer);
+    app.append(pane);
+    app.classList.add("show-chat", "soc-open");
+
+    dm = { user, pane, list, input, error, timer: null, didScroll: false };
+
+    function bubble(msg) {
+      if (msg.kind === "added") {
+        const name = displayName(dm.user);
+        return el("div", { class: "soc-event", text: msg.mine ? `You added ${name}` : `${name} added you` });
+      }
+      const body = msg.kind === "voice"
+        ? el("audio", { class: "soc-audio", controls: "", preload: "metadata", src: msg.text })
+        : el("span", { class: "text", text: msg.text });
+      const ticks = msg.mine ? el("span", { class: msg.read ? "ticks read" : "ticks", text: msg.read ? "✓✓" : "✓" }) : null;
+      return el("div", { class: "msg-row " + (msg.mine ? "out" : "in") }, [
+        el("div", { class: "bubble" }, [
+          body,
+          el("div", { class: "footer" }, [el("span", { text: timeOf(msg.at) }), ticks]),
+        ]),
+      ]);
+    }
 
     async function refresh() {
+      if (!dm || dm.user.username !== user.username) return;
       try {
         const data = await api(`/dm/${encodeURIComponent(user.username)}`);
         const atBottom = list.scrollTop + list.clientHeight >= list.scrollHeight - 40;
@@ -357,32 +393,16 @@
           const newest = data.messages[data.messages.length - 1].id;
           markSeen(user.username, newest);
           notifiedUpTo[user.username] = Math.max(notifiedUpTo[user.username] || 0, newest);
-          renderConvos();
         }
         if (atBottom || !dm.didScroll) {
           list.scrollTop = list.scrollHeight;
           dm.didScroll = true;
         }
         error.textContent = "";
+        renderConvos();
       } catch (err) {
         error.textContent = err.message;
       }
-    }
-
-    function bubble(msg) {
-      if (msg.kind === "added") {
-        const name = user.name || user.username;
-        return el("div", { class: "soc-event", text: msg.mine ? `You added ${name}` : `${name} added you` });
-      }
-      const time = new Date(msg.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-      const body = msg.kind === "voice"
-        ? el("audio", { class: "soc-audio", controls: "", preload: "metadata", src: msg.text })
-        : el("div", { text: msg.text });
-      const tick = msg.mine ? el("span", { class: msg.read ? "soc-tick read" : "soc-tick", text: msg.read ? "✓✓" : "✓" }) : null;
-      return el("div", { class: msg.mine ? "soc-bubble mine" : "soc-bubble theirs" }, [
-        body,
-        el("div", { class: "soc-time" }, [time, tick ? " " : "", tick]),
-      ]);
     }
 
     async function sendNow() {
@@ -402,20 +422,14 @@
       }
     }
 
-    // Voice notes: tap the microphone to start, tap again to stop and send. Stops by itself at 60 seconds.
+    // ----- Voice notes: tap the microphone to start, tap again to stop and send. Stops by itself at 60 seconds.
     let recorder = null;
     let recChunks = [];
     let recStream = null;
     let recTimer = null;
     let recStarted = 0;
 
-    function stopTimer() {
-      clearInterval(recTimer);
-      recTimer = null;
-      recTime.hidden = true;
-    }
-
-    function tick() {
+    function tickRec() {
       const secs = Math.floor((Date.now() - recStarted) / 1000);
       recTime.textContent = `● ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
       if (secs >= 60) stopRecording();
@@ -468,14 +482,16 @@
       mic.classList.add("recording");
       recStarted = Date.now();
       recTime.hidden = false;
-      tick();
-      recTimer = setInterval(tick, 500);
+      tickRec();
+      recTimer = setInterval(tickRec, 500);
     }
 
     function stopRecording() {
       if (recorder && recorder.state !== "inactive") recorder.stop();
       mic.classList.remove("recording");
-      stopTimer();
+      clearInterval(recTimer);
+      recTimer = null;
+      recTime.hidden = true;
     }
 
     mic.addEventListener("click", () => (recorder ? stopRecording() : startRecording()));
@@ -488,9 +504,10 @@
     });
     input.addEventListener("input", () => {
       input.style.height = "auto";
-      input.style.height = Math.min(input.scrollHeight, 120) + "px";
+      input.style.height = Math.min(input.scrollHeight, 140) + "px";
     });
     back.addEventListener("click", closeDm);
+    menuBtn.addEventListener("click", () => editContact(dm.user, (name) => { nameEl.textContent = name; }));
 
     refresh();
     dm.timer = setInterval(refresh, POLL_MS);
@@ -501,8 +518,36 @@
     if (!dm) return;
     clearInterval(dm.timer);
     if (dm.stopRecording) dm.stopRecording();
-    dm.root.remove();
+    dm.pane.remove();
+    $("app").classList.remove("soc-open", "show-chat");
     dm = null;
+  }
+
+  // Your own name for a friend. Only you see it; they stay identified by their username.
+  function editContact(user, onSaved) {
+    const input = el("input", { type: "text", maxlength: "40", value: user.nickname || "", placeholder: user.name || user.username });
+    const status = el("p", { class: "soc-note" });
+    const save = el("button", { type: "button", class: "soc-btn", text: "Save" });
+    save.addEventListener("click", async () => {
+      save.disabled = true;
+      try {
+        await api("/friends/nickname", { method: "PUT", body: JSON.stringify({ username: user.username, nickname: input.value }) });
+        user.nickname = input.value.trim();
+        if (onSaved) onSaved(displayName(user));
+        $("sheet").hidden = true;
+        refreshInbox();
+      } catch (err) {
+        status.textContent = err.message;
+      }
+      save.disabled = false;
+    });
+    openSheetWith("Edit contact name", el("div", { class: "soc-profile" }, [
+      el("p", { class: "soc-note", text: `Only you see this name. They are @${user.username} on Jarvisbot.` }),
+      el("p", { class: "soc-label", text: "Contact name" }),
+      input,
+      save,
+      status,
+    ]));
   }
 
   // ---------- Friends in the chat list, with new-activity alerts ----------
@@ -539,7 +584,7 @@
   }
 
   function lineFor(friend, last) {
-    const name = friend.name || friend.username;
+    const name = displayName(friend);
     if (last.kind === "added") return last.mine ? `You added ${name}` : `${name} added you`;
     if (last.kind === "voice") return (last.mine ? "You: " : "") + "🎤 Voice note";
     return (last.mine ? "You: " : "") + last.text;
@@ -558,10 +603,10 @@
     const unseen = Boolean(last && !last.mine && last.id > (seen[friend.username] || 0));
     const badge = unseen ? el("span", { class: "soc-badge", text: last.kind === "added" ? "New" : "•" }) : null;
     const row = el("button", { class: "soc-convo" + (unseen ? " unseen" : ""), type: "button" }, [
-      avatarEl(friend.avatar, friend.name || friend.username, 46),
+      avatarEl(friend.avatar, displayName(friend), 46),
       el("div", { class: "soc-convo-body" }, [
         el("div", { class: "soc-convo-top" }, [
-          el("span", { class: "soc-convo-name", text: friend.name || friend.username }),
+          el("span", { class: "soc-convo-name", text: displayName(friend) }),
           el("span", { class: "soc-convo-time", text: last ? shortTime(last.at) : "" }),
         ]),
         el("div", { class: "soc-convo-line" }, [
@@ -646,7 +691,7 @@
         markSeen(friend.username, last.id); // already on screen
         continue;
       }
-      const name = friend.name || friend.username;
+      const name = displayName(friend);
       const text = last.kind === "added" ? `${name} added you`
         : last.kind === "voice" ? `${name} sent a voice note`
         : `${name}: ${last.text}`;

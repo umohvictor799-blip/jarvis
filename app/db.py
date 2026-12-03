@@ -8,11 +8,23 @@ def enabled() -> bool:
     return bool(DATABASE_URL)
 
 
+_schema_ready = False  # the table setup runs once per server process, not on every request
+
+
 def connect():
     """Opens a connection and makes sure the tables exist. Use as: `with connect() as conn:`."""
     import psycopg  # imported lazily so the app still starts without the package
 
+    global _schema_ready
     conn = psycopg.connect(DATABASE_URL, connect_timeout=5)
+    if not _schema_ready:
+        _create_tables(conn)
+        conn.commit()
+        _schema_ready = True
+    return conn
+
+
+def _create_tables(conn) -> None:
     conn.execute(
         "CREATE TABLE IF NOT EXISTS accounts ("
         " id SERIAL PRIMARY KEY,"
@@ -66,4 +78,26 @@ def connect():
     )
     # 'text' for messages, 'added' for the "X added Y" line shown when two people become friends.
     conn.execute("ALTER TABLE direct_messages ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'text'")
-    return conn
+    conn.execute("ALTER TABLE direct_messages ADD COLUMN IF NOT EXISTS read_at TIMESTAMPTZ")
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS contact_names ("
+        " owner_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,"
+        " friend_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,"
+        " nickname TEXT NOT NULL,"
+        " PRIMARY KEY (owner_id, friend_id))"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS statuses ("
+        " id SERIAL PRIMARY KEY,"
+        " account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,"
+        " kind TEXT NOT NULL,"
+        " content TEXT NOT NULL,"
+        " created_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS status_views ("
+        " status_id INTEGER NOT NULL REFERENCES statuses(id) ON DELETE CASCADE,"
+        " viewer_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,"
+        " viewed_at TIMESTAMPTZ NOT NULL DEFAULT now(),"
+        " PRIMARY KEY (status_id, viewer_id))"
+    )

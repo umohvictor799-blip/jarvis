@@ -379,6 +379,50 @@ def unfriend(request: UsernameRequest, authorization: str | None = Header(defaul
     return {"ok": True}
 
 
+class NicknameRequest(BaseModel):
+    username: str = Field(min_length=3, max_length=60)
+    nickname: str = Field(default="", max_length=40)
+
+
+class StatusRequest(BaseModel):
+    kind: str = Field(max_length=10)
+    content: str = Field(min_length=1, max_length=260_000)
+
+
+@app.put("/friends/nickname")
+def name_friend(request: NicknameRequest, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    _social(lambda: social.set_nickname(account["id"], request.username, request.nickname))
+    return {"ok": True}
+
+
+@app.get("/status")
+def statuses(authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return _social(lambda: social.list_statuses(account["id"]))
+
+
+@app.post("/status")
+def post_status(request: StatusRequest, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    _social(lambda: social.create_status(account["id"], request.kind, request.content))
+    return {"ok": True}
+
+
+@app.post("/status/{status_id}/view")
+def seen_status(status_id: int, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    _social(lambda: social.view_status(account["id"], status_id))
+    return {"ok": True}
+
+
+@app.delete("/status/{status_id}")
+def remove_status(status_id: int, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    _social(lambda: social.delete_status(account["id"], status_id))
+    return {"ok": True}
+
+
 @app.get("/dm/inbox")
 def dm_inbox(authorization: str | None = Header(default=None)) -> dict:
     account = _require_account(authorization)
