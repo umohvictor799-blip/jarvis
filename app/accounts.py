@@ -46,8 +46,8 @@ def sign_up(username: str, password: str, name: str) -> tuple[dict, str]:
     username = username.strip().lower()
     if not USERNAME_PATTERN.match(username):
         raise AccountError("Usernames use 3 to 24 letters, numbers, dots or underscores.")
-    if len(password) < 6:
-        raise AccountError("Your password needs at least 6 characters.")
+    if not password:
+        raise AccountError("Enter a password.")
     display = name.strip() or username
     salt = secrets.token_hex(16)
     with db.connect() as conn:
