@@ -130,6 +130,8 @@
   const ICON_PROFILE = svg('<circle cx="12" cy="8.2" r="4"/><path d="M4.5 20.5c.9-3.9 3.9-6 7.5-6s6.6 2.1 7.5 6"/>');
   const ICON_GROUPS = svg('<circle cx="8.5" cy="8.5" r="3"/><path d="M2.8 19c.6-3 2.8-4.6 5.7-4.6s5.1 1.6 5.7 4.6"/><circle cx="16.5" cy="9.5" r="2.5"/><path d="M15.2 14.6c2.6.2 4.2 1.7 4.8 4.4"/>');
   const ICON_UPDATES = svg('<circle cx="12" cy="12" r="8.6" stroke-dasharray="3.2 2.4"/><circle cx="12" cy="12" r="4.6"/>');
+  const ICON_MIC = svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/><path d="M9 21h6"/>');
+  const MIC_INLINE = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/><path d="M9 21h6"/></svg>';
   const ICON_PENCIL = svg('<path d="M4 20l1.1-4.2L15.6 5.3a2 2 0 0 1 2.8 0l.3.3a2 2 0 0 1 0 2.8L8.2 18.9z"/><path d="M13.8 7.1l3.1 3.1"/>');
 
   function renderTabBar() {
@@ -441,7 +443,7 @@
     const error = el("p", { class: "error-text" });
     const recTime = el("span", { class: "soc-rec-time", hidden: "" });
     const input = el("textarea", { rows: "1", placeholder: "Message" });
-    const mic = el("button", { class: "soc-mic", type: "button", "aria-label": "Record a voice note", title: "Voice note", text: "🎤" });
+    const mic = el("button", { class: "soc-mic", type: "button", "aria-label": "Record a voice note", title: "Voice note", html: ICON_MIC });
     const send = el("button", { class: "send-btn", type: "button", "aria-label": "Send", text: "➤" });
     const composer = el("form", { class: "composer" }, [recTime, input, mic, send]);
     pane.append(header, list, error, composer);
@@ -678,7 +680,7 @@
   function lineFor(friend, last) {
     const name = displayName(friend);
     if (last.kind === "added") return last.mine ? `You added ${name}` : `${name} added you`;
-    if (last.kind === "voice") return (last.mine ? "You: " : "") + "🎤 Voice note";
+    if (last.kind === "voice") return (last.mine ? "You: " : "") + "Voice note";
     return (last.mine ? "You: " : "") + last.text;
   }
 
@@ -702,7 +704,9 @@
           el("span", { class: "soc-convo-time", text: last ? shortTime(last.at) : "" }),
         ]),
         el("div", { class: "soc-convo-line" }, [
-          el("span", { text: last ? lineFor(friend, last) : "Say hello 👋" }),
+          last && last.kind === "voice"
+            ? el("span", { html: (last.mine ? "You: " : "") + MIC_INLINE + " Voice note" })
+            : el("span", { text: last ? lineFor(friend, last) : "Say hello" }),
           badge,
         ]),
       ]),
