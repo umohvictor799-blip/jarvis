@@ -377,6 +377,12 @@ def unfriend(request: UsernameRequest, authorization: str | None = Header(defaul
     return {"ok": True}
 
 
+@app.get("/dm/inbox")
+def dm_inbox(authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return {"friends": _social(lambda: social.inbox(account["id"]))}
+
+
 @app.get("/dm/{username}")
 def read_messages(username: str, authorization: str | None = Header(default=None)) -> dict:
     account = _require_account(authorization)

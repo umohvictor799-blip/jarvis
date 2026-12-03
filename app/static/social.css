@@ -164,3 +164,52 @@
   border-radius: 6px;
   padding: 2px 6px;
 }
+
+/* Friends above your Jarvis chats in the chat list */
+.soc-convos { padding: 0 8px 4px; }
+.soc-convos .soc-label { margin: 6px 6px 2px; }
+.soc-convo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  box-sizing: border-box;
+  border: 0;
+  background: none;
+  padding: 10px 8px;
+  border-radius: 14px;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.soc-convo:hover { background: var(--hover); }
+.soc-convo-body { flex: 1; min-width: 0; }
+.soc-convo-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.soc-convo-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.soc-convo-time { font-size: 12px; color: var(--muted); flex: none; }
+.soc-convo-line { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+.soc-convo-line > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.soc-convo.unseen .soc-convo-name,
+.soc-convo.unseen .soc-convo-line > span:first-child { color: var(--text); font-weight: 600; }
+.soc-badge {
+  flex: none;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 2px 7px;
+}
+
+/* "X added Y" line inside a conversation */
+.soc-event {
+  align-self: center;
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--bubble-in);
+  border-radius: 999px;
+  padding: 4px 12px;
+  margin: 4px 0;
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.06);
+}

@@ -351,6 +351,12 @@
         const data = await api(`/dm/${encodeURIComponent(user.username)}`);
         const atBottom = list.scrollTop + list.clientHeight >= list.scrollHeight - 40;
         list.replaceChildren(...data.messages.map(bubble));
+        if (data.messages.length) {
+          const newest = data.messages[data.messages.length - 1].id;
+          markSeen(user.username, newest);
+          notifiedUpTo[user.username] = Math.max(notifiedUpTo[user.username] || 0, newest);
+          renderConvos();
+        }
         if (atBottom || !dm.didScroll) {
           list.scrollTop = list.scrollHeight;
           dm.didScroll = true;
@@ -362,6 +368,10 @@
     }
 
     function bubble(msg) {
+      if (msg.kind === "added") {
+        const name = user.name || user.username;
+        return el("div", { class: "soc-event", text: msg.mine ? `You added ${name}` : `${name} added you` });
+      }
       const time = new Date(msg.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       return el("div", { class: msg.mine ? "soc-bubble mine" : "soc-bubble theirs" }, [
         el("div", { text: msg.text }),
@@ -406,6 +416,165 @@
     clearInterval(dm.timer);
     dm.root.remove();
     dm = null;
+  }
+
+  // ---------- Friends in the chat list, with new-activity alerts ----------
+  // Each friend gets a row above your Jarvis chats. Adds and new messages show there, and a banner
+  // (plus a phone notification when the app is in the background) tells the other person.
+
+  let convos = [];
+  let seen = {};        // username -> newest message id you have seen (drives the "unread" marks)
+  let notifiedUpTo = {}; // username -> newest message id already announced with a banner
+  let seenLoaded = false;
+  let bannerTimer = null;
+
+  function seenKey() {
+    const account = session();
+    return account ? `jarvisbot.dmseen.${account.id}` : null;
+  }
+
+  function loadSeen() {
+    try {
+      const key = seenKey();
+      return key ? JSON.parse(localStorage.getItem(key) || "null") : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function markSeen(username, id) {
+    if (!id || (seen[username] || 0) >= id) return;
+    seen[username] = id;
+    try {
+      const key = seenKey();
+      if (key) localStorage.setItem(key, JSON.stringify(seen));
+    } catch (_) { /* storage blocked: unread marks reset on reload */ }
+  }
+
+  function lineFor(friend, last) {
+    const name = friend.name || friend.username;
+    if (last.kind === "added") return last.mine ? `You added ${name}` : `${name} added you`;
+    return (last.mine ? "You: " : "") + last.text;
+  }
+
+  function shortTime(iso) {
+    const date = new Date(iso);
+    const sameDay = date.toDateString() === new Date().toDateString();
+    return sameDay
+      ? date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+      : date.toLocaleDateString([], { day: "numeric", month: "short" });
+  }
+
+  function convoRow(friend) {
+    const last = friend.last;
+    const unseen = Boolean(last && !last.mine && last.id > (seen[friend.username] || 0));
+    const badge = unseen ? el("span", { class: "soc-badge", text: last.kind === "added" ? "New" : "•" }) : null;
+    const row = el("button", { class: "soc-convo" + (unseen ? " unseen" : ""), type: "button" }, [
+      avatarEl(friend.avatar, friend.name || friend.username, 46),
+      el("div", { class: "soc-convo-body" }, [
+        el("div", { class: "soc-convo-top" }, [
+          el("span", { class: "soc-convo-name", text: friend.name || friend.username }),
+          el("span", { class: "soc-convo-time", text: last ? shortTime(last.at) : "" }),
+        ]),
+        el("div", { class: "soc-convo-line" }, [
+          el("span", { text: last ? lineFor(friend, last) : "Say hello 👋" }),
+          badge,
+        ]),
+      ]),
+    ]);
+    row.addEventListener("click", () => openFriend(friend));
+    return row;
+  }
+
+  function renderConvos() {
+    const list = $("chat-list");
+    if (!list) return;
+    let box = $("soc-convos");
+    if (!box) {
+      box = el("section", { class: "soc-convos", id: "soc-convos" });
+      list.parentNode.insertBefore(box, list);
+    }
+    box.hidden = !session() || convos.length === 0;
+    box.replaceChildren(el("p", { class: "soc-label", text: "Friends" }), ...convos.map(convoRow));
+  }
+
+  function openFriend(friend) {
+    markSeen(friend.username, friend.last && friend.last.id);
+    renderConvos();
+    openDm(friend);
+  }
+
+  function showFriendBanner(friend, text) {
+    const toast = $("toast");
+    $("toast-text").textContent = text.slice(0, 140);
+    toast.dataset.dm = friend.username;
+    toast.classList.add("show");
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(() => toast.classList.remove("show"), 4500);
+  }
+
+  // A phone notification when the app is in the background and notifications are switched on.
+  async function systemNotify(title, body) {
+    try {
+      if (!document.hidden || localStorage.getItem("jarvisbot.notify") !== "on") return;
+      if (!("Notification" in window) || Notification.permission !== "granted") return;
+      const reg = await navigator.serviceWorker.ready;
+      await reg.showNotification(title, { body: body.slice(0, 140), icon: "/static/icon.svg", tag: "jarvisbot-friend" });
+    } catch (_) { /* blocked or unsupported: the chat list still shows it */ }
+  }
+
+  async function refreshInbox() {
+    if (!session()) {
+      convos = [];
+      renderConvos();
+      return;
+    }
+    let data;
+    try {
+      data = await api("/dm/inbox");
+    } catch (_) {
+      return; // offline or signed out: try again on the next tick
+    }
+    convos = data.friends;
+    if (!seenLoaded) {
+      // First look on this device: treat what is already there as seen, so old chats do not alert.
+      seenLoaded = true;
+      const stored = loadSeen();
+      if (stored) {
+        seen = stored;
+      } else {
+        seen = {};
+        for (const friend of convos) if (friend.last) seen[friend.username] = friend.last.id;
+        try { localStorage.setItem(seenKey(), JSON.stringify(seen)); } catch (_) { /* ignore */ }
+      }
+      for (const friend of convos) notifiedUpTo[friend.username] = seen[friend.username] || 0;
+    }
+    for (const friend of convos) {
+      const last = friend.last;
+      if (!last || last.mine) continue;
+      if (last.id <= (notifiedUpTo[friend.username] || 0)) continue;
+      notifiedUpTo[friend.username] = last.id;
+      if (dm && dm.user.username === friend.username) {
+        markSeen(friend.username, last.id); // already on screen
+        continue;
+      }
+      const name = friend.name || friend.username;
+      const text = last.kind === "added" ? `${name} added you` : `${name}: ${last.text}`;
+      showFriendBanner(friend, text);
+      systemNotify("Jarvisbot", text);
+    }
+    renderConvos();
+  }
+
+  function startInbox() {
+    refreshInbox();
+    setInterval(refreshInbox, 4000);
+    const toast = $("toast");
+    toast.addEventListener("click", () => {
+      const friend = convos.find((f) => f.username === toast.dataset.dm);
+      toast.classList.remove("show");
+      if (friend) openFriend(friend);
+    });
   }
 
   // ---------- Looks: WhatsApp iOS and other colour presets ----------
@@ -470,7 +639,15 @@
     });
     sheetObserver.observe($("sheet"), { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
     // Account changes (sign in, switch, log out) show up as a new session; refresh the picture then.
-    window.addEventListener("storage", () => { loadMe().then(refreshMyAvatar); });
+    window.addEventListener("storage", () => {
+      // Another account may now be active: start its unread marks and friends list afresh.
+      seenLoaded = false;
+      seen = {};
+      notifiedUpTo = {};
+      loadMe().then(refreshMyAvatar);
+      refreshInbox();
+    });
+    startInbox();
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);

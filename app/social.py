@@ -70,6 +70,14 @@ def _account_id_for(conn, username: str) -> int:
     return row[0]
 
 
+def _added_event(conn, adder: int, added: int) -> None:
+    """The line both people see in their chat: "X added Y". Shown as a system line, not a message."""
+    conn.execute(
+        "INSERT INTO direct_messages (sender_id, recipient_id, content, kind) VALUES (%s, %s, 'added', 'added')",
+        (adder, added),
+    )
+
+
 def request_friend(account_id: int, username: str) -> dict:
     with db.connect() as conn:
         other = _account_id_for(conn, username)
@@ -81,7 +89,9 @@ def request_friend(account_id: int, username: str) -> dict:
             (other, account_id),
         ).fetchone()
         if reverse:
-            conn.execute("UPDATE friendships SET status = 'accepted' WHERE id = %s", (reverse[0],))
+            if reverse[1] != "accepted":
+                conn.execute("UPDATE friendships SET status = 'accepted' WHERE id = %s", (reverse[0],))
+                _added_event(conn, other, account_id)
             return {"status": "accepted"}
         conn.execute(
             "INSERT INTO friendships (requester_id, addressee_id, status) VALUES (%s, %s, 'pending') "
@@ -95,11 +105,13 @@ def respond_friend(account_id: int, username: str, accept: bool) -> None:
     with db.connect() as conn:
         other = _account_id_for(conn, username)
         if accept:
-            conn.execute(
+            done = conn.execute(
                 "UPDATE friendships SET status = 'accepted' "
                 "WHERE requester_id = %s AND addressee_id = %s AND status = 'pending'",
                 (other, account_id),
             )
+            if done.rowcount:
+                _added_event(conn, other, account_id)
         else:
             conn.execute(
                 "DELETE FROM friendships WHERE requester_id = %s AND addressee_id = %s AND status = 'pending'",
@@ -155,15 +167,47 @@ def messages_with(account_id: int, username: str, limit: int = 100) -> list[dict
         if not _are_friends(conn, account_id, other):
             raise SocialError("You can message people once you are friends.")
         rows = conn.execute(
-            "SELECT id, sender_id, content, created_at FROM direct_messages "
+            "SELECT id, sender_id, content, created_at, kind FROM direct_messages "
             "WHERE (sender_id = %s AND recipient_id = %s) OR (sender_id = %s AND recipient_id = %s) "
             "ORDER BY id DESC LIMIT %s",
             (account_id, other, other, account_id, limit),
         ).fetchall()
-    return [
-        {"id": row[0], "mine": row[1] == account_id, "text": row[2], "at": row[3].isoformat()}
-        for row in reversed(rows)
-    ]
+    return [_message(row, account_id) for row in reversed(rows)]
+
+
+def _message(row, account_id: int) -> dict:
+    return {
+        "id": row[0],
+        "mine": row[1] == account_id,
+        "text": row[2],
+        "at": row[3].isoformat(),
+        "kind": row[4],
+    }
+
+
+def inbox(account_id: int) -> list[dict]:
+    """Every friend with the latest line from your conversation with them, newest first."""
+    data = friends(account_id)["friends"]
+    if not data:
+        return []
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT id, sender_id, content, created_at, kind, recipient_id FROM direct_messages "
+            "WHERE sender_id = %s OR recipient_id = %s ORDER BY id DESC LIMIT 2000",
+            (account_id, account_id),
+        ).fetchall()
+    last: dict[int, dict] = {}
+    for row in rows:
+        partner = row[5] if row[1] == account_id else row[1]
+        if partner not in last:
+            last[partner] = _message(row[:5], account_id)
+    out = []
+    for friend in data:
+        item = dict(friend)
+        item["last"] = last.get(friend["id"])
+        out.append(item)
+    out.sort(key=lambda item: item["last"]["id"] if item["last"] else 0, reverse=True)
+    return out
 
 
 def send_message(account_id: int, username: str, text: str) -> dict:

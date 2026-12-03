@@ -64,4 +64,6 @@ def connect():
         " content TEXT NOT NULL,"
         " created_at TIMESTAMPTZ NOT NULL DEFAULT now())"
     )
+    # 'text' for messages, 'added' for the "X added Y" line shown when two people become friends.
+    conn.execute("ALTER TABLE direct_messages ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'text'")
     return conn
