@@ -41,6 +41,7 @@
     for (const [key, value] of Object.entries(attrs)) {
       if (key === "class") node.className = value;
       else if (key === "text") node.textContent = value;
+      else if (key === "html") node.innerHTML = value;
       else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
       else node.setAttribute(key, value);
     }
@@ -118,27 +119,35 @@
   }
 
   // Telegram-style bottom bar: Chats, Contacts, Settings, Profile, and a floating button to start a message.
+  // Line icons for the bottom bar (Telegram/WhatsApp style), drawn in SVG.
+  const svg = (body) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+  const ICON_CHATS = svg('<path d="M4 5.5h16a1 1 0 0 1 1 1V16a1 1 0 0 1-1 1H9.5L5 20.5V17H4a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1z"/>');
+  const ICON_CONTACTS = svg('<circle cx="9" cy="8" r="3.6"/><path d="M2.6 20c.9-3.2 3.4-4.8 6.4-4.8s5.5 1.6 6.4 4.8"/><circle cx="17" cy="9" r="2.8"/><path d="M16.2 14.4c2.5.3 4.2 1.8 5 4.6"/>');
+  const ICON_SETTINGS = `<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.49.49 0 0 0 .12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.47.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.01-1.58zM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2z"/></svg>`;
+  const ICON_PROFILE = svg('<circle cx="12" cy="8.2" r="4"/><path d="M4.5 20.5c.9-3.9 3.9-6 7.5-6s6.6 2.1 7.5 6"/>');
+  const ICON_PENCIL = svg('<path d="M4 20l1.1-4.2L15.6 5.3a2 2 0 0 1 2.8 0l.3.3a2 2 0 0 1 0 2.8L8.2 18.9z"/><path d="M13.8 7.1l3.1 3.1"/>');
+
   function renderTabBar() {
     const sidebar = document.querySelector(".sidebar");
     if (!sidebar || $("soc-tabs")) return;
     const chatsTab = el("button", { class: "soc-tab active", type: "button", "aria-label": "Chats" }, [
-      el("span", { class: "soc-tab-icon", text: "💬" }), el("span", { text: "Chats" }),
+      el("span", { class: "soc-tab-icon", html: ICON_CHATS }), el("span", { text: "Chats" }),
     ]);
     const contactsTab = el("button", { class: "soc-tab", type: "button", "aria-label": "Contacts" }, [
-      el("span", { class: "soc-tab-icon", text: "👥" }), el("span", { text: "Contacts" }),
+      el("span", { class: "soc-tab-icon", html: ICON_CONTACTS }), el("span", { text: "Contacts" }),
     ]);
     const settingsTab = el("button", { class: "soc-tab", type: "button", "aria-label": "Settings" }, [
-      el("span", { class: "soc-tab-icon", text: "⚙" }), el("span", { text: "Settings" }),
+      el("span", { class: "soc-tab-icon", html: ICON_SETTINGS }), el("span", { text: "Settings" }),
     ]);
     const profileTab = el("button", { class: "soc-tab", type: "button", id: "profile-btn", "aria-label": "Profile" }, [
-      el("span", { class: "soc-tab-icon" }), el("span", { text: "Profile" }),
+      el("span", { class: "soc-tab-icon", html: ICON_PROFILE }), el("span", { text: "Profile" }),
     ]);
     chatsTab.addEventListener("click", () => { closeDm(); document.querySelector(".app").classList.remove("show-chat"); window.scrollTo(0, 0); });
     contactsTab.addEventListener("click", openPeople);
     settingsTab.addEventListener("click", () => { const btn = $("settings-btn"); if (btn) btn.click(); });
     profileTab.addEventListener("click", openProfile);
     const tabs = el("nav", { class: "soc-tabs", id: "soc-tabs", "aria-label": "Main" }, [chatsTab, contactsTab, settingsTab, profileTab]);
-    const fab = el("button", { class: "soc-fab", type: "button", "aria-label": "New message", title: "New message", text: "✎" });
+    const fab = el("button", { class: "soc-fab", type: "button", "aria-label": "New message", title: "New message", html: ICON_PENCIL });
     fab.addEventListener("click", openPeople);
     sidebar.append(tabs, fab);
     refreshMyAvatar();
@@ -664,7 +673,7 @@
     let box = $("soc-convos");
     if (!box) {
       box = el("section", { class: "soc-convos", id: "soc-convos" });
-      list.parentNode.insertBefore(box, list);
+      list.after(box); // friends come after Jarvis's own chats
     }
     // Always shown while signed in, so adding a friend is always one tap away.
     box.hidden = !session();
