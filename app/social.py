@@ -210,19 +210,31 @@ def inbox(account_id: int) -> list[dict]:
     return out
 
 
-def send_message(account_id: int, username: str, text: str) -> dict:
-    clean = text.strip()
-    if not clean:
-        raise SocialError("Write a message first.")
-    if len(clean) > MAX_DM_CHARS:
-        raise SocialError("That message is too long.")
+MAX_VOICE_CHARS = 400_000  # about a minute of compressed audio
+
+
+def send_message(account_id: int, username: str, text: str, kind: str = "text") -> dict:
+    if kind == "voice":
+        clean = text.strip()
+        if not clean.startswith("data:audio/"):
+            raise SocialError("That voice note could not be read. Record it again.")
+        if len(clean) > MAX_VOICE_CHARS:
+            raise SocialError("That voice note is too long. Keep it under a minute.")
+    elif kind == "text":
+        clean = text.strip()
+        if not clean:
+            raise SocialError("Write a message first.")
+        if len(clean) > MAX_DM_CHARS:
+            raise SocialError("That message is too long.")
+    else:
+        raise SocialError("Unknown message type.")
     with db.connect() as conn:
         other = _account_id_for(conn, username)
         if not _are_friends(conn, account_id, other):
             raise SocialError("You can message people once you are friends.")
         row = conn.execute(
-            "INSERT INTO direct_messages (sender_id, recipient_id, content) VALUES (%s, %s, %s) "
+            "INSERT INTO direct_messages (sender_id, recipient_id, content, kind) VALUES (%s, %s, %s, %s) "
             "RETURNING id, created_at",
-            (account_id, other, clean),
+            (account_id, other, clean, kind),
         ).fetchone()
-    return {"id": row[0], "mine": True, "text": clean, "at": row[1].isoformat()}
+    return {"id": row[0], "mine": True, "text": clean, "at": row[1].isoformat(), "kind": kind}

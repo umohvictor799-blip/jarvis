@@ -340,7 +340,9 @@
     const error = el("p", { class: "soc-dm-error" });
     const input = el("textarea", { rows: "1", placeholder: "Message" });
     const send = el("button", { class: "send-btn", type: "button", "aria-label": "Send", text: "➤" });
-    const composer = el("form", { class: "soc-dm-composer" }, [input, send]);
+    const mic = el("button", { class: "soc-mic", type: "button", "aria-label": "Record a voice note", title: "Voice note", text: "🎤" });
+    const recTime = el("span", { class: "soc-rec-time", hidden: "" });
+    const composer = el("form", { class: "soc-dm-composer" }, [recTime, input, mic, send]);
     root.append(header, list, error, composer);
     document.body.append(root);
 
@@ -373,9 +375,13 @@
         return el("div", { class: "soc-event", text: msg.mine ? `You added ${name}` : `${name} added you` });
       }
       const time = new Date(msg.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      const body = msg.kind === "voice"
+        ? el("audio", { class: "soc-audio", controls: "", preload: "metadata", src: msg.text })
+        : el("div", { text: msg.text });
+      const tick = msg.mine ? el("span", { class: msg.read ? "soc-tick read" : "soc-tick", text: msg.read ? "✓✓" : "✓" }) : null;
       return el("div", { class: msg.mine ? "soc-bubble mine" : "soc-bubble theirs" }, [
-        el("div", { text: msg.text }),
-        el("div", { class: "soc-time", text: time }),
+        body,
+        el("div", { class: "soc-time" }, [time, tick ? " " : "", tick]),
       ]);
     }
 
@@ -396,6 +402,85 @@
       }
     }
 
+    // Voice notes: tap the microphone to start, tap again to stop and send. Stops by itself at 60 seconds.
+    let recorder = null;
+    let recChunks = [];
+    let recStream = null;
+    let recTimer = null;
+    let recStarted = 0;
+
+    function stopTimer() {
+      clearInterval(recTimer);
+      recTimer = null;
+      recTime.hidden = true;
+    }
+
+    function tick() {
+      const secs = Math.floor((Date.now() - recStarted) / 1000);
+      recTime.textContent = `● ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
+      if (secs >= 60) stopRecording();
+    }
+
+    function blobToDataUrl(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error("The voice note could not be saved."));
+        reader.onload = () => resolve(reader.result);
+        reader.readAsDataURL(blob);
+      });
+    }
+
+    async function startRecording() {
+      error.textContent = "";
+      if (!navigator.mediaDevices || !window.MediaRecorder) {
+        error.textContent = "Voice notes are not supported on this browser.";
+        return;
+      }
+      try {
+        recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } catch (_) {
+        error.textContent = "Allow microphone access to send voice notes.";
+        return;
+      }
+      const type = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg"]
+        .find((t) => MediaRecorder.isTypeSupported(t)) || "";
+      recorder = new MediaRecorder(recStream, type ? { mimeType: type, audioBitsPerSecond: 24000 } : { audioBitsPerSecond: 24000 });
+      recChunks = [];
+      recorder.ondataavailable = (e) => { if (e.data && e.data.size) recChunks.push(e.data); };
+      recorder.onstop = async () => {
+        recStream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(recChunks, { type: recorder.mimeType || type || "audio/webm" });
+        recorder = null;
+        if (blob.size < 1000) return; // a tap too short to be a note
+        mic.disabled = true;
+        try {
+          const dataUrl = await blobToDataUrl(blob);
+          if (dataUrl.length > 400000) throw new Error("That voice note is too long. Keep it under a minute.");
+          await api(`/dm/${encodeURIComponent(user.username)}`, { method: "POST", body: JSON.stringify({ kind: "voice", text: dataUrl }) });
+          await refresh();
+        } catch (err) {
+          error.textContent = err.message;
+        } finally {
+          mic.disabled = false;
+        }
+      };
+      recorder.start();
+      mic.classList.add("recording");
+      recStarted = Date.now();
+      recTime.hidden = false;
+      tick();
+      recTimer = setInterval(tick, 500);
+    }
+
+    function stopRecording() {
+      if (recorder && recorder.state !== "inactive") recorder.stop();
+      mic.classList.remove("recording");
+      stopTimer();
+    }
+
+    mic.addEventListener("click", () => (recorder ? stopRecording() : startRecording()));
+    dm.stopRecording = stopRecording;
+
     composer.addEventListener("submit", (e) => { e.preventDefault(); sendNow(); });
     input.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendNow(); }
@@ -414,6 +499,7 @@
   function closeDm() {
     if (!dm) return;
     clearInterval(dm.timer);
+    if (dm.stopRecording) dm.stopRecording();
     dm.root.remove();
     dm = null;
   }
@@ -454,6 +540,7 @@
   function lineFor(friend, last) {
     const name = friend.name || friend.username;
     if (last.kind === "added") return last.mine ? `You added ${name}` : `${name} added you`;
+    if (last.kind === "voice") return (last.mine ? "You: " : "") + "🎤 Voice note";
     return (last.mine ? "You: " : "") + last.text;
   }
 
@@ -559,7 +646,9 @@
         continue;
       }
       const name = friend.name || friend.username;
-      const text = last.kind === "added" ? `${name} added you` : `${name}: ${last.text}`;
+      const text = last.kind === "added" ? `${name} added you`
+        : last.kind === "voice" ? `${name} sent a voice note`
+        : `${name}: ${last.text}`;
       showFriendBanner(friend, text);
       systemNotify("Jarvisbot", text);
     }

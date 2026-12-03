@@ -320,7 +320,9 @@ class FriendResponse(BaseModel):
 
 
 class MessageRequest(BaseModel):
-    text: str = Field(min_length=1, max_length=2000)
+    # Text, or for kind "voice" a data:audio URL of a recorded note (checked in social.py).
+    text: str = Field(min_length=1, max_length=400_000)
+    kind: str = Field(default="text", max_length=10)
 
 
 def _social(action):
@@ -392,7 +394,7 @@ def read_messages(username: str, authorization: str | None = Header(default=None
 @app.post("/dm/{username}")
 def send_dm(username: str, request: MessageRequest, authorization: str | None = Header(default=None)) -> dict:
     account = _require_account(authorization)
-    return {"message": _social(lambda: social.send_message(account["id"], username, request.text))}
+    return {"message": _social(lambda: social.send_message(account["id"], username, request.text, request.kind))}
 
 
 @app.post("/speak")
