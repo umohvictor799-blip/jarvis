@@ -666,3 +666,25 @@ body::before { display: none !important; }
 .soc-preview-actions { display: flex; gap: 10px; width: 100%; max-width: 340px; }
 .soc-preview-actions .soc-btn { flex: 1; }
 .soc-preview .soc-note { color: #ffb4a8; text-align: center; }
+
+/* Chat list: every row is the same size and width, with no separator lines */
+.chat-list .chat-item,
+.soc-convos .soc-convo {
+  display: flex !important;
+  box-sizing: border-box !important;
+  width: calc(100% - 20px) !important;
+  min-height: 80px !important;
+  margin: 6px 10px !important;
+  padding: 12px 14px !important;
+  gap: 12px !important;
+  align-items: center !important;
+  border: 1px solid rgba(255, 255, 255, 0.07) !important;
+  border-radius: 18px !important;
+}
+.chat-list .chat-item .avatar,
+.soc-convos .soc-convo .soc-avatar { width: 56px !important; height: 56px !important; flex: none !important; }
+.chat-list .chat-item .meta,
+.soc-convos .soc-convo .soc-convo-body { flex: 1 1 auto !important; min-width: 0 !important; border-bottom: 0 !important; padding: 0 !important; }
+.soc-convos { margin: 0 !important; padding: 0 !important; }
+.chat-list { padding: 0 !important; }
+.chat-item:last-child, .soc-convo:last-child { margin-bottom: 6px !important; }

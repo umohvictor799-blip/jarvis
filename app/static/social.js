@@ -36,6 +36,9 @@
 
   // ---------- Elements ----------
 
+  // The standard back arrow (same as Android and iOS system icons).
+  const BACK_SVG = '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20z"/></svg>';
+
   function el(tag, attrs = {}, children = []) {
     const node = document.createElement(tag);
     for (const [key, value] of Object.entries(attrs)) {
@@ -270,7 +273,7 @@
 
   function openScreen(title, body) {
     document.querySelectorAll(".soc-screen").forEach((node) => node.remove());
-    const back = el("button", { type: "button", class: "soc-screen-back", text: "←", "aria-label": "Close" });
+    const back = el("button", { type: "button", class: "soc-screen-back", html: BACK_SVG, "aria-label": "Back" });
     const screen = el("section", { class: "soc-screen", role: "dialog", "aria-label": title }, [
       el("header", { class: "soc-screen-head" }, [back, el("h2", { class: "soc-screen-title", text: title })]),
       el("div", { class: "soc-screen-body" }, [body]),
@@ -391,7 +394,7 @@
     const app = $("app");
     const pane = el("section", { class: "chat soc-pane", "aria-label": `Chat with ${displayName(user)}` });
 
-    const back = el("button", { class: "icon-btn back-btn", type: "button", "aria-label": "Back", text: "←" });
+    const back = el("button", { class: "icon-btn back-btn", type: "button", "aria-label": "Back", html: BACK_SVG });
     const nameEl = el("div", { class: "name", text: displayName(user) });
     const handleEl = el("div", { class: "status", text: "@" + user.username });
     const menuBtn = el("button", { class: "icon-btn", type: "button", "aria-label": "Edit contact name", title: "Edit contact name", text: "⋮" });
