@@ -258,3 +258,203 @@
 /* The friend chat takes the chat panel, exactly where Jarvis's chat is */
 .app.soc-open > #chat { display: none; }
 .soc-pane { z-index: 1; }
+
+/* ===== Chat list in Telegram's layout ===== */
+
+.sidebar { position: relative; padding-bottom: 64px; }
+
+.search-wrap { padding: 6px 14px 8px; }
+.search-wrap input {
+  border-radius: 24px;
+  padding: 10px 14px 10px 38px;
+  background-position: 14px center;
+}
+
+/* Friend rows: big avatar, name and time on top, preview and unread count below */
+.soc-convos { padding: 0; }
+.soc-convos .soc-friends-head { padding: 4px 16px 0 16px; }
+.soc-convos .soc-friends-head .soc-label { margin: 6px 0 2px; font-size: 12px; }
+.soc-convo {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  box-sizing: border-box;
+  border: 0;
+  background: none;
+  padding: 9px 16px;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.soc-convo:hover, .soc-convo:active { background: var(--hover); }
+.soc-convo[hidden] { display: none; }
+.soc-convo .soc-avatar { width: 56px !important; height: 56px !important; }
+.soc-convo-body {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--glass-line);
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.soc-convo:last-child .soc-convo-body { border-bottom: 0; }
+.soc-convo-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.soc-convo-name { font-weight: 600; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.soc-convo-time { font-size: 13px; color: var(--accent); flex: none; }
+.soc-convo.unseen .soc-convo-time { color: var(--accent); }
+.soc-convo-line { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 2px; font-size: 15px; color: var(--muted); }
+.soc-convo-line > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.soc-convo.unseen .soc-convo-name { font-weight: 700; }
+.soc-convo.unseen .soc-convo-line > span:first-child { color: var(--text); }
+.soc-badge {
+  flex: none;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 11px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 22px;
+  text-align: center;
+}
+.soc-empty { margin: 8px 16px 12px; }
+
+/* Jarvis chats use the same row size */
+.chat-item { padding: 9px 16px; gap: 14px; }
+.chat-item .avatar { width: 56px; height: 56px; font-size: 20px; }
+.chat-item .title { font-size: 17px; }
+.chat-item .preview { font-size: 15px; }
+.chat-item .time { color: var(--accent); }
+.chat-list { padding-bottom: 8px; }
+
+/* Bottom bar: Chats, Contacts, Settings, Profile */
+.soc-tabs {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 64px;
+  display: flex;
+  align-items: stretch;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  background: var(--glass);
+  border-top: 1px solid var(--glass-line);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  z-index: 5;
+}
+.soc-tab {
+  flex: 1;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+}
+.soc-tab.active { color: var(--accent); }
+.soc-tab-icon { font-size: 22px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; height: 26px; }
+.soc-tab-icon .soc-avatar { width: 26px !important; height: 26px !important; font-size: 12px !important; }
+
+/* Floating button for a new message */
+.soc-fab {
+  position: absolute;
+  right: 16px;
+  bottom: 84px;
+  width: 56px;
+  height: 56px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  font-size: 24px;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+  z-index: 6;
+}
+
+/* Telegram dark colours, chosen as a colour preset */
+html.tg-dark {
+  --glass: #17212b !important;
+  --menu: #17212b !important;
+  --wall-a: #17212b !important;
+  --glass-line: #0e1621 !important;
+  --text: #f5f5f5 !important;
+  --muted: #8e9aa6 !important;
+  --input: #242f3d !important;
+  --hover: #202b36 !important;
+  --header: #17212b !important;
+  --header-text: #f5f5f5 !important;
+  --accent: #4fae4e !important;
+  --chat-bg: #0e1621 !important;
+  --bubble-in: #182533 !important;
+  --bubble-out: #2b5278 !important;
+}
+html.tg-dark body { background: #0e1621; color: #f5f5f5; }
+html.tg-dark .soc-tab.active { color: #4fae4e; }
+
+/* Sheets (People, Profile, Settings) fill the whole phone screen and scroll inside. */
+@media (max-width: 760px) {
+  .sheet { padding: 0; align-items: stretch; background: var(--menu); }
+  .sheet-card {
+    max-width: none;
+    max-height: none;
+    height: 100%;
+    height: 100dvh;
+    border-radius: 0;
+    border: 0;
+    box-shadow: none;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .sheet-head { padding: 12px 12px 8px 16px; flex: none; }
+  .sheet-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 4px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+/* People rows: the name takes the free space, the buttons never sit on top of it. */
+.soc-row-user { flex-wrap: nowrap; }
+.soc-meta { flex: 1 1 0; min-width: 0; overflow: hidden; }
+.soc-actions { flex: none; white-space: nowrap; }
+.soc-actions .soc-btn { padding: 7px 12px; }
+
+/* ===== Contacts as a full-screen page that scrolls ===== */
+.soc-screen {
+  position: fixed; inset: 0; z-index: 60;
+  display: flex; flex-direction: column;
+  background: var(--wall-a, #0e1621);
+  color: var(--text, #e8edf2);
+}
+.soc-screen-head {
+  display: flex; align-items: center; gap: 12px; flex: 0 0 auto;
+  padding: max(12px, env(safe-area-inset-top)) 12px 10px;
+  border-bottom: 1px solid var(--glass-line, rgba(255,255,255,0.08));
+  background: var(--header, var(--glass, #17212b));
+}
+.soc-screen-title { margin: 0; font-size: 20px; font-weight: 600; flex: 1; }
+.soc-screen-back {
+  width: 40px; height: 40px; border: 0; border-radius: 50%;
+  background: transparent; color: var(--accent, #4fae4e);
+  font-size: 24px; line-height: 1; cursor: pointer;
+}
+.soc-screen-body {
+  flex: 1 1 auto; min-height: 0;
+  overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  padding: 12px 16px calc(28px + env(safe-area-inset-bottom));
+}
+.soc-screen .soc-people { padding-bottom: 12px; }

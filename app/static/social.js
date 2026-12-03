@@ -5,6 +5,7 @@
   const ACCOUNTS_KEY = "jarvisbot.accounts";
   const ACTIVE_KEY = "jarvisbot.active";
   const LOOK_KEY = "jarvisbot.look.v1";
+  const TG_KEY = "jarvisbot.tgdark";
   const POLL_MS = 3000;
 
   const $ = (id) => document.getElementById(id);
@@ -116,21 +117,37 @@
     }
   }
 
-  function renderHeaderButtons() {
-    const actions = document.querySelector(".sidebar-header .header-actions");
-    if (!actions || $("people-btn")) return;
-    const people = el("button", { class: "icon-btn", id: "people-btn", title: "People", "aria-label": "People", text: "👥" });
-    people.addEventListener("click", openPeople);
-    const profileBtn = el("button", { class: "icon-btn soc-me", id: "profile-btn", title: "Your profile", "aria-label": "Your profile" });
-    profileBtn.addEventListener("click", openProfile);
-    actions.prepend(people, profileBtn);
+  // Telegram-style bottom bar: Chats, Contacts, Settings, Profile, and a floating button to start a message.
+  function renderTabBar() {
+    const sidebar = document.querySelector(".sidebar");
+    if (!sidebar || $("soc-tabs")) return;
+    const chatsTab = el("button", { class: "soc-tab active", type: "button", "aria-label": "Chats" }, [
+      el("span", { class: "soc-tab-icon", text: "💬" }), el("span", { text: "Chats" }),
+    ]);
+    const contactsTab = el("button", { class: "soc-tab", type: "button", "aria-label": "Contacts" }, [
+      el("span", { class: "soc-tab-icon", text: "👥" }), el("span", { text: "Contacts" }),
+    ]);
+    const settingsTab = el("button", { class: "soc-tab", type: "button", "aria-label": "Settings" }, [
+      el("span", { class: "soc-tab-icon", text: "⚙" }), el("span", { text: "Settings" }),
+    ]);
+    const profileTab = el("button", { class: "soc-tab", type: "button", id: "profile-btn", "aria-label": "Profile" }, [
+      el("span", { class: "soc-tab-icon" }), el("span", { text: "Profile" }),
+    ]);
+    chatsTab.addEventListener("click", () => { closeDm(); document.querySelector(".app").classList.remove("show-chat"); window.scrollTo(0, 0); });
+    contactsTab.addEventListener("click", openPeople);
+    settingsTab.addEventListener("click", () => { const btn = $("settings-btn"); if (btn) btn.click(); });
+    profileTab.addEventListener("click", openProfile);
+    const tabs = el("nav", { class: "soc-tabs", id: "soc-tabs", "aria-label": "Main" }, [chatsTab, contactsTab, settingsTab, profileTab]);
+    const fab = el("button", { class: "soc-fab", type: "button", "aria-label": "New message", title: "New message", text: "✎" });
+    fab.addEventListener("click", openPeople);
+    sidebar.append(tabs, fab);
     refreshMyAvatar();
   }
 
   function refreshMyAvatar() {
     const btn = $("profile-btn");
     if (!btn) return;
-    btn.replaceChildren(avatarEl(me && me.avatar, me ? me.name : session() ? session().name : "", 30));
+    btn.querySelector(".soc-tab-icon").replaceChildren(avatarEl(me && me.avatar, me ? me.name : session() ? session().name : "", 26));
   }
 
   // ---------- Sheet helpers (the sheet is shared with app.js) ----------
@@ -234,9 +251,22 @@
 
   // ---------- People: search, requests and friends ----------
 
+  // A full-screen page with its own header; the body scrolls inside it.
+  function openScreen(title, body) {
+    document.querySelectorAll(".soc-screen").forEach((node) => node.remove());
+    const back = el("button", { type: "button", class: "soc-screen-back", text: "←", "aria-label": "Close" });
+    const screen = el("section", { class: "soc-screen", role: "dialog", "aria-label": title }, [
+      el("header", { class: "soc-screen-head" }, [back, el("h2", { class: "soc-screen-title", text: title })]),
+      el("div", { class: "soc-screen-body" }, [body]),
+    ]);
+    back.addEventListener("click", () => screen.remove());
+    document.body.append(screen);
+    return screen;
+  }
+
   async function openPeople() {
     if (!session()) {
-      openSheetWith("People", signedOutNote());
+      openScreen("Contacts", signedOutNote());
       return;
     }
     const body = el("div", { class: "soc-people" });
@@ -244,7 +274,7 @@
     const results = el("div", { class: "soc-list" });
     const lists = el("div", { class: "soc-lists", text: "Loading…" });
     body.append(el("div", { class: "soc-search" }, searchInput), results, lists);
-    openSheetWith("People", body);
+    openScreen("Contacts", body);
 
     async function reload() {
       try {
@@ -609,10 +639,10 @@
 
   function convoRow(friend) {
     const last = friend.last;
-    const unseen = Boolean(last && !last.mine && last.id > (seen[friend.username] || 0));
-    const badge = unseen ? el("span", { class: "soc-badge", text: last.kind === "added" ? "New" : "•" }) : null;
-    const row = el("button", { class: "soc-convo" + (unseen ? " unseen" : ""), type: "button" }, [
-      avatarEl(friend.avatar, displayName(friend), 46),
+    const unread = friend.unread || 0;
+    const badge = unread > 0 ? el("span", { class: "soc-badge", text: unread > 99 ? "99+" : String(unread) }) : null;
+    const row = el("button", { class: "soc-convo" + (unread > 0 ? " unseen" : ""), type: "button", "data-search": `${displayName(friend)} ${friend.username}`.toLowerCase() }, [
+      avatarEl(friend.avatar, displayName(friend), 56),
       el("div", { class: "soc-convo-body" }, [
         el("div", { class: "soc-convo-top" }, [
           el("span", { class: "soc-convo-name", text: displayName(friend) }),
@@ -728,6 +758,19 @@
     }
   }
 
+  function wireSearch() {
+    const input = $("search");
+    if (!input || input.dataset.socWired) return;
+    input.dataset.socWired = "1";
+    input.placeholder = "Search Chats";
+    input.addEventListener("input", () => {
+      const q = input.value.trim().toLowerCase();
+      for (const row of document.querySelectorAll(".soc-convo")) {
+        row.hidden = Boolean(q) && !row.dataset.search.includes(q);
+      }
+    });
+  }
+
   function startInbox() {
     refreshInbox();
     setInterval(refreshInbox, 4000);
@@ -747,14 +790,26 @@
     "WhatsApp green": { header: "#075e54", bubbleOut: "#dcf8c6", bubbleIn: "#ffffff", accent: "#00a884", chatBg: "#efeae2" },
     "Telegram blue": { header: "#517da2", bubbleOut: "#effdde", bubbleIn: "#ffffff", accent: "#2481cc", chatBg: "#d6e2ea" },
     "Midnight": { header: "#202c33", bubbleOut: "#005c4b", bubbleIn: "#202c33", accent: "#00a884", chatBg: "#0b141a" },
+    "Telegram dark": { header: "#17212b", bubbleOut: "#2b5278", bubbleIn: "#182533", accent: "#4fae4e", chatBg: "#0e1621" },
     "Rose": { header: "#fce4ec", bubbleOut: "#f8bbd0", bubbleIn: "#ffffff", accent: "#d81b60", chatBg: "#fdf2f6" },
   };
 
   function applyLookPreset(name) {
     try {
-      localStorage.setItem(LOOK_KEY, JSON.stringify(LOOKS[name]));
+      if (name === "Telegram dark") {
+        localStorage.setItem(TG_KEY, "1");
+      } else {
+        localStorage.removeItem(TG_KEY);
+        localStorage.setItem(LOOK_KEY, JSON.stringify(LOOKS[name]));
+      }
     } catch (_) { /* storage blocked: nothing to save */ }
     location.reload();
+  }
+
+  function applyTelegramClass() {
+    try {
+      document.documentElement.classList.toggle("tg-dark", localStorage.getItem(TG_KEY) === "1");
+    } catch (_) { /* ignore */ }
   }
 
   // Adds the presets to the Look section of Settings whenever Settings is opened.
@@ -794,7 +849,8 @@
 
   function init() {
     applyDefaultLook();
-    renderHeaderButtons();
+    applyTelegramClass();
+    renderTabBar();
     loadMe();
     const sheetObserver = new MutationObserver(() => {
       if (!$("sheet").hidden) addLookPresets();
@@ -810,6 +866,7 @@
       refreshInbox();
     });
     startInbox();
+    wireSearch();
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
