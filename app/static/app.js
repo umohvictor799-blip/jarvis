@@ -450,11 +450,9 @@
 
   // ---------- Greetings ----------
 
-  // "Master Victor" for the owner's account; otherwise the first name.
+  // Jarvisbot addresses people by their account name.
   function displayName(account) {
-    if (!account || !account.name) return "";
-    if (account.name.toLowerCase() === "victor") return "Master Victor";
-    return account.name.split(" ")[0];
+    return account && account.name ? account.name : "";
   }
 
   function greetingText(date, account) {
