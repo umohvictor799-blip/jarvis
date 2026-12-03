@@ -14,7 +14,7 @@ import urllib.request
 
 from app import db
 
-USERNAME_PATTERN = re.compile(r"^[a-zA-Z0-9_.]{3,24}$")
+USERNAME_PATTERN = re.compile(r"^[a-zA-Z0-9_.@+-]{3,60}$")
 ITERATIONS = 200_000
 
 
@@ -45,7 +45,7 @@ def _public(account_id: int, username: str, name: str) -> dict:
 def sign_up(username: str, password: str, name: str) -> tuple[dict, str]:
     username = username.strip().lower()
     if not USERNAME_PATTERN.match(username):
-        raise AccountError("Usernames use 3 to 24 letters, numbers, dots or underscores.")
+        raise AccountError("Usernames use 3 to 60 letters, numbers, dots, underscores or an email address.")
     if not password:
         raise AccountError("Enter a password.")
     display = name.strip() or username

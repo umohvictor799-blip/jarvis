@@ -64,7 +64,7 @@ class ChatResponse(BaseModel):
 
 
 class AuthRequest(BaseModel):
-    username: str = Field(min_length=3, max_length=24)
+    username: str = Field(min_length=3, max_length=60)
     password: str = Field(min_length=1, max_length=200)
     name: str = Field(default="", max_length=40)
 
