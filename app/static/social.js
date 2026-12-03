@@ -327,6 +327,7 @@
   // The chat opens in the chat panel, with Jarvis's header, bubbles and composer.
 
   let dm = null; // the open conversation: {user, pane, list, input, error, timer, stopRecording}
+  const msgCache = {}; // username -> the last messages loaded, so a chat opens instantly
 
   // The name you see for someone: your own name for them, otherwise their name, otherwise their username.
   function displayName(person) {
@@ -387,6 +388,8 @@
       if (!dm || dm.user.username !== user.username) return;
       try {
         const data = await api(`/dm/${encodeURIComponent(user.username)}`);
+        if (!dm || dm.user.username !== user.username) return; // closed while loading
+        msgCache[user.username] = data.messages.slice(-60);
         const atBottom = list.scrollTop + list.clientHeight >= list.scrollHeight - 40;
         list.replaceChildren(...data.messages.map(bubble));
         if (data.messages.length) {
@@ -509,6 +512,12 @@
     back.addEventListener("click", closeDm);
     menuBtn.addEventListener("click", () => editContact(dm.user, (name) => { nameEl.textContent = name; }));
 
+    // Show what we already have straight away; the fresh copy follows.
+    if (msgCache[user.username]) {
+      list.replaceChildren(...msgCache[user.username].map(bubble));
+      list.scrollTop = list.scrollHeight;
+      dm.didScroll = true;
+    }
     refresh();
     dm.timer = setInterval(refresh, POLL_MS);
     input.focus();
@@ -627,8 +636,15 @@
       box = el("section", { class: "soc-convos", id: "soc-convos" });
       list.parentNode.insertBefore(box, list);
     }
-    box.hidden = !session() || convos.length === 0;
-    box.replaceChildren(el("p", { class: "soc-label", text: "Friends" }), ...convos.map(convoRow));
+    // Always shown while signed in, so adding a friend is always one tap away.
+    box.hidden = !session();
+    const addBtn = el("button", { class: "soc-add", type: "button", "aria-label": "Add a friend", title: "Add a friend", text: "+ Add" });
+    addBtn.addEventListener("click", openPeople);
+    const head = el("div", { class: "soc-friends-head" }, [el("p", { class: "soc-label", text: "Friends" }), addBtn]);
+    const rows = convos.length
+      ? convos.map(convoRow)
+      : [el("p", { class: "soc-note soc-empty", text: "No friends yet. Tap + Add to find someone by username." })];
+    box.replaceChildren(head, ...rows);
   }
 
   function openFriend(friend) {
@@ -669,6 +685,7 @@
       return; // offline or signed out: try again on the next tick
     }
     convos = data.friends;
+    prefetch(convos.slice(0, 5));
     if (!seenLoaded) {
       // First look on this device: treat what is already there as seen, so old chats do not alert.
       seenLoaded = true;
@@ -699,6 +716,16 @@
       systemNotify("Jarvisbot", text);
     }
     renderConvos();
+  }
+
+  // Loads recent messages for the top chats quietly, so opening them shows content at once.
+  function prefetch(friends) {
+    for (const friend of friends) {
+      if (msgCache[friend.username]) continue;
+      api(`/dm/${encodeURIComponent(friend.username)}`)
+        .then((data) => { msgCache[friend.username] = data.messages.slice(-60); })
+        .catch(() => { /* not critical */ });
+    }
   }
 
   function startInbox() {
