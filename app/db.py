@@ -101,3 +101,36 @@ def _create_tables(conn) -> None:
         " viewed_at TIMESTAMPTZ NOT NULL DEFAULT now(),"
         " PRIMARY KEY (status_id, viewer_id))"
     )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS push_subscriptions ("
+        " id SERIAL PRIMARY KEY,"
+        " account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,"
+        " endpoint TEXT UNIQUE NOT NULL,"
+        " p256dh TEXT NOT NULL,"
+        " auth TEXT NOT NULL,"
+        " created_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS groups ("
+        " id SERIAL PRIMARY KEY,"
+        " name TEXT NOT NULL,"
+        " created_by INTEGER REFERENCES accounts(id) ON DELETE SET NULL,"
+        " created_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS group_members ("
+        " group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,"
+        " account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,"
+        " role TEXT NOT NULL DEFAULT 'member',"
+        " joined_at TIMESTAMPTZ NOT NULL DEFAULT now(),"
+        " PRIMARY KEY (group_id, account_id))"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS group_messages ("
+        " id SERIAL PRIMARY KEY,"
+        " group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,"
+        " sender_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL,"
+        " content TEXT NOT NULL,"
+        " kind TEXT NOT NULL DEFAULT 'text',"
+        " created_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+    )

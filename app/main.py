@@ -1,6 +1,7 @@
 """Jarvisbot FastAPI service: the phone or browser calls /chat, this calls the model."""
 
 import json
+import os
 import re
 from pathlib import Path
 from typing import Literal
@@ -11,7 +12,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app import accounts, chat_log, db, groq_client, memory, social, tts
+from app import accounts, chat_log, db, groq_client, groups, memory, push, social, tts
 from app.config import GOOGLE_CLIENT_ID, GROQ_API_KEY, GROQ_VISION_MODEL, OLLAMA_URL, SYSTEM_PROMPT
 from app.groq_client import GroqError
 from app.llm import LLMError, backend_name, generate
@@ -458,3 +459,128 @@ def speak(request: SpeakRequest) -> StreamingResponse:
                 yield chunk
 
     return StreamingResponse(audio(), media_type="audio/mpeg")
+
+
+# ---------- Push notifications ----------
+
+class PushSubscription(BaseModel):
+    endpoint: str = Field(min_length=1, max_length=2000)
+    keys: dict
+
+
+class PushEndpoint(BaseModel):
+    endpoint: str = Field(min_length=1, max_length=2000)
+
+
+@app.get("/push/key")
+def push_key() -> dict:
+    return {"key": os.environ.get("VAPID_PUBLIC_KEY") or None}
+
+
+@app.post("/push/subscribe")
+def push_subscribe(request: PushSubscription, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    p256dh, auth = request.keys.get("p256dh"), request.keys.get("auth")
+    if not p256dh or not auth:
+        raise HTTPException(status_code=400, detail="That notification setting could not be saved.")
+    try:
+        push.save_subscription(account["id"], request.endpoint, p256dh, auth)
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Notifications could not be turned on right now.") from exc
+    return {"ok": True}
+
+
+@app.post("/push/unsubscribe")
+def push_unsubscribe(request: PushEndpoint, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    push.remove_subscription(account["id"], request.endpoint)
+    return {"ok": True}
+
+
+# ---------- Groups ----------
+
+class GroupCreate(BaseModel):
+    name: str = Field(max_length=60)
+    members: list[str] = Field(default_factory=list, max_length=200)
+
+
+class GroupName(BaseModel):
+    name: str = Field(max_length=60)
+
+
+class GroupPerson(BaseModel):
+    username: str = Field(min_length=1, max_length=60)
+
+
+class GroupRole(BaseModel):
+    username: str = Field(min_length=1, max_length=60)
+    role: str = Field(max_length=10)
+
+
+class GroupText(BaseModel):
+    text: str = Field(max_length=4000)
+
+
+@app.get("/groups")
+def list_groups(authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return {"groups": _social(lambda: groups.list_groups(account["id"]))}
+
+
+@app.post("/groups")
+def create_group(request: GroupCreate, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return _social(lambda: groups.create_group(account["id"], request.name, request.members))
+
+
+@app.get("/groups/{group_id}")
+def read_group(group_id: int, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return _social(lambda: groups.get_group(account["id"], group_id))
+
+
+@app.put("/groups/{group_id}")
+def rename_group(group_id: int, request: GroupName, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    _social(lambda: groups.rename_group(account["id"], group_id, request.name))
+    return {"ok": True}
+
+
+@app.post("/groups/{group_id}/members")
+def add_group_member(group_id: int, request: GroupPerson, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    _social(lambda: groups.add_member(account["id"], group_id, request.username))
+    return {"ok": True}
+
+
+@app.post("/groups/{group_id}/members/remove")
+def remove_group_member(group_id: int, request: GroupPerson, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    _social(lambda: groups.remove_member(account["id"], group_id, request.username))
+    return {"ok": True}
+
+
+@app.post("/groups/{group_id}/role")
+def set_group_role(group_id: int, request: GroupRole, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    _social(lambda: groups.set_role(account["id"], group_id, request.username, request.role))
+    return {"ok": True}
+
+
+@app.post("/groups/{group_id}/leave")
+def leave_group(group_id: int, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    _social(lambda: groups.leave_group(account["id"], group_id))
+    return {"ok": True}
+
+
+@app.get("/groups/{group_id}/messages")
+def read_group_messages(group_id: int, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return {"messages": _social(lambda: groups.group_messages(account["id"], group_id))}
+
+
+@app.post("/groups/{group_id}/messages")
+def send_group_message(group_id: int, request: GroupText, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return {"message": _social(lambda: groups.send_group_message(account["id"], group_id, request.text))}

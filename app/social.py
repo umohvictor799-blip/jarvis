@@ -3,7 +3,7 @@
 Everything here needs a signed-in account. Friends can message each other; strangers cannot.
 """
 
-from app import db
+from app import db, push
 
 MAX_AVATAR_CHARS = 250_000  # a 256px JPEG is far smaller; this only stops abuse
 MAX_DM_CHARS = 2000
@@ -255,6 +255,11 @@ def send_message(account_id: int, username: str, text: str, kind: str = "text") 
             "RETURNING id, created_at",
             (account_id, other, clean, kind),
         ).fetchone()
+    with db.connect() as conn:
+        sender = conn.execute(
+            "SELECT COALESCE(NULLIF(name, ''), username) FROM accounts WHERE id = %s", (account_id,)
+        ).fetchone()[0]
+    push.notify(other, sender, "Voice note" if kind == "voice" else clean, url="/", tag=f"dm-{account_id}")
     return {"id": row[0], "mine": True, "text": clean, "at": row[1].isoformat(), "kind": kind}
 
 

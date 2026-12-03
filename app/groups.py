@@ -1,0 +1,242 @@
+"""Group chats: a name, members who are your friends, and admins who can change the group.
+
+Whoever creates a group is its first admin. Admins can rename it, add friends, remove members,
+and make other people admins or take that back. A group always keeps at least one admin."""
+from app import db, push
+from app.social import SocialError, _account_id_for, _are_friends
+
+MAX_GROUP_NAME = 60
+MAX_GROUP_TEXT = 2000
+MAX_MEMBERS = 200
+
+
+def _role(conn, group_id: int, account_id: int):
+    row = conn.execute(
+        "SELECT role FROM group_members WHERE group_id = %s AND account_id = %s", (group_id, account_id)
+    ).fetchone()
+    return row[0] if row else None
+
+
+def _require_member(conn, group_id: int, account_id: int) -> str:
+    role = _role(conn, group_id, account_id)
+    if role is None:
+        raise SocialError("You are not in this group.")
+    return role
+
+
+def _require_admin(conn, group_id: int, account_id: int) -> None:
+    if _require_member(conn, group_id, account_id) != "admin":
+        raise SocialError("Only admins can do that.")
+
+
+def _clean_name(name: str) -> str:
+    clean = name.strip()
+    if not clean:
+        raise SocialError("Give the group a name.")
+    if len(clean) > MAX_GROUP_NAME:
+        raise SocialError("That group name is too long.")
+    return clean
+
+
+def _member_names(conn, group_id: int) -> dict:
+    return {row[0]: row[1] for row in conn.execute(
+        "SELECT a.id, COALESCE(NULLIF(a.name, ''), a.username) FROM group_members gm "
+        "JOIN accounts a ON a.id = gm.account_id WHERE gm.group_id = %s", (group_id,)
+    ).fetchall()}
+
+
+def _event(conn, group_id: int, sender_id, text: str) -> None:
+    conn.execute(
+        "INSERT INTO group_messages (group_id, sender_id, content, kind) VALUES (%s, %s, %s, 'event')",
+        (group_id, sender_id, text),
+    )
+
+
+def create_group(account_id: int, name: str, usernames: list[str]) -> dict:
+    clean = _clean_name(name)
+    with db.connect() as conn:
+        member_ids = []
+        for username in dict.fromkeys(u.strip().lower() for u in usernames if u.strip()):
+            other = _account_id_for(conn, username)
+            if other == account_id:
+                continue
+            if not _are_friends(conn, account_id, other):
+                raise SocialError(f"{username} is not your friend yet. Add them first.")
+            member_ids.append(other)
+        if len(member_ids) + 1 > MAX_MEMBERS:
+            raise SocialError("A group can have up to 200 members.")
+        group_id = conn.execute(
+            "INSERT INTO groups (name, created_by) VALUES (%s, %s) RETURNING id", (clean, account_id)
+        ).fetchone()[0]
+        conn.execute(
+            "INSERT INTO group_members (group_id, account_id, role) VALUES (%s, %s, 'admin')", (group_id, account_id)
+        )
+        for other in member_ids:
+            conn.execute(
+                "INSERT INTO group_members (group_id, account_id, role) VALUES (%s, %s, 'member')", (group_id, other)
+            )
+        _event(conn, group_id, account_id, "created the group")
+    return {"id": group_id}
+
+
+def list_groups(account_id: int) -> list[dict]:
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT g.id, g.name, gm.role, "
+            "(SELECT count(*) FROM group_members x WHERE x.group_id = g.id), "
+            "(SELECT gmsg.content FROM group_messages gmsg WHERE gmsg.group_id = g.id "
+            "  ORDER BY gmsg.id DESC LIMIT 1), "
+            "(SELECT gmsg.created_at FROM group_messages gmsg WHERE gmsg.group_id = g.id "
+            "  ORDER BY gmsg.id DESC LIMIT 1) "
+            "FROM group_members gm JOIN groups g ON g.id = gm.group_id "
+            "WHERE gm.account_id = %s ORDER BY 6 DESC NULLS LAST, g.id DESC",
+            (account_id,),
+        ).fetchall()
+    return [
+        {"id": r[0], "name": r[1], "my_role": r[2], "members": int(r[3]),
+         "last": r[4], "at": r[5].isoformat() if r[5] else None}
+        for r in rows
+    ]
+
+
+def get_group(account_id: int, group_id: int) -> dict:
+    with db.connect() as conn:
+        my_role = _require_member(conn, group_id, account_id)
+        info = conn.execute("SELECT id, name, created_by FROM groups WHERE id = %s", (group_id,)).fetchone()
+        if not info:
+            raise SocialError("That group no longer exists.")
+        members = conn.execute(
+            "SELECT a.id, a.username, a.name, a.avatar, gm.role FROM group_members gm "
+            "JOIN accounts a ON a.id = gm.account_id WHERE gm.group_id = %s "
+            "ORDER BY (gm.role = 'admin') DESC, a.username",
+            (group_id,),
+        ).fetchall()
+    return {
+        "id": info[0], "name": info[1], "my_role": my_role, "my_id": account_id,
+        "members": [{"id": m[0], "username": m[1], "name": m[2], "avatar": m[3], "role": m[4]} for m in members],
+    }
+
+
+def rename_group(account_id: int, group_id: int, name: str) -> None:
+    clean = _clean_name(name)
+    with db.connect() as conn:
+        _require_admin(conn, group_id, account_id)
+        conn.execute("UPDATE groups SET name = %s WHERE id = %s", (clean, group_id))
+        _event(conn, group_id, account_id, f"changed the group name to {clean}")
+
+
+def add_member(account_id: int, group_id: int, username: str) -> None:
+    with db.connect() as conn:
+        _require_admin(conn, group_id, account_id)
+        other = _account_id_for(conn, username)
+        if not _are_friends(conn, account_id, other):
+            raise SocialError("You can only add your friends to a group.")
+        if _role(conn, group_id, other) is not None:
+            raise SocialError(f"{username} is already in this group.")
+        count = conn.execute("SELECT count(*) FROM group_members WHERE group_id = %s", (group_id,)).fetchone()[0]
+        if count >= MAX_MEMBERS:
+            raise SocialError("A group can have up to 200 members.")
+        conn.execute(
+            "INSERT INTO group_members (group_id, account_id, role) VALUES (%s, %s, 'member')", (group_id, other)
+        )
+        names = _member_names(conn, group_id)
+        _event(conn, group_id, account_id, f"added {names.get(other, username)}")
+
+
+def remove_member(account_id: int, group_id: int, username: str) -> None:
+    with db.connect() as conn:
+        _require_admin(conn, group_id, account_id)
+        other = _account_id_for(conn, username)
+        if other == account_id:
+            raise SocialError("Use Leave group to leave.")
+        if _role(conn, group_id, other) is None:
+            raise SocialError(f"{username} is not in this group.")
+        names = _member_names(conn, group_id)
+        conn.execute("DELETE FROM group_members WHERE group_id = %s AND account_id = %s", (group_id, other))
+        _event(conn, group_id, account_id, f"removed {names.get(other, username)}")
+
+
+def set_role(account_id: int, group_id: int, username: str, role: str) -> None:
+    if role not in ("admin", "member"):
+        raise SocialError("Choose admin or member.")
+    with db.connect() as conn:
+        _require_admin(conn, group_id, account_id)
+        other = _account_id_for(conn, username)
+        current = _role(conn, group_id, other)
+        if current is None:
+            raise SocialError(f"{username} is not in this group.")
+        if current == role:
+            return
+        if role == "member":
+            admins = conn.execute(
+                "SELECT count(*) FROM group_members WHERE group_id = %s AND role = 'admin'", (group_id,)
+            ).fetchone()[0]
+            if admins <= 1:
+                raise SocialError("A group needs at least one admin.")
+        conn.execute(
+            "UPDATE group_members SET role = %s WHERE group_id = %s AND account_id = %s", (role, group_id, other)
+        )
+        names = _member_names(conn, group_id)
+        verb = "made {} an admin" if role == "admin" else "removed {} as admin"
+        _event(conn, group_id, account_id, verb.format(names.get(other, username)))
+
+
+def leave_group(account_id: int, group_id: int) -> None:
+    with db.connect() as conn:
+        role = _require_member(conn, group_id, account_id)
+        conn.execute("DELETE FROM group_members WHERE group_id = %s AND account_id = %s", (group_id, account_id))
+        left = conn.execute("SELECT count(*) FROM group_members WHERE group_id = %s", (group_id,)).fetchone()[0]
+        if left == 0:
+            conn.execute("DELETE FROM groups WHERE id = %s", (group_id,))
+            return
+        if role == "admin":
+            admins = conn.execute(
+                "SELECT count(*) FROM group_members WHERE group_id = %s AND role = 'admin'", (group_id,)
+            ).fetchone()[0]
+            if admins == 0:  # hand the group to the longest-standing member
+                conn.execute(
+                    "UPDATE group_members SET role = 'admin' WHERE group_id = %s AND account_id = ("
+                    " SELECT account_id FROM group_members WHERE group_id = %s ORDER BY joined_at, account_id LIMIT 1)",
+                    (group_id, group_id),
+                )
+        _event(conn, group_id, account_id, "left the group")
+
+
+def group_messages(account_id: int, group_id: int) -> list[dict]:
+    with db.connect() as conn:
+        _require_member(conn, group_id, account_id)
+        rows = conn.execute(
+            "SELECT m.id, m.sender_id, COALESCE(NULLIF(a.name, ''), a.username), m.content, m.kind, m.created_at "
+            "FROM group_messages m LEFT JOIN accounts a ON a.id = m.sender_id "
+            "WHERE m.group_id = %s ORDER BY m.id DESC LIMIT 200",
+            (group_id,),
+        ).fetchall()
+    return [
+        {"id": r[0], "mine": r[1] == account_id, "sender": r[2] or "Someone", "text": r[3], "kind": r[4],
+         "at": r[5].isoformat()}
+        for r in reversed(rows)
+    ]
+
+
+def send_group_message(account_id: int, group_id: int, text: str) -> dict:
+    clean = text.strip()
+    if not clean:
+        raise SocialError("Write a message first.")
+    if len(clean) > MAX_GROUP_TEXT:
+        raise SocialError("That message is too long.")
+    with db.connect() as conn:
+        _require_member(conn, group_id, account_id)
+        row = conn.execute(
+            "INSERT INTO group_messages (group_id, sender_id, content, kind) VALUES (%s, %s, %s, 'text') "
+            "RETURNING id, created_at", (group_id, account_id, clean),
+        ).fetchone()
+        sender = conn.execute(
+            "SELECT COALESCE(NULLIF(name, ''), username) FROM accounts WHERE id = %s", (account_id,)
+        ).fetchone()[0]
+        group_name = conn.execute("SELECT name FROM groups WHERE id = %s", (group_id,)).fetchone()[0]
+        others = [r[0] for r in conn.execute(
+            "SELECT account_id FROM group_members WHERE group_id = %s AND account_id <> %s", (group_id, account_id)
+        ).fetchall()]
+    for other in others:
+        push.notify(other, group_name, f"{sender}: {clean}", url="/", tag=f"group-{group_id}")
+    return {"id": row[0], "mine": True, "sender": sender, "text": clean, "kind": "text", "at": row[1].isoformat()}

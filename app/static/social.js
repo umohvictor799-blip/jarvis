@@ -128,6 +128,7 @@
   const ICON_CONTACTS = svg('<circle cx="9" cy="8" r="3.6"/><path d="M2.6 20c.9-3.2 3.4-4.8 6.4-4.8s5.5 1.6 6.4 4.8"/><circle cx="17" cy="9" r="2.8"/><path d="M16.2 14.4c2.5.3 4.2 1.8 5 4.6"/>');
   const ICON_SETTINGS = `<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.49.49 0 0 0 .12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.47.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.01-1.58zM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2z"/></svg>`;
   const ICON_PROFILE = svg('<circle cx="12" cy="8.2" r="4"/><path d="M4.5 20.5c.9-3.9 3.9-6 7.5-6s6.6 2.1 7.5 6"/>');
+  const ICON_GROUPS = svg('<circle cx="8.5" cy="8.5" r="3"/><path d="M2.8 19c.6-3 2.8-4.6 5.7-4.6s5.1 1.6 5.7 4.6"/><circle cx="16.5" cy="9.5" r="2.5"/><path d="M15.2 14.6c2.6.2 4.2 1.7 4.8 4.4"/>');
   const ICON_UPDATES = svg('<circle cx="12" cy="12" r="8.6" stroke-dasharray="3.2 2.4"/><circle cx="12" cy="12" r="4.6"/>');
   const ICON_PENCIL = svg('<path d="M4 20l1.1-4.2L15.6 5.3a2 2 0 0 1 2.8 0l.3.3a2 2 0 0 1 0 2.8L8.2 18.9z"/><path d="M13.8 7.1l3.1 3.1"/>');
 
@@ -146,11 +147,15 @@
     chatsTab.addEventListener("click", () => { closeDm(); document.querySelector(".app").classList.remove("show-chat"); window.scrollTo(0, 0); });
     settingsTab.addEventListener("click", () => { const btn = $("settings-btn"); if (btn) btn.click(); });
     profileTab.addEventListener("click", openProfile);
+    const groupsTab = el("button", { class: "soc-tab", type: "button", "aria-label": "Groups" }, [
+      el("span", { class: "soc-tab-icon", html: ICON_GROUPS }), el("span", { text: "Groups" }),
+    ]);
+    groupsTab.addEventListener("click", openGroups);
     const updatesTab = el("button", { class: "soc-tab", type: "button", "aria-label": "Updates" }, [
       el("span", { class: "soc-tab-icon", html: ICON_UPDATES }), el("span", { text: "Updates" }),
     ]);
     updatesTab.addEventListener("click", openUpdates);
-    const tabs = el("nav", { class: "soc-tabs", id: "soc-tabs", "aria-label": "Main" }, [chatsTab, updatesTab, settingsTab, profileTab]);
+    const tabs = el("nav", { class: "soc-tabs", id: "soc-tabs", "aria-label": "Main" }, [chatsTab, groupsTab, updatesTab, settingsTab, profileTab]);
     const fab = el("button", { class: "soc-fab", type: "button", "aria-label": "New message", title: "New message", html: ICON_PENCIL });
     fab.addEventListener("click", openPeople);
     sidebar.append(tabs, fab);
@@ -271,6 +276,32 @@
     document.querySelectorAll(".soc-screen").forEach((node) => node.remove());
   }
 
+  // Tapping someone's picture: their update if they have one, otherwise the photo full size.
+  function tapToView(box, user) {
+    box.style.cursor = "pointer";
+    box.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const entry = (statusData.friends || []).find((f) => f.user.username === user.username);
+      if (entry) openStory(entry.items, 0, entry.user);
+      else openPhoto(user);
+    });
+    return box;
+  }
+
+  function openPhoto(user) {
+    document.querySelectorAll(".soc-photo").forEach((node) => node.remove());
+    const name = displayName(user);
+    const close = el("button", { type: "button", class: "soc-photo-close", "aria-label": "Close", html: CLOSE_SVG });
+    const frame = el("div", { class: "soc-photo-frame" }, [avatarEl(user.avatar, name, Math.min(320, window.innerWidth - 48))]);
+    const overlay = el("div", { class: "soc-photo", role: "dialog", "aria-label": name }, [
+      close, frame, el("p", { class: "soc-photo-name", text: name }), el("p", { class: "soc-photo-handle", text: "@" + user.username }),
+    ]);
+    const shut = () => overlay.remove();
+    close.addEventListener("click", shut);
+    overlay.addEventListener("click", (event) => { if (event.target === overlay) shut(); });
+    document.body.append(overlay);
+  }
+
   function openScreen(title, body) {
     document.querySelectorAll(".soc-screen").forEach((node) => node.remove());
     const back = el("button", { type: "button", class: "soc-screen-back", html: BACK_SVG, "aria-label": "Back" });
@@ -365,7 +396,7 @@
 
   function userRow(user, actions) {
     return el("div", { class: "soc-row-user" }, [
-      ringAvatar(avatarEl(user.avatar, displayName(user), 44), user.username),
+      tapToView(ringAvatar(avatarEl(user.avatar, displayName(user), 44), user.username), user),
       el("div", { class: "soc-meta" }, [
         el("div", { class: "soc-name", text: displayName(user) }),
         el("div", { class: "soc-handle", text: "@" + user.username }),
@@ -391,6 +422,7 @@
 
   function openDm(user) {
     closeDm();
+    closeGroup();
     const app = $("app");
     const pane = el("section", { class: "chat soc-pane", "aria-label": `Chat with ${displayName(user)}` });
 
@@ -400,7 +432,7 @@
     const menuBtn = el("button", { class: "icon-btn", type: "button", "aria-label": "Edit contact name", title: "Edit contact name", text: "⋮" });
     const header = el("header", { class: "chat-header" }, [
       back,
-      ringAvatar(avatarEl(user.avatar, displayName(user), 38), user.username),
+      tapToView(ringAvatar(avatarEl(user.avatar, displayName(user), 38), user.username), user),
       el("div", { class: "chat-title" }, [nameEl, handleEl]),
       menuBtn,
     ]);
@@ -663,7 +695,7 @@
     const unread = friend.unread || 0;
     const badge = unread > 0 ? el("span", { class: "soc-badge", text: unread > 99 ? "99+" : String(unread) }) : null;
     const row = el("button", { class: "soc-convo" + (unread > 0 ? " unseen" : ""), type: "button", "data-search": `${displayName(friend)} ${friend.username}`.toLowerCase() }, [
-      ringAvatar(avatarEl(friend.avatar, displayName(friend), 56), friend.username),
+      tapToView(ringAvatar(avatarEl(friend.avatar, displayName(friend), 56), friend.username), friend),
       el("div", { class: "soc-convo-body" }, [
         el("div", { class: "soc-convo-top" }, [
           el("span", { class: "soc-convo-name", text: displayName(friend) }),
@@ -688,8 +720,8 @@
       box = el("section", { class: "soc-convos", id: "soc-convos" });
       list.after(box); // friends come after Jarvis's own chats
     }
-    box.hidden = !session() || convos.length === 0;
-    box.replaceChildren(...convos.map(convoRow));
+    box.hidden = !session() || (convos.length === 0 && groupsData.length === 0);
+    box.replaceChildren(...groupsData.map(groupRow), ...convos.map(convoRow));
   }
 
   function openFriend(friend) {
@@ -1115,6 +1147,355 @@
     show(index);
   }
 
+  // ---------- Groups: a name, friends as members, and admins who can change the group ----------
+  let groupsData = [];
+  let gp = null; // the open group chat
+  const CLOSE_SVG = '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>';
+  const MORE_SVG = '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>';
+  const SEND_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M2 21l21-9L2 3v7l15 2-15 2z"/></svg>';
+
+  async function refreshGroups() {
+    if (!session()) return;
+    try {
+      const data = await api("/groups");
+      groupsData = data.groups;
+    } catch (_) {
+      return;
+    }
+    renderConvos();
+    const screen = document.querySelector(".soc-screen-groups");
+    if (screen) paintGroups(screen.querySelector(".soc-screen-body"));
+  }
+
+  function groupRow(group) {
+    const row = el("button", { class: "soc-convo soc-group-row", type: "button" }, [
+      avatarEl(null, group.name, 56),
+      el("div", { class: "soc-convo-body" }, [
+        el("div", { class: "soc-convo-top" }, [
+          el("span", { class: "soc-convo-name", text: group.name }),
+          el("span", { class: "soc-convo-time", text: group.at ? shortTime(group.at) : "" }),
+        ]),
+        el("div", { class: "soc-convo-line" }, [
+          el("span", { text: group.last || `${group.members} members` }),
+        ]),
+      ]),
+    ]);
+    row.addEventListener("click", () => openGroup(group.id));
+    return row;
+  }
+
+  function openGroups() {
+    if (!session()) {
+      openScreen("Groups", signedOutNote());
+      return;
+    }
+    const screen = openScreen("Groups", el("div", { class: "soc-groups" }));
+    screen.classList.add("soc-screen-groups");
+    paintGroups(screen.querySelector(".soc-screen-body"));
+    refreshGroups();
+  }
+
+  function paintGroups(body) {
+    if (!body) return;
+    const create = el("button", { class: "soc-convo soc-new-group", type: "button" }, [
+      el("span", { class: "soc-new-group-icon", html: ICON_PENCIL }),
+      el("div", { class: "soc-convo-body" }, [
+        el("div", { class: "soc-convo-top" }, [el("span", { class: "soc-convo-name", text: "New group" })]),
+        el("div", { class: "soc-convo-line" }, [el("span", { text: "Choose friends. You become the admin." })]),
+      ]),
+    ]);
+    create.addEventListener("click", openNewGroup);
+    body.replaceChildren(
+      create,
+      el("p", { class: "soc-label soc-recent", text: "Your groups" }),
+      ...(groupsData.length ? groupsData.map(groupRow)
+        : [el("p", { class: "soc-note", text: "No groups yet. Create one with your friends." })]),
+    );
+  }
+
+  async function openNewGroup() {
+    let friends = [];
+    try {
+      friends = (await api("/friends")).friends;
+    } catch (err) {
+      openScreen("New group", el("p", { class: "soc-note", text: err.message }));
+      return;
+    }
+    const name = el("input", { type: "text", maxlength: "60", placeholder: "Group name", autocomplete: "off" });
+    const status = el("p", { class: "soc-note" });
+    const picked = new Set();
+    const list = el("div", { class: "soc-pick-list" }, friends.length
+      ? friends.map((friend) => {
+        const box = el("input", { type: "checkbox", "aria-label": `Add ${displayName(friend)}` });
+        box.addEventListener("change", () => (box.checked ? picked.add(friend.username) : picked.delete(friend.username)));
+        return el("label", { class: "soc-pick" }, [avatarEl(friend.avatar, displayName(friend), 40), el("span", { class: "soc-pick-name", text: displayName(friend) }), box]);
+      })
+      : [el("p", { class: "soc-note", text: "Add friends first, then you can put them in a group." })]);
+    const create = el("button", { type: "button", class: "soc-btn", text: "Create group" });
+    create.addEventListener("click", async () => {
+      create.disabled = true;
+      status.textContent = "";
+      try {
+        const data = await api("/groups", { method: "POST", body: JSON.stringify({ name: name.value, members: [...picked] }) });
+        closeScreen();
+        await refreshGroups();
+        openGroup(data.id);
+      } catch (err) {
+        status.textContent = err.message;
+        create.disabled = false;
+      }
+    });
+    const body = el("div", { class: "soc-new-group-form" }, [
+      el("p", { class: "soc-label", text: "Group name" }),
+      name,
+      el("p", { class: "soc-note", text: "You will be the admin of this group. You can make other admins later." }),
+      el("p", { class: "soc-label", text: "Members" }),
+      list,
+      status,
+      create,
+    ]);
+    openScreen("New group", body);
+  }
+
+  function groupBubble(msg) {
+    if (msg.kind === "event") return el("div", { class: "soc-event", text: `${msg.sender} ${msg.text}` });
+    const sender = msg.mine ? null : el("div", { class: "soc-sender", text: msg.sender });
+    return el("div", { class: "msg-row " + (msg.mine ? "out" : "in") }, [
+      el("div", { class: "bubble" }, [
+        ...(sender ? [sender] : []),
+        el("span", { class: "text", text: msg.text }),
+        el("div", { class: "footer" }, [el("span", { text: timeOf(msg.at) })]),
+      ]),
+    ]);
+  }
+
+  async function paintGroupMessages(messages) {
+    if (!gp) return;
+    const nearBottom = gp.list.scrollHeight - gp.list.scrollTop - gp.list.clientHeight < 120;
+    gp.list.replaceChildren(...messages.map(groupBubble));
+    if (nearBottom || !gp.didScroll) gp.list.scrollTop = gp.list.scrollHeight;
+    gp.didScroll = true;
+  }
+
+  function closeGroup() {
+    if (!gp) return;
+    clearInterval(gp.timer);
+    gp.pane.remove();
+    $("app").classList.remove("soc-open", "show-chat");
+    gp = null;
+  }
+
+  async function openGroup(id) {
+    closeDm();
+    closeGroup();
+    const pane = el("section", { class: "chat soc-pane soc-group-pane", "aria-label": "Group chat" });
+    const back = el("button", { class: "icon-btn back-btn", type: "button", "aria-label": "Back", html: BACK_SVG });
+    const title = el("div", { class: "name", text: "Group" });
+    const sub = el("div", { class: "status", text: "" });
+    const more = el("button", { class: "icon-btn", type: "button", "aria-label": "Group info", title: "Group info", html: MORE_SVG });
+    const header = el("header", { class: "chat-header" }, [
+      back, avatarEl(null, "G", 38), el("div", { class: "chat-title" }, [title, sub]), more,
+    ]);
+    const list = el("main", { class: "messages" });
+    const error = el("p", { class: "error-text" });
+    const input = el("textarea", { rows: "1", placeholder: "Message" });
+    const send = el("button", { class: "send-btn", type: "button", "aria-label": "Send", html: SEND_SVG });
+    const composer = el("form", { class: "composer" }, [input, send]);
+    pane.append(header, list, error, composer);
+    $("app").append(pane);
+    $("app").classList.add("show-chat", "soc-open");
+    gp = { id, pane, list, input, error, title, sub, timer: null, didScroll: false };
+
+    back.addEventListener("click", closeGroup);
+    more.addEventListener("click", () => openGroupInfo(id));
+    composer.addEventListener("submit", (event) => {
+      event.preventDefault();
+      sendGroupText();
+    });
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        sendGroupText();
+      }
+    });
+
+    async function loadHeader() {
+      try {
+        const info = await api(`/groups/${id}`);
+        if (gp && gp.id === id) {
+          gp.group = info;
+          title.textContent = info.name;
+          sub.textContent = `${info.members.length} members`;
+        }
+      } catch (err) {
+        if (gp && gp.id === id) error.textContent = err.message;
+      }
+    }
+
+    async function loadMessages() {
+      try {
+        const data = await api(`/groups/${id}/messages`);
+        if (gp && gp.id === id) {
+          error.textContent = "";
+          paintGroupMessages(data.messages);
+        }
+      } catch (err) {
+        if (gp && gp.id === id) error.textContent = err.message;
+      }
+    }
+
+    async function sendGroupText() {
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = "";
+      try {
+        await api(`/groups/${id}/messages`, { method: "POST", body: JSON.stringify({ text }) });
+        loadMessages();
+      } catch (err) {
+        error.textContent = err.message;
+        input.value = text;
+      }
+    }
+
+    loadHeader();
+    loadMessages();
+    gp.timer = setInterval(loadMessages, 3000);
+  }
+
+  async function openGroupInfo(id) {
+    let info;
+    try {
+      info = await api(`/groups/${id}`);
+    } catch (err) {
+      openScreen("Group", el("p", { class: "soc-note", text: err.message }));
+      return;
+    }
+    const screen = openScreen(info.name, el("div", { class: "soc-group-info" }));
+    screen.classList.add("soc-screen-group-info");
+    paintGroupInfo(screen.querySelector(".soc-screen-body"), id);
+  }
+
+  async function paintGroupInfo(body, id) {
+    let info, friends = [];
+    try {
+      info = await api(`/groups/${id}`);
+      friends = (await api("/friends")).friends;
+    } catch (err) {
+      body.replaceChildren(el("p", { class: "soc-note", text: err.message }));
+      return;
+    }
+    const isAdmin = info.my_role === "admin";
+    const status = el("p", { class: "soc-note" });
+    const run = async (fn) => {
+      status.textContent = "";
+      try {
+        await fn();
+        await paintGroupInfo(body, id);
+        refreshGroups();
+        if (gp && gp.id === id) gp.group = null;
+      } catch (err) {
+        status.textContent = err.message;
+      }
+    };
+    const actionBtn = (label, onClick, ghost = false) => {
+      const btn = el("button", { type: "button", class: ghost ? "soc-btn soc-ghost" : "soc-btn", text: label });
+      btn.addEventListener("click", () => run(onClick));
+      return btn;
+    };
+
+    const nameInput = el("input", { type: "text", maxlength: "60", value: info.name, disabled: isAdmin ? null : "" });
+    const saveName = actionBtn("Save name", () => api(`/groups/${id}`, { method: "PUT", body: JSON.stringify({ name: nameInput.value }) }));
+    const memberRows = info.members.map((m) => {
+      const badge = m.role === "admin" ? el("span", { class: "soc-badge-admin", text: "Admin" }) : null;
+      const actions = [];
+      if (isAdmin && m.id !== info.my_id) {
+        actions.push(actionBtn(m.role === "admin" ? "Remove admin" : "Make admin",
+          () => api(`/groups/${id}/role`, { method: "POST", body: JSON.stringify({ username: m.username, role: m.role === "admin" ? "member" : "admin" }) }), true));
+        actions.push(actionBtn("Remove", () => api(`/groups/${id}/members/remove`, { method: "POST", body: JSON.stringify({ username: m.username }) }), true));
+      }
+      return el("div", { class: "soc-row-user" }, [
+        avatarEl(m.avatar, m.name || m.username, 44),
+        el("div", { class: "soc-meta" }, [
+          el("div", { class: "soc-name" }, [el("span", { text: m.id === info.my_id ? "You" : (m.name || m.username) }), badge]),
+          el("div", { class: "soc-handle", text: "@" + m.username }),
+        ]),
+        el("div", { class: "soc-actions" }, actions),
+      ]);
+    });
+    const inGroup = new Set(info.members.map((m) => m.username));
+    const addable = friends.filter((f) => !inGroup.has(f.username));
+    const addSection = isAdmin ? el("div", { class: "soc-section" }, [
+      el("p", { class: "soc-label", text: "Add friends" }),
+      ...(addable.length ? addable.map((f) => el("div", { class: "soc-row-user" }, [
+        avatarEl(f.avatar, displayName(f), 40),
+        el("div", { class: "soc-meta" }, [el("div", { class: "soc-name", text: displayName(f) }), el("div", { class: "soc-handle", text: "@" + f.username })]),
+        el("div", { class: "soc-actions" }, [actionBtn("Add", () => api(`/groups/${id}/members`, { method: "POST", body: JSON.stringify({ username: f.username }) }))]),
+      ])) : [el("p", { class: "soc-note", text: "All your friends are in this group." })]),
+    ]) : null;
+    const leave = actionBtn("Leave group", async () => {
+      await api(`/groups/${id}/leave`, { method: "POST" });
+      closeScreen();
+      closeGroup();
+      refreshGroups();
+    }, true);
+    leave.classList.add("soc-danger");
+
+    body.replaceChildren(
+      el("p", { class: "soc-label", text: "Group name" }),
+      el("div", { class: "soc-name-row" }, [nameInput, isAdmin ? saveName : el("span", { class: "soc-note", text: "Only admins can rename the group." })]),
+      el("p", { class: "soc-label soc-recent", text: `${info.members.length} members` }),
+      ...memberRows,
+      ...(addSection ? [addSection] : []),
+      el("div", { class: "soc-section" }, [leave]),
+      status,
+    );
+  }
+
+  // ---------- Notifications that reach the phone even when the app is closed ----------
+  function notifyOn() {
+    try {
+      return localStorage.getItem("jarvisbot.notify") === "on" && "Notification" in window && Notification.permission === "granted";
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function base64UrlToBytes(text) {
+    const padded = text.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(text.length / 4) * 4, "=");
+    const raw = atob(padded);
+    return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+  }
+
+  function bytesToBase64Url(buffer) {
+    const bytes = new Uint8Array(buffer);
+    let text = "";
+    for (const byte of bytes) text += String.fromCharCode(byte);
+    return btoa(text).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
+  async function subscribeToPush() {
+    if (!session() || !("PushManager" in window) || !notifyOn()) return;
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const keyRes = await fetch("/push/key");
+      const { key } = await keyRes.json();
+      if (!key) return;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64UrlToBytes(key) });
+      }
+      await api("/push/subscribe", {
+        method: "POST",
+        body: JSON.stringify({
+          endpoint: sub.endpoint,
+          keys: { p256dh: bytesToBase64Url(sub.getKey("p256dh")), auth: bytesToBase64Url(sub.getKey("auth")) },
+        }),
+      });
+    } catch (_) {
+      // Push is not available here (for example iPhone outside the Home Screen app): the app still works.
+    }
+  }
+
   // ---------- Chat wallpaper: plain by default, or a suggested picture, or one from the gallery ----------
   const WALLPAPER_KEY = "jarvisbot.wallpaper";
   const WALLPAPERS = [
@@ -1234,6 +1615,28 @@
     for (const name of ["--header", "--header-text", "--bubble-out", "--bubble-in", "--accent", "--chat-bg"]) style.removeProperty(name);
   }
 
+  // The account changed: drop everything that belonged to the old one, then load the new one at once.
+  function resetForAccount() {
+    closeGroup();
+    closeDm();
+    closeScreen();
+    document.querySelectorAll(".soc-photo").forEach((node) => node.remove());
+    seenLoaded = false;
+    seen = {};
+    notifiedUpTo = {};
+    convos = [];
+    statusData = { mine: [], friends: [] };
+    statusState.clear();
+    groupsData = [];
+    me = null;
+    renderConvos();
+    refreshMyAvatar();
+    loadMe().then(refreshMyAvatar);
+    refreshInbox();
+    refreshStatuses();
+    refreshGroups();
+  }
+
   function init() {
     applyDefaultLook();
     applyTelegramClass();
@@ -1248,17 +1651,15 @@
     });
     sheetObserver.observe($("sheet"), { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
     // Account changes (sign in, switch, log out) show up as a new session; refresh the picture then.
-    window.addEventListener("storage", () => {
-      // Another account may now be active: start its unread marks and friends list afresh.
-      seenLoaded = false;
-      seen = {};
-      notifiedUpTo = {};
-      loadMe().then(refreshMyAvatar);
-      refreshInbox();
-    });
+    // Storage events come from other tabs; the same tab announces switches itself.
+    window.addEventListener("storage", resetForAccount);
+    window.addEventListener("jarvisbot-account-changed", resetForAccount);
     startInbox();
     refreshStatuses();
-    setInterval(refreshStatuses, 15000);
+    refreshGroups();
+    setInterval(() => { refreshStatuses(); refreshGroups(); }, 15000);
+    if (notifyOn()) subscribeToPush();
+    window.addEventListener("jarvisbot-notify-on", subscribeToPush);
     wireSearch();
   }
 

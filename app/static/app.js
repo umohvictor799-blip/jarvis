@@ -960,7 +960,10 @@
           const permission = Notification.permission === "granted"
             ? "granted"
             : await Notification.requestPermission();
-          if (permission === "granted") localStorage.setItem(NOTIFY_KEY, "on");
+          if (permission === "granted") {
+            localStorage.setItem(NOTIFY_KEY, "on");
+            window.dispatchEvent(new Event("jarvisbot-notify-on"));
+          }
         }
       } catch (_) { /* storage or permission unavailable */ }
       refresh();
@@ -1025,6 +1028,7 @@
     app.classList.remove("show-chat");
     greetIfEmpty(activeChat());
     renderAll(true);
+    window.dispatchEvent(new Event("jarvisbot-account-changed"));
   }
 
   // Drops an account from this device. Its chats stay in storage, and the server keeps the account.
@@ -1033,6 +1037,7 @@
     writeAccounts(readAccounts().filter((a) => a.id !== id));
     if (activeAccountId() === id) setActiveAccountId("");
     state = loadState();
+    window.dispatchEvent(new Event("jarvisbot-account-changed"));
   }
 
   function skipAuth() {
