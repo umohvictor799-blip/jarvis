@@ -481,6 +481,7 @@
     mic.addEventListener("click", () => (recorder ? stopRecording() : startRecording()));
     dm.stopRecording = stopRecording;
 
+    send.addEventListener("click", (e) => { e.preventDefault(); sendNow(); });
     composer.addEventListener("submit", (e) => { e.preventDefault(); sendNow(); });
     input.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendNow(); }
