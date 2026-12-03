@@ -600,7 +600,7 @@
       const response = await fetch(API_CHAT, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...authHeaders() },
-        body: JSON.stringify({ messages: history, context: buildRecall(chat) }),
+        body: JSON.stringify({ messages: history, context: buildRecall(chat), chat_id: chat.id }),
         signal: controller.signal,
       });
       const data = await response.json().catch(() => ({}));
@@ -856,6 +856,17 @@
         newChat();
       });
       chatsBox.append(newChatBtn);
+      if (currentAccount()) {
+        const forgetHistory = el("button", { class: "secondary-btn", type: "button", text: "Forget chat history" });
+        forgetHistory.addEventListener("click", async () => {
+          if (!confirm("Forget what Jarvisbot remembers from your chats on every device?")) return;
+          try {
+            await fetch("/history", { method: "DELETE", headers: authHeaders() });
+            forgetHistory.textContent = "Forgotten";
+          } catch (_) { forgetHistory.textContent = "Try again"; }
+        });
+        chatsBox.append(forgetHistory);
+      }
 
       renderIdeas(sectionBox("Saved ideas", body));
       renderMemory(sectionBox("Memory", body));
@@ -1091,6 +1102,68 @@
     renderAll(true);
   }
 
+  // ---------- Sign in with Google ----------
+
+  let googleLoading = null;
+
+  function loadGoogle() {
+    if (!googleLoading) {
+      googleLoading = new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = "https://accounts.google.com/gsi/client";
+        script.async = true;
+        script.onload = () => resolve(window.google);
+        script.onerror = () => reject(new Error("Google sign-in could not load."));
+        document.head.append(script);
+      });
+    }
+    return googleLoading;
+  }
+
+  // Draws the Google button when the server has a client ID. Otherwise the button stays hidden.
+  async function setUpGoogle() {
+    const slot = $("google-slot");
+    const or = $("auth-or");
+    const hide = () => { slot.hidden = true; or.hidden = true; };
+    try {
+      const response = await fetch("/auth/config");
+      const config = await response.json();
+      if (!config.google_client_id) return hide();
+      const google = await loadGoogle();
+      google.accounts.id.initialize({ client_id: config.google_client_id, callback: handleGoogle });
+      slot.innerHTML = "";
+      google.accounts.id.renderButton(slot, { theme: "outline", size: "large", width: 300, text: "continue_with" });
+      slot.hidden = false;
+      or.hidden = false;
+    } catch (_) {
+      hide();
+    }
+  }
+
+  async function handleGoogle(response) {
+    authErr.textContent = "";
+    try {
+      const result = await fetch("/auth/google", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ credential: response.credential }),
+      });
+      const data = await result.json().catch(() => ({}));
+      if (!result.ok) {
+        throw new Error(typeof data.detail === "string" ? data.detail : "Google sign-in failed. Try again.");
+      }
+      useAccount({
+        id: String(data.account.id),
+        username: data.account.username,
+        name: data.account.name,
+        token: data.token,
+      });
+      hideAuth();
+    } catch (err) {
+      authErr.textContent = err.message;
+    }
+  }
+
   // Settings: switch between accounts on this device, add one, or sign out of this one.
   function renderAccounts(container) {
     const accounts = readAccounts();
@@ -1117,14 +1190,14 @@
       });
       container.append(row);
     }
-    const add = el("button", { class: "secondary-btn", type: "button", text: "Add account" });
+    const add = el("button", { class: "secondary-btn", type: "button", text: "Add or switch account" });
     add.addEventListener("click", () => {
       closeSheet();
       showAuth("signin");
     });
     container.append(add);
     if (active) {
-      const out = el("button", { class: "secondary-btn", type: "button", text: "Sign out of this account" });
+      const out = el("button", { class: "secondary-btn", type: "button", text: "Log out" });
       out.addEventListener("click", async () => {
         try { await fetch("/auth/signout", { method: "POST", headers: authHeaders() }); } catch (_) { /* offline */ }
         forgetAccountHere(active.id);
@@ -1135,35 +1208,6 @@
       });
       container.append(out);
     }
-  }
-
-  // A box to type a memory yourself.
-  function addMemoryRow(container) {
-    const row = el("div", { class: "memory-add" });
-    const input = el("input", { type: "text", maxlength: "200", placeholder: "Something Jarvisbot should remember" });
-    const button = el("button", { class: "secondary-btn", type: "button", text: "Add" });
-    button.addEventListener("click", async () => {
-      const fact = input.value.trim();
-      if (!fact) return;
-      button.disabled = true;
-      try {
-        const response = await fetch("/memory", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", ...authHeaders() },
-          body: JSON.stringify({ fact }),
-        });
-        if (!response.ok) throw new Error();
-        // Redraw the memory list below the section title.
-        while (container.children.length > 1) container.lastElementChild.remove();
-        renderMemory(container);
-      } catch (_) {
-        button.textContent = "Try again";
-      } finally {
-        button.disabled = false;
-      }
-    });
-    row.append(input, button);
-    container.append(row);
   }
 
   // Facts Jarvisbot remembers about you, from the server. Each one can be forgotten.
@@ -1184,7 +1228,6 @@
       return;
     }
     note.remove();
-    if (data.enabled) addMemoryRow(container);
     if (!data.enabled) {
       container.append(el("p", { class: "muted small", text: "Memory is off. Add a database to turn it on." }));
       return;
@@ -1615,6 +1658,8 @@
   $("auth-tab-in").addEventListener("click", () => setAuthMode("signin"));
   $("auth-tab-up").addEventListener("click", () => setAuthMode("signup"));
   $("auth-skip").addEventListener("click", skipAuth);
+  setUpGoogle();
+  $("accounts-btn").addEventListener("click", () => openSheet("Accounts", (body) => renderAccounts(body)));
   startUp();
   muteBtn.addEventListener("click", toggleMute);
   $("back-btn").addEventListener("click", () => app.classList.remove("show-chat"));

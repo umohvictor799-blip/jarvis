@@ -36,4 +36,13 @@ def connect():
         " created_at TIMESTAMPTZ NOT NULL DEFAULT now(),"
         " UNIQUE (account_id, fact))"
     )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS messages ("
+        " id SERIAL PRIMARY KEY,"
+        " account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,"
+        " chat_id TEXT NOT NULL,"
+        " role TEXT NOT NULL,"
+        " content TEXT NOT NULL,"
+        " created_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+    )
     return conn

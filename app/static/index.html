@@ -29,6 +29,7 @@
       <header class="sidebar-header">
         <h1 class="title-large">Chats</h1>
         <div class="header-actions">
+          <button class="icon-btn" id="accounts-btn" title="Accounts" aria-label="Accounts">👤</button>
           <button class="icon-btn" id="settings-btn" title="Settings" aria-label="Settings">⚙</button>
         </div>
       </header>
@@ -110,6 +111,8 @@
         <button type="button" id="auth-tab-in" class="active">Sign in</button>
         <button type="button" id="auth-tab-up">Create account</button>
       </div>
+      <div id="google-slot" class="google-slot" hidden></div>
+      <p class="auth-or" id="auth-or" hidden><span>or</span></p>
       <form id="auth-form" autocomplete="on">
         <label id="auth-name-row" hidden>
           <span>Your name</span>

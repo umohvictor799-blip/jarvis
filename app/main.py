@@ -11,8 +11,8 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app import accounts, db, groq_client, memory, tts
-from app.config import GROQ_API_KEY, GROQ_VISION_MODEL, OLLAMA_URL, SYSTEM_PROMPT
+from app import accounts, chat_log, db, groq_client, memory, tts
+from app.config import GOOGLE_CLIENT_ID, GROQ_API_KEY, GROQ_VISION_MODEL, OLLAMA_URL, SYSTEM_PROMPT
 from app.groq_client import GroqError
 from app.llm import LLMError, backend_name, generate
 
@@ -53,6 +53,8 @@ class ChatRequest(BaseModel):
     messages: list[Message] = Field(min_length=1, max_length=100)
     # Short excerpts from the user's other recent chats, so follow-up questions still make sense.
     context: str | None = Field(default=None, max_length=4000)
+    # Which chat this is, so signed-in history can skip it and be saved against it.
+    chat_id: str | None = Field(default=None, max_length=64)
 
 
 class ChatResponse(BaseModel):
@@ -139,7 +141,19 @@ def chat_endpoint(request: ChatRequest, authorization: str | None = Header(defau
             system += "\n\nThings you know about the user from earlier conversations:\n" + "\n".join(
                 f"- {fact}" for fact in known
             )
-    if request.context:
+    server_history = []
+    if account and request.chat_id and db.enabled():
+        try:
+            server_history = chat_log.recent_elsewhere(account["id"], request.chat_id)
+        except Exception:  # history is a bonus; fall back to the excerpts the phone sent
+            server_history = []
+    if server_history:
+        lines = [f"{'User' if role == 'user' else 'Jarvisbot'}: {text[:200]}" for role, text in server_history]
+        system += (
+            "\n\nRecent messages from the user's other chats, for context. Use them when the user "
+            "refers back to something, and do not repeat them unprompted:\n" + "\n".join(lines)
+        )
+    elif request.context:
         system += (
             "\n\nExcerpts from the user's earlier chats, for reference only. "
             "Use them when the user refers back to something, and do not repeat them unprompted:\n"
@@ -171,6 +185,12 @@ def chat_endpoint(request: ChatRequest, authorization: str | None = Header(defau
         reply, tokens = generate(conversation)
     except LLMError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    if account and request.chat_id and db.enabled():
+        try:
+            chat_log.save_turn(account["id"], request.chat_id, last.content, reply)
+        except Exception:  # never fail the reply over history
+            pass
 
     if account and memory.enabled() and MEMORY_GATE.search(last.content):
         try:
@@ -207,6 +227,29 @@ def sign_in(request: AuthRequest) -> dict:
     return {"account": account, "token": token}
 
 
+class GoogleRequest(BaseModel):
+    credential: str = Field(min_length=10, max_length=4000)
+
+
+@app.get("/auth/config")
+def auth_config() -> dict:
+    # Public on purpose: the page needs the client ID to draw the Google button.
+    return {"google_client_id": GOOGLE_CLIENT_ID}
+
+
+@app.post("/auth/google")
+def sign_in_with_google(request: GoogleRequest) -> dict:
+    if not db.enabled():
+        raise HTTPException(status_code=503, detail="Accounts are not set up yet. The database is missing.")
+    try:
+        account, token = accounts.sign_in_google(request.credential, GOOGLE_CLIENT_ID)
+    except accounts.AccountError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Google sign-in is not available right now.") from exc
+    return {"account": account, "token": token}
+
+
 @app.get("/auth/me")
 def who_am_i(authorization: str | None = Header(default=None)) -> dict:
     return {"account": _require_account(authorization)}
@@ -231,20 +274,13 @@ def list_memory(authorization: str | None = Header(default=None)) -> dict:
         raise HTTPException(status_code=503, detail="Memory could not be read right now.") from exc
 
 
-class FactRequest(BaseModel):
-    fact: str = Field(min_length=1, max_length=200)
-
-
-@app.post("/memory")
-def add_fact(request: FactRequest, authorization: str | None = Header(default=None)) -> dict:
+@app.delete("/history")
+def forget_history(authorization: str | None = Header(default=None)) -> dict:
     account = _require_account(authorization)
-    fact = request.fact.strip()
-    if not fact:
-        raise HTTPException(status_code=422, detail="The memory cannot be empty.")
     try:
-        memory.save_facts(account["id"], [fact])
+        chat_log.clear(account["id"])
     except Exception as exc:
-        raise HTTPException(status_code=503, detail="Memory could not be saved right now.") from exc
+        raise HTTPException(status_code=503, detail="Chat history could not be cleared right now.") from exc
     return {"ok": True}
 
 

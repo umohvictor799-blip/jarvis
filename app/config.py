@@ -32,6 +32,9 @@ GATEWAY_TIMEOUT = float(os.environ.get("GATEWAY_TIMEOUT", "45"))
 # Neon Postgres (added through Vercel). Holds long-term memory about the user. Off when unset.
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
 
+# Google sign-in. The OAuth client ID from Google Cloud Console. Off when unset.
+GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
+
 # ElevenLabs text-to-speech for the call voice. Off when either value is unset.
 ELEVENLABS_API_KEY = os.environ.get("ELEVENLABS_API_KEY", "")
 ELEVENLABS_VOICE_ID = os.environ.get("ELEVENLABS_VOICE_ID", "")  # the "Victor-Friendly" voice
