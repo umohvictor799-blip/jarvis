@@ -1005,3 +1005,146 @@ body::before {
   border-color: rgba(255, 255, 255, 0.14);
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
+
+/* ---------- Sign in ---------- */
+
+[hidden] { display: none !important; }
+
+.auth {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background:
+    radial-gradient(circle at 20% 15%, rgba(0, 168, 132, 0.35), transparent 45%),
+    radial-gradient(circle at 85% 80%, rgba(120, 130, 255, 0.3), transparent 50%),
+    var(--wall-a);
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 380px;
+  padding: 26px 22px 20px;
+  border-radius: 28px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow: 0 24px 60px rgba(20, 40, 60, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  -webkit-backdrop-filter: blur(40px) saturate(200%);
+  backdrop-filter: blur(40px) saturate(200%);
+  color: var(--text);
+}
+
+[data-theme="dark"] .auth-card {
+  background: rgba(30, 36, 42, 0.6);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.auth-brand { text-align: center; margin-bottom: 18px; }
+.auth-logo {
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 10px;
+  border-radius: 18px;
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: #fff;
+  font-size: 32px;
+  font-weight: 700;
+  box-shadow: 0 8px 20px rgba(0, 168, 132, 0.35);
+}
+.auth-brand h1 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
+.auth-tag { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+
+.auth-tabs {
+  display: flex;
+  padding: 4px;
+  margin-bottom: 14px;
+  border-radius: 14px;
+  background: rgba(120, 120, 128, 0.14);
+}
+.auth-tabs button {
+  flex: 1;
+  border: 0;
+  padding: 8px;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.auth-tabs button.active { background: rgba(255, 255, 255, 0.9); color: #111; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12); }
+[data-theme="dark"] .auth-tabs button.active { background: rgba(70, 80, 90, 0.9); color: #fff; }
+
+.auth-card label { display: block; margin-bottom: 12px; }
+.auth-card label span { display: block; font-size: 13px; color: var(--muted); margin: 0 0 5px 4px; }
+.auth-card input {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--glass-line);
+  border-radius: 14px;
+  background: var(--input);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px; /* 16px stops iPhone Safari zooming in */
+  outline: none;
+}
+.auth-card input:focus { border-color: var(--accent); }
+
+.auth-error { min-height: 20px; margin: 4px 0 8px; color: var(--danger); font-size: 14px; }
+
+.auth-submit {
+  width: 100%;
+  padding: 13px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.auth-submit:disabled { opacity: 0.6; }
+
+.auth-skip {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+/* Accounts in Settings */
+
+.account-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 6px;
+  border: 0;
+  border-bottom: 1px solid var(--glass-line);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.account-avatar {
+  width: 34px; height: 34px; flex: 0 0 34px;
+  border-radius: 50%;
+  display: grid; place-items: center;
+  background: var(--accent); color: #fff; font-weight: 700;
+}
+.account-name { flex: 1; font-weight: 600; }
+.account-check { color: var(--accent); font-weight: 700; }
+.account-row.current { background: var(--hover); border-radius: 12px; }

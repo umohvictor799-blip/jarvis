@@ -5,6 +5,9 @@
   const THEME_KEY = "jarvisbot.theme";
   const LOOK_KEY = "jarvisbot.look.v1";
   const API_CHAT = "/chat";
+  const ACCOUNTS_KEY = "jarvisbot.accounts"; // accounts signed in on this device: [{id, username, name, token}]
+  const ACTIVE_KEY = "jarvisbot.active";     // id of the account in use ("" when none)
+  const GUEST_KEY = "jarvisbot.guest";       // set when the user chose to continue without an account
   const MAX_HISTORY = 40; // messages sent to the server per request
   const MAX_TEXT = 8000;  // the server accepts at most this many characters per message
 
@@ -34,6 +37,48 @@
   // "create a picture of a fox", "draw me a sunset", "generate an image of ..."
   const PICTURE_REQUEST = /^\s*(?:please\s+)?(?:create|draw|generate|make|paint)\s+(?:me\s+)?(?:a|an|some)?\s*(?:picture|image|photo|drawing|painting|illustration)s?\s+(?:of|showing|with)?\s*(.+)$/i;
 
+  // ---------- Accounts (several per device; each has its own chats and memory) ----------
+
+  function readAccounts() {
+    try {
+      const list = JSON.parse(localStorage.getItem(ACCOUNTS_KEY));
+      return Array.isArray(list) ? list : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function writeAccounts(list) {
+    try { localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(list)); } catch (_) { /* storage blocked */ }
+  }
+
+  function activeAccountId() {
+    try { return localStorage.getItem(ACTIVE_KEY) || ""; } catch (_) { return ""; }
+  }
+
+  function setActiveAccountId(id) {
+    try {
+      if (id) localStorage.setItem(ACTIVE_KEY, id);
+      else localStorage.removeItem(ACTIVE_KEY);
+    } catch (_) { /* storage blocked */ }
+  }
+
+  function currentAccount() {
+    const id = activeAccountId();
+    return readAccounts().find((a) => a.id === id) || null;
+  }
+
+  // Each account keeps its own chats on this device. Guests use the original key.
+  function stateKey() {
+    const account = currentAccount();
+    return account ? `${STORAGE_KEY}:${account.id}` : STORAGE_KEY;
+  }
+
+  function authHeaders() {
+    const account = currentAccount();
+    return account ? { Authorization: `Bearer ${account.token}` } : {};
+  }
+
   // ---------- State ----------
 
   const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -44,7 +89,7 @@
 
   function loadState() {
     try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+      const saved = JSON.parse(localStorage.getItem(stateKey()));
       if (saved && Array.isArray(saved.chats) && saved.chats.length) {
         saved.ideas = Array.isArray(saved.ideas) ? saved.ideas : [];
         saved.allowance = Number(saved.allowance) || 0;
@@ -69,11 +114,11 @@
 
   function saveState() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(stateKey(), JSON.stringify(state));
     } catch (_) {
       stripPhotos();
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        localStorage.setItem(stateKey(), JSON.stringify(state));
       } catch (_) { /* storage blocked; the chat still works for this visit */ }
     }
   }
@@ -403,12 +448,56 @@
     attachThumb.src = pendingPhoto ? pendingPhoto.thumb : "";
   }
 
+  // ---------- Greetings ----------
+
+  // "Master Victor" for the owner's account; otherwise the first name.
+  function displayName(account) {
+    if (!account || !account.name) return "";
+    if (account.name.toLowerCase() === "victor") return "Master Victor";
+    return account.name.split(" ")[0];
+  }
+
+  function greetingText(date, account) {
+    const hour = date.getHours();
+    const who = displayName(account);
+    let hi;
+    let line;
+    if (hour >= 5 && hour < 12) {
+      hi = "Good morning";
+      line = "Hope you slept well. What's on your mind today?";
+    } else if (hour >= 12 && hour < 17) {
+      hi = "Good afternoon";
+      line = "How's your day going so far?";
+    } else if (hour >= 17 && hour < 21) {
+      hi = "Good evening";
+      line = "How was your day? I'm all ears.";
+    } else {
+      hi = "Hey";
+      line = "Still up? I'm glad you came by. What's on your mind?";
+    }
+    return `${hi}${who ? ", " + who : ""}! ${line}`;
+  }
+
+  // An empty chat greets you the moment it opens. The greeting is saved like any other message.
+  function greetIfEmpty(chat) {
+    if (!chat || chat.messages.length) return;
+    chat.messages.push({
+      id: uid(),
+      role: "assistant",
+      content: greetingText(new Date(), currentAccount()),
+      time: Date.now(),
+      greeting: true, // so a guest's greeting can be replaced by a personal one after sign-in
+    });
+    saveState();
+  }
+
   // ---------- Actions ----------
 
   function openChat(id) {
     state.activeId = id;
     saveState();
     app.classList.add("show-chat");
+    greetIfEmpty(activeChat());
     renderAll(true);
     input.focus();
   }
@@ -419,6 +508,7 @@
     state.activeId = chat.id;
     saveState();
     app.classList.add("show-chat");
+    greetIfEmpty(chat);
     renderAll(true);
     input.focus();
   }
@@ -511,7 +601,7 @@
     try {
       const response = await fetch(API_CHAT, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...authHeaders() },
         body: JSON.stringify({ messages: history, context: buildRecall(chat) }),
         signal: controller.signal,
       });
@@ -772,6 +862,7 @@
       renderIdeas(sectionBox("Saved ideas", body));
       renderMemory(sectionBox("Memory", body));
       renderNotifications(sectionBox("Notifications", body));
+      renderAccounts(sectionBox("Accounts", body));
     });
   }
 
@@ -868,13 +959,197 @@
     container.append(btn, note);
   }
 
+  // ---------- Sign in and switching accounts ----------
+
+  const authEl = $("auth");
+  const authForm = $("auth-form");
+  const authErr = $("auth-error");
+  const authSubmit = $("auth-submit");
+  let authMode = "signin";
+
+  function setAuthMode(mode) {
+    authMode = mode;
+    $("auth-tab-in").classList.toggle("active", mode === "signin");
+    $("auth-tab-up").classList.toggle("active", mode === "signup");
+    $("auth-name-row").hidden = mode !== "signup";
+    $("auth-submit").textContent = mode === "signup" ? "Create account" : "Sign in";
+    $("auth-pass").autocomplete = mode === "signup" ? "new-password" : "current-password";
+    authErr.textContent = "";
+  }
+
+  function showAuth(mode = "signin") {
+    setAuthMode(mode);
+    authEl.hidden = false;
+    setTimeout(() => $("auth-user").focus(), 50);
+  }
+
+  function hideAuth() {
+    authEl.hidden = true;
+  }
+
+  // Makes an account the one in use. A first account on a device takes over the guest chats already there.
+  function useAccount(account) {
+    const wasGuest = !currentAccount();
+    saveState();
+    const others = readAccounts().filter((a) => a.id !== account.id);
+    writeAccounts([...others, account]);
+    try { localStorage.removeItem(GUEST_KEY); } catch (_) { /* storage blocked */ }
+    if (wasGuest) {
+      const key = `${STORAGE_KEY}:${account.id}`;
+      // Keep the guest's chats, but drop their generic greetings so the account gets its own.
+      const carried = {
+        ...state,
+        chats: state.chats.map((c) => ({ ...c, messages: c.messages.filter((m) => !m.greeting) })),
+      };
+      try {
+        if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(carried));
+      } catch (_) { /* storage blocked: the account starts with a fresh chat */ }
+    }
+    switchAccount(account.id);
+  }
+
+  function switchAccount(id) {
+    saveState();
+    setActiveAccountId(id);
+    state = loadState();
+    app.classList.remove("show-chat");
+    greetIfEmpty(activeChat());
+    renderAll(true);
+  }
+
+  // Drops an account from this device. Its chats stay in storage, and the server keeps the account.
+  function forgetAccountHere(id) {
+    saveState();
+    writeAccounts(readAccounts().filter((a) => a.id !== id));
+    if (activeAccountId() === id) setActiveAccountId("");
+    state = loadState();
+  }
+
+  function skipAuth() {
+    if (!currentAccount()) {
+      try { localStorage.setItem(GUEST_KEY, "1"); } catch (_) { /* storage blocked */ }
+      greetIfEmpty(activeChat());
+      renderAll(true);
+    }
+    hideAuth();
+  }
+
+  async function submitAuth(e) {
+    e.preventDefault();
+    authErr.textContent = "";
+    authSubmit.disabled = true;
+    const username = $("auth-user").value.trim();
+    const password = $("auth-pass").value;
+    const name = $("auth-name").value.trim();
+    try {
+      const response = await fetch(authMode === "signup" ? "/auth/signup" : "/auth/signin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(authMode === "signup" ? { username, password, name } : { username, password }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(typeof data.detail === "string" ? data.detail : "Something went wrong. Try again.");
+      }
+      useAccount({
+        id: String(data.account.id),
+        username: data.account.username,
+        name: data.account.name,
+        token: data.token,
+      });
+      authForm.reset();
+      hideAuth();
+    } catch (err) {
+      authErr.textContent = err.message || "Could not reach Jarvisbot. Check your connection.";
+    } finally {
+      authSubmit.disabled = false;
+    }
+  }
+
+  // On load: check the saved account is still valid, or ask the user to sign in.
+  async function startUp() {
+    const account = currentAccount();
+    if (account) {
+      try {
+        const response = await fetch("/auth/me", { headers: authHeaders() });
+        if (response.status === 401) {
+          forgetAccountHere(account.id);
+        } else if (response.ok) {
+          const data = await response.json();
+          const fresh = { ...account, name: data.account.name, username: data.account.username };
+          writeAccounts(readAccounts().map((a) => (a.id === account.id ? fresh : a)));
+        }
+      } catch (_) { /* offline: keep the account and carry on */ }
+    }
+    if (!currentAccount()) {
+      let guest = false;
+      try { guest = localStorage.getItem(GUEST_KEY) === "1"; } catch (_) { /* storage blocked */ }
+      if (!guest) {
+        showAuth("signin"); // greet after sign-in, once the name is known
+        return;
+      }
+    }
+    greetIfEmpty(activeChat());
+    renderAll(true);
+  }
+
+  // Settings: switch between accounts on this device, add one, or sign out of this one.
+  function renderAccounts(container) {
+    const accounts = readAccounts();
+    const active = currentAccount();
+    if (!accounts.length) {
+      container.append(el("p", {
+        class: "muted small",
+        text: "No account yet. Sign in to keep your chats and memories, and to switch between accounts.",
+      }));
+    }
+    for (const account of accounts) {
+      const isActive = !!active && active.id === account.id;
+      const row = el("button", { class: "account-row" + (isActive ? " current" : ""), type: "button" }, [
+        el("span", { class: "account-avatar", text: (account.name || account.username)[0].toUpperCase() }),
+        el("span", { class: "account-name", text: account.name || account.username }),
+        el("span", { class: "muted small", text: "@" + account.username }),
+        el("span", { class: "account-check", text: isActive ? "✓" : "" }),
+      ]);
+      row.addEventListener("click", () => {
+        if (!isActive) {
+          switchAccount(account.id);
+          closeSheet();
+        }
+      });
+      container.append(row);
+    }
+    const add = el("button", { class: "secondary-btn", type: "button", text: "Add account" });
+    add.addEventListener("click", () => {
+      closeSheet();
+      showAuth("signin");
+    });
+    container.append(add);
+    if (active) {
+      const out = el("button", { class: "secondary-btn", type: "button", text: "Sign out of this account" });
+      out.addEventListener("click", async () => {
+        try { await fetch("/auth/signout", { method: "POST", headers: authHeaders() }); } catch (_) { /* offline */ }
+        forgetAccountHere(active.id);
+        closeSheet();
+        const next = readAccounts()[0];
+        if (next) switchAccount(next.id);
+        else showAuth("signin");
+      });
+      container.append(out);
+    }
+  }
+
   // Facts Jarvisbot remembers about you, from the server. Each one can be forgotten.
   async function renderMemory(container) {
+    if (!currentAccount()) {
+      container.append(el("p", { class: "muted small", text: "Sign in and Jarvisbot will remember things about you." }));
+      return;
+    }
     const note = el("p", { class: "muted small", text: "Loading…" });
     container.append(note);
     let data;
     try {
-      const response = await fetch("/memory");
+      const response = await fetch("/memory", { headers: authHeaders() });
       if (!response.ok) throw new Error();
       data = await response.json();
     } catch (_) {
@@ -895,7 +1170,7 @@
       const forget = el("button", { class: "link-btn", type: "button", text: "Forget" });
       forget.addEventListener("click", async () => {
         try {
-          await fetch(`/memory/${item.id}`, { method: "DELETE" });
+          await fetch(`/memory/${item.id}`, { method: "DELETE", headers: authHeaders() });
           li.remove();
         } catch (_) { forget.textContent = "Try again"; }
       });
@@ -907,7 +1182,7 @@
     clearAll.addEventListener("click", async () => {
       if (!confirm("Forget everything Jarvisbot remembers about you?")) return;
       try {
-        await fetch("/memory", { method: "DELETE" });
+        await fetch("/memory", { method: "DELETE", headers: authHeaders() });
         list.remove();
         clearAll.remove();
       } catch (_) { clearAll.textContent = "Try again"; }
@@ -1307,6 +1582,12 @@
 
   // Registers the service worker that shows notifications (see sw.js). Safe to fail silently.
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+
+  $("auth-form").addEventListener("submit", submitAuth);
+  $("auth-tab-in").addEventListener("click", () => setAuthMode("signin"));
+  $("auth-tab-up").addEventListener("click", () => setAuthMode("signup"));
+  $("auth-skip").addEventListener("click", skipAuth);
+  startUp();
   muteBtn.addEventListener("click", toggleMute);
   $("back-btn").addEventListener("click", () => app.classList.remove("show-chat"));
 

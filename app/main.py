@@ -5,13 +5,13 @@ import re
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app import groq_client, memory, tts
+from app import accounts, db, groq_client, memory, tts
 from app.config import GROQ_API_KEY, GROQ_VISION_MODEL, OLLAMA_URL, SYSTEM_PROMPT
 from app.groq_client import GroqError
 from app.llm import LLMError, backend_name, generate
@@ -61,8 +61,31 @@ class ChatResponse(BaseModel):
     tokens: int | None = None  # tokens used by this request, when the backend reports it
 
 
+class AuthRequest(BaseModel):
+    username: str = Field(min_length=3, max_length=24)
+    password: str = Field(min_length=6, max_length=200)
+    name: str = Field(default="", max_length=40)
+
+
 class SpeakRequest(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
+
+
+def _account_from(authorization: str | None) -> dict | None:
+    """The signed-in account for this request, or None (guests and anything that is not signed in)."""
+    if not authorization or not authorization.startswith("Bearer ") or not db.enabled():
+        return None
+    try:
+        return accounts.for_token(authorization[7:].strip())
+    except Exception:  # database trouble: treat as signed out rather than failing the chat
+        return None
+
+
+def _require_account(authorization: str | None) -> dict:
+    account = _account_from(authorization)
+    if not account:
+        raise HTTPException(status_code=401, detail="Sign in to use this.")
+    return account
 
 
 def _extract_facts(text: str) -> list[str]:
@@ -98,15 +121,18 @@ def health() -> dict:
 
 
 @app.post("/chat", response_model=ChatResponse)
-def chat_endpoint(request: ChatRequest) -> ChatResponse:
+def chat_endpoint(request: ChatRequest, authorization: str | None = Header(default=None)) -> ChatResponse:
     last = request.messages[-1]
     if last.role != "user":
         raise HTTPException(status_code=422, detail="The last message must be from the user.")
 
+    account = _account_from(authorization)
     system = SYSTEM_PROMPT
-    if memory.enabled():
+    if account:
+        system += f"\n\nThe user's name is {account['name']}."
+    if account and memory.enabled():
         try:
-            known = [item["fact"] for item in memory.list_facts()]
+            known = [item["fact"] for item in memory.list_facts(account["id"])]
         except Exception:  # database down: answer without memory rather than fail
             known = []
         if known:
@@ -146,38 +172,80 @@ def chat_endpoint(request: ChatRequest) -> ChatResponse:
     except LLMError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
-    if memory.enabled() and MEMORY_GATE.search(last.content):
+    if account and memory.enabled() and MEMORY_GATE.search(last.content):
         try:
-            memory.save_facts(_extract_facts(last.content))
+            memory.save_facts(account["id"], _extract_facts(last.content))
         except Exception:  # never fail the reply over memory
             pass
 
     return ChatResponse(reply=reply, model=backend_name(), tokens=tokens)
 
 
-@app.get("/memory")
-def list_memory() -> dict:
-    if not memory.enabled():
-        return {"enabled": False, "facts": []}
+@app.post("/auth/signup")
+def sign_up(request: AuthRequest) -> dict:
+    if not db.enabled():
+        raise HTTPException(status_code=503, detail="Accounts are not set up yet. The database is missing.")
     try:
-        return {"enabled": True, "facts": memory.list_facts()}
+        account, token = accounts.sign_up(request.username, request.password, request.name)
+    except accounts.AccountError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Accounts could not be created right now.") from exc
+    return {"account": account, "token": token}
+
+
+@app.post("/auth/signin")
+def sign_in(request: AuthRequest) -> dict:
+    if not db.enabled():
+        raise HTTPException(status_code=503, detail="Accounts are not set up yet. The database is missing.")
+    try:
+        account, token = accounts.sign_in(request.username, request.password)
+    except accounts.AccountError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Sign-in is not available right now.") from exc
+    return {"account": account, "token": token}
+
+
+@app.get("/auth/me")
+def who_am_i(authorization: str | None = Header(default=None)) -> dict:
+    return {"account": _require_account(authorization)}
+
+
+@app.post("/auth/signout")
+def sign_out(authorization: str | None = Header(default=None)) -> dict:
+    if authorization and authorization.startswith("Bearer "):
+        try:
+            accounts.sign_out(authorization[7:].strip())
+        except Exception:
+            pass
+    return {"ok": True}
+
+
+@app.get("/memory")
+def list_memory(authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    try:
+        return {"enabled": memory.enabled(), "facts": memory.list_facts(account["id"])}
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Memory could not be read right now.") from exc
 
 
 @app.delete("/memory/{fact_id}")
-def forget_fact(fact_id: int) -> dict:
+def forget_fact(fact_id: int, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
     try:
-        memory.delete_fact(fact_id)
+        memory.delete_fact(account["id"], fact_id)
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Memory could not be changed right now.") from exc
     return {"ok": True}
 
 
 @app.delete("/memory")
-def forget_all() -> dict:
+def forget_all(authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
     try:
-        memory.clear_facts()
+        memory.clear_facts(account["id"])
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Memory could not be cleared right now.") from exc
     return {"ok": True}
