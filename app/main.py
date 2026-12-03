@@ -231,6 +231,23 @@ def list_memory(authorization: str | None = Header(default=None)) -> dict:
         raise HTTPException(status_code=503, detail="Memory could not be read right now.") from exc
 
 
+class FactRequest(BaseModel):
+    fact: str = Field(min_length=1, max_length=200)
+
+
+@app.post("/memory")
+def add_fact(request: FactRequest, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    fact = request.fact.strip()
+    if not fact:
+        raise HTTPException(status_code=422, detail="The memory cannot be empty.")
+    try:
+        memory.save_facts(account["id"], [fact])
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Memory could not be saved right now.") from exc
+    return {"ok": True}
+
+
 @app.delete("/memory/{fact_id}")
 def forget_fact(fact_id: int, authorization: str | None = Header(default=None)) -> dict:
     account = _require_account(authorization)

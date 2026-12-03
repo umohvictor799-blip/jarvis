@@ -1148,3 +1148,10 @@ body::before {
 .account-name { flex: 1; font-weight: 600; }
 .account-check { color: var(--accent); font-weight: 700; }
 .account-row.current { background: var(--hover); border-radius: 12px; }
+
+.memory-add { display: flex; gap: 8px; margin: 8px 0 4px; }
+.memory-add input {
+  flex: 1; min-width: 0; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid var(--glass-line); background: var(--input); color: var(--text);
+  font: inherit; font-size: 16px;
+}

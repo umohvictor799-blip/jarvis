@@ -1137,6 +1137,35 @@
     }
   }
 
+  // A box to type a memory yourself.
+  function addMemoryRow(container) {
+    const row = el("div", { class: "memory-add" });
+    const input = el("input", { type: "text", maxlength: "200", placeholder: "Something Jarvisbot should remember" });
+    const button = el("button", { class: "secondary-btn", type: "button", text: "Add" });
+    button.addEventListener("click", async () => {
+      const fact = input.value.trim();
+      if (!fact) return;
+      button.disabled = true;
+      try {
+        const response = await fetch("/memory", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...authHeaders() },
+          body: JSON.stringify({ fact }),
+        });
+        if (!response.ok) throw new Error();
+        // Redraw the memory list below the section title.
+        while (container.children.length > 1) container.lastElementChild.remove();
+        renderMemory(container);
+      } catch (_) {
+        button.textContent = "Try again";
+      } finally {
+        button.disabled = false;
+      }
+    });
+    row.append(input, button);
+    container.append(row);
+  }
+
   // Facts Jarvisbot remembers about you, from the server. Each one can be forgotten.
   async function renderMemory(container) {
     if (!currentAccount()) {
@@ -1155,6 +1184,7 @@
       return;
     }
     note.remove();
+    if (data.enabled) addMemoryRow(container);
     if (!data.enabled) {
       container.append(el("p", { class: "muted small", text: "Memory is off. Add a database to turn it on." }));
       return;
