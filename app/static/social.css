@@ -1,0 +1,166 @@
+/* People screens: profile, friends, direct messages and colour presets. Uses the colour variables from style.css. */
+
+.soc-avatar {
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-weight: 600;
+  overflow: hidden;
+  flex: none;
+  background: var(--accent);
+  user-select: none;
+}
+.soc-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.soc-me { padding: 0; }
+.soc-me .soc-avatar { border: 2px solid var(--glass-line); }
+
+.soc-profile { display: flex; flex-direction: column; gap: 12px; padding: 4px 2px 8px; }
+.soc-big { display: flex; justify-content: center; padding: 8px 0; }
+.soc-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.soc-label { margin: 10px 0 4px; font-size: 13px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.soc-note { margin: 6px 0; font-size: 14px; color: var(--muted); }
+.soc-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); gap: 8px; }
+.soc-preset { border: 0; background: none; padding: 0; cursor: pointer; border-radius: 50%; }
+.soc-preset:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.soc-btn {
+  border: 0;
+  border-radius: 999px;
+  padding: 8px 14px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.soc-btn:disabled { opacity: 0.5; cursor: default; }
+.soc-ghost { background: transparent; color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+
+.soc-people { display: flex; flex-direction: column; gap: 6px; }
+.soc-search input,
+.soc-profile input[type="text"] {
+  width: 100%;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 12px;
+  padding: 11px 14px;
+  background: var(--input);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+}
+.soc-list:empty { display: none; }
+.soc-section { margin-top: 8px; }
+.soc-row-user {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--glass-line);
+}
+.soc-meta { flex: 1; min-width: 0; }
+.soc-name { font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.soc-handle { font-size: 13px; color: var(--muted); }
+.soc-actions { display: flex; gap: 6px; flex: none; }
+.soc-pending { font-size: 13px; color: var(--muted); padding: 8px 4px; }
+
+/* Direct message screen: full height, above the app */
+.soc-dm {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  background: var(--chat-bg);
+  color: var(--text);
+}
+.soc-dm-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: calc(env(safe-area-inset-top, 0px) + 10px) 12px 10px;
+  background: var(--header);
+  color: var(--header-text);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-bottom: 1px solid var(--glass-line);
+}
+.soc-dm-title { min-width: 0; }
+.soc-dm-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.soc-dm-handle { font-size: 12px; opacity: 0.7; }
+.soc-dm-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px 12px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  -webkit-overflow-scrolling: touch;
+}
+.soc-bubble {
+  max-width: 78%;
+  padding: 7px 10px 4px;
+  border-radius: 12px;
+  font-size: 15px;
+  line-height: 1.35;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.08);
+}
+.soc-bubble.mine { align-self: flex-end; background: var(--bubble-out); border-bottom-right-radius: 4px; }
+.soc-bubble.theirs { align-self: flex-start; background: var(--bubble-in); border-bottom-left-radius: 4px; }
+.soc-time { font-size: 11px; color: var(--muted); text-align: right; margin-top: 2px; }
+.soc-dm-error { margin: 0; padding: 0 14px; font-size: 13px; color: var(--danger); min-height: 0; }
+.soc-dm-error:empty { display: none; }
+.soc-dm-composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px 10px calc(env(safe-area-inset-bottom, 0px) + 8px);
+  background: var(--header);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+.soc-dm-composer textarea {
+  flex: 1;
+  resize: none;
+  border: 0;
+  border-radius: 20px;
+  padding: 9px 14px;
+  background: var(--input);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+  max-height: 120px;
+  box-sizing: border-box;
+}
+.soc-dm-composer textarea:focus { outline: none; box-shadow: 0 0 0 2px var(--accent); }
+.soc-dm-composer .send-btn { flex: none; }
+
+/* Colour presets, shown at the top of Settings' colour section */
+.soc-looks { margin-bottom: 12px; }
+.soc-look-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.soc-look {
+  position: relative;
+  border: 1px solid var(--glass-line);
+  border-radius: 14px;
+  height: 56px;
+  cursor: pointer;
+  padding: 0;
+  overflow: hidden;
+}
+.soc-look span {
+  position: absolute;
+  left: 8px;
+  bottom: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #111b21;
+  background: rgba(255, 255, 255, 0.82);
+  border-radius: 6px;
+  padding: 2px 6px;
+}

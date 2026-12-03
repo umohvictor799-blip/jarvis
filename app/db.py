@@ -45,4 +45,23 @@ def connect():
         " content TEXT NOT NULL,"
         " created_at TIMESTAMPTZ NOT NULL DEFAULT now())"
     )
+    # Profile pictures, friends and direct messages (added later, so kept separate and idempotent).
+    conn.execute("ALTER TABLE accounts ADD COLUMN IF NOT EXISTS avatar TEXT")
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS friendships ("
+        " id SERIAL PRIMARY KEY,"
+        " requester_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,"
+        " addressee_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,"
+        " status TEXT NOT NULL,"
+        " created_at TIMESTAMPTZ NOT NULL DEFAULT now(),"
+        " UNIQUE (requester_id, addressee_id))"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS direct_messages ("
+        " id SERIAL PRIMARY KEY,"
+        " sender_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,"
+        " recipient_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,"
+        " content TEXT NOT NULL,"
+        " created_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+    )
     return conn

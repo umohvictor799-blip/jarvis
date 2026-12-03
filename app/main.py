@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app import accounts, chat_log, db, groq_client, memory, tts
+from app import accounts, chat_log, db, groq_client, memory, social, tts
 from app.config import GOOGLE_CLIENT_ID, GROQ_API_KEY, GROQ_VISION_MODEL, OLLAMA_URL, SYSTEM_PROMPT
 from app.groq_client import GroqError
 from app.llm import LLMError, backend_name, generate
@@ -302,6 +302,91 @@ def forget_all(authorization: str | None = Header(default=None)) -> dict:
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Memory could not be cleared right now.") from exc
     return {"ok": True}
+
+
+class ProfileRequest(BaseModel):
+    name: str | None = Field(default=None, max_length=40)
+    # A data:image URL from the gallery, a preset:N avatar, or "" to remove the picture.
+    avatar: str | None = Field(default=None, max_length=260_000)
+
+
+class UsernameRequest(BaseModel):
+    username: str = Field(min_length=3, max_length=60)
+
+
+class FriendResponse(BaseModel):
+    username: str = Field(min_length=3, max_length=60)
+    accept: bool = True
+
+
+class MessageRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+
+
+def _social(action):
+    """Runs a social action; a SocialError becomes a readable 400 for the app to show."""
+    try:
+        return action()
+    except social.SocialError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="That did not work right now. Try again.") from exc
+
+
+@app.get("/me/profile")
+def my_profile(authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return {"profile": _social(lambda: social.profile(account["id"]))}
+
+
+@app.put("/me/profile")
+def update_my_profile(request: ProfileRequest, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return {"profile": _social(lambda: social.update_profile(account["id"], request.name, request.avatar))}
+
+
+@app.get("/users/search")
+def search_users(q: str = "", authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return {"users": _social(lambda: social.search(account["id"], q))}
+
+
+@app.get("/friends")
+def list_friends(authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return _social(lambda: social.friends(account["id"]))
+
+
+@app.post("/friends/request")
+def ask_friend(request: UsernameRequest, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return _social(lambda: social.request_friend(account["id"], request.username))
+
+
+@app.post("/friends/respond")
+def answer_friend(request: FriendResponse, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    _social(lambda: social.respond_friend(account["id"], request.username, request.accept))
+    return {"ok": True}
+
+
+@app.post("/friends/remove")
+def unfriend(request: UsernameRequest, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    _social(lambda: social.remove_friend(account["id"], request.username))
+    return {"ok": True}
+
+
+@app.get("/dm/{username}")
+def read_messages(username: str, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return {"messages": _social(lambda: social.messages_with(account["id"], username))}
+
+
+@app.post("/dm/{username}")
+def send_dm(username: str, request: MessageRequest, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return {"message": _social(lambda: social.send_message(account["id"], username, request.text))}
 
 
 @app.post("/speak")
