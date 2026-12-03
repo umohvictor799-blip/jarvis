@@ -487,7 +487,7 @@ html.tg-dark .soc-tab.active { color: #4fae4e; }
   --bubble-out: rgba(0, 110, 88, 0.85);
 }
 body {
-  background: #0b1218 url("/static/bg.jpg") center / cover fixed no-repeat !important;
+  background: #0a1117 !important;
   color: var(--text);
 }
 .app, .chat, .messages { background: transparent !important; }
@@ -518,7 +518,7 @@ body {
   backdrop-filter: blur(30px) !important;
 }
 .soc-fab { background: linear-gradient(180deg, #3ad46a, #1fae52) !important; box-shadow: 0 8px 22px rgba(31,174,82,0.45) !important; }
-.soc-screen { background: #0b1218 url("/static/bg.jpg") center / cover fixed no-repeat !important; }
+.soc-screen { background: #0a1117 !important; }
 .soc-row-user { border-radius: 16px; background: rgba(255,255,255,0.06); margin: 6px 0; padding: 10px 12px; }
 .soc-btn { border-radius: 14px !important; }
 
@@ -537,3 +537,52 @@ body::before {
 .welcome { background: var(--bubble-in) !important; color: var(--text) !important; border-radius: 20px; }
 .welcome * { color: inherit; }
 body::before { background: linear-gradient(180deg, rgba(6,12,18,0.90), rgba(6,12,18,0.95)) !important; }
+
+/* ===== Final look: classy dark backdrop, no screenshots behind the content ===== */
+body {
+  background:
+    radial-gradient(900px 600px at 15% -10%, rgba(40, 90, 110, 0.35), transparent 60%),
+    radial-gradient(800px 700px at 110% 110%, rgba(30, 50, 110, 0.30), transparent 55%),
+    #0a1117 !important;
+}
+body::before { display: none !important; }
+.soc-screen { background: #0a1117 !important; }
+
+/* Floating navigation island, like Telegram's */
+.soc-tabs {
+  position: absolute !important;
+  left: 50% !important;
+  transform: translateX(-50%);
+  bottom: 14px !important;
+  top: auto !important;
+  width: calc(100% - 40px) !important;
+  max-width: 340px !important;
+  height: 62px !important;
+  padding: 6px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.10) !important;
+  border-radius: 999px !important;
+  background: rgba(20, 30, 40, 0.78) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(180%) !important;
+  backdrop-filter: blur(28px) saturate(180%) !important;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+  z-index: 5;
+}
+.soc-tab {
+  flex: 1 1 0;
+  height: 50px;
+  border-radius: 999px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  color: #9fb0bb;
+  font-size: 11px; font-weight: 600; letter-spacing: 0.01em;
+  transition: background 0.25s ease, color 0.25s ease;
+}
+.soc-tab.active { background: rgba(0, 168, 132, 0.18); color: #3fd1a6; }
+.soc-tab-icon { width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; }
+.soc-tab-icon svg { width: 24px; height: 24px; }
+.soc-tab-icon .soc-avatar { width: 26px !important; height: 26px !important; }
+.sidebar-body { padding-bottom: 96px !important; }
+.soc-fab { bottom: 92px !important; right: 18px !important; }

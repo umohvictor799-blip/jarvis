@@ -133,9 +133,6 @@
     const chatsTab = el("button", { class: "soc-tab active", type: "button", "aria-label": "Chats" }, [
       el("span", { class: "soc-tab-icon", html: ICON_CHATS }), el("span", { text: "Chats" }),
     ]);
-    const contactsTab = el("button", { class: "soc-tab", type: "button", "aria-label": "Contacts" }, [
-      el("span", { class: "soc-tab-icon", html: ICON_CONTACTS }), el("span", { text: "Contacts" }),
-    ]);
     const settingsTab = el("button", { class: "soc-tab", type: "button", "aria-label": "Settings" }, [
       el("span", { class: "soc-tab-icon", html: ICON_SETTINGS }), el("span", { text: "Settings" }),
     ]);
@@ -143,10 +140,9 @@
       el("span", { class: "soc-tab-icon", html: ICON_PROFILE }), el("span", { text: "Profile" }),
     ]);
     chatsTab.addEventListener("click", () => { closeDm(); document.querySelector(".app").classList.remove("show-chat"); window.scrollTo(0, 0); });
-    contactsTab.addEventListener("click", openPeople);
     settingsTab.addEventListener("click", () => { const btn = $("settings-btn"); if (btn) btn.click(); });
     profileTab.addEventListener("click", openProfile);
-    const tabs = el("nav", { class: "soc-tabs", id: "soc-tabs", "aria-label": "Main" }, [chatsTab, contactsTab, settingsTab, profileTab]);
+    const tabs = el("nav", { class: "soc-tabs", id: "soc-tabs", "aria-label": "Main" }, [chatsTab, settingsTab, profileTab]);
     const fab = el("button", { class: "soc-fab", type: "button", "aria-label": "New message", title: "New message", html: ICON_PENCIL });
     fab.addEventListener("click", openPeople);
     sidebar.append(tabs, fab);
