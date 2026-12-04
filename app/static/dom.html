@@ -10,6 +10,9 @@
 <link rel="manifest" href="/static/dom-manifest.json">
 <link rel="apple-touch-icon" href="/static/dom-icon.svg">
 <title>Jarvis DOM</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%234f46e5'/%3E%3Cpath d='M6 8h12M6 12h12M6 16h8' stroke='white' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
 :root {
@@ -32,8 +35,13 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
-body { background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+body { background: var(--bg); color: var(--text); font: 400 14px/1.5 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
 button, input, select { font: inherit; color: inherit; }
+h1, h2, h3, .brand, .kpi .value, .lock-card h1 { font-family: "Space Grotesk", Inter, system-ui, sans-serif; letter-spacing: -0.01em; }
+.card h3 { font-weight: 600; font-size: 15px; }
+.kpi .value { font-variant-numeric: tabular-nums; }
+.nav button { font-weight: 500; }
+.nav button.on { font-weight: 600; }
 .hidden { display: none !important; }
 
 /* Lock screen */
@@ -77,7 +85,7 @@ header.top h2 { margin: 0; font-size: 18px; }
 .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
 .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
 .kpi .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
-.kpi .value { font-size: 26px; font-weight: 700; margin-top: 4px; font-family: var(--mono); }
+.kpi .value { font-size: 28px; font-weight: 700; margin-top: 4px; }
 .kpi .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
 .grid2 { display: grid; grid-template-columns: 2fr 1fr; gap: 18px; }
 .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
@@ -173,7 +181,7 @@ td.num { text-align: right; font-family: var(--mono); }
     <div class="side-foot">
       Chat messages and status content are never shown here.<br>
       <button class="btn small" id="theme" style="margin-top:10px">Theme</button>
-      <button class="btn small" id="lock-btn" style="margin-top:10px">Lock</button>
+      <button class="btn small" id="lock-btn" style="margin-top:10px">Log out</button>
     </div>
   </aside>
 
@@ -194,19 +202,24 @@ td.num { text-align: right; font-family: var(--mono); }
         <div class="kpis" id="kpis"></div>
         <div class="grid2">
           <div class="card"><h3>Sign-ins, activity and people active</h3><div class="hint">Last 14 days, per day</div><div class="chart-box"><canvas id="c-trend"></canvas></div></div>
-          <div class="card"><h3>Online right now</h3><div class="hint">Refreshed every 15 seconds</div><div class="chart-box short"><canvas id="c-presence"></canvas></div></div>
+          <div class="card"><h3>Online right now</h3><div class="hint">Refreshed every 15 seconds</div><div class="chart-box"><canvas id="c-presence"></canvas></div></div>
         </div>
         <div class="grid3">
-          <div class="card"><h3>New people</h3><div class="hint">Accounts created, last 14 days</div><div class="chart-box short"><canvas id="c-signups"></canvas></div></div>
-          <div class="card"><h3>Activity mix</h3><div class="hint">Last 7 days</div><div class="chart-box short"><canvas id="c-mix"></canvas></div></div>
+          <div class="card"><h3>Activity mix</h3><div class="hint">What people did, last 7 days</div><div class="chart-box short"><canvas id="c-mix"></canvas></div></div>
           <div class="card"><h3>How people sign in</h3><div class="hint">Last 30 days</div><div class="chart-box short"><canvas id="c-methods"></canvas></div></div>
+          <div class="card"><h3>Where people sign in</h3><div class="hint">City and country, last 30 days</div><div class="chart-box short"><canvas id="c-signplaces"></canvas></div></div>
         </div>
         <div class="grid3">
           <div class="card"><h3>Browsers</h3><div class="hint">From sign-ins, last 30 days</div><div class="chart-box short"><canvas id="c-browsers"></canvas></div></div>
           <div class="card"><h3>Devices</h3><div class="hint">Operating systems, last 30 days</div><div class="chart-box short"><canvas id="c-systems"></canvas></div></div>
-          <div class="card"><h3>Online now</h3><div class="hint">People open in the app in the last 2 minutes</div><div id="live-list"></div></div>
+          <div class="card"><h3>Sign-ins by time of day</h3><div class="hint">Last 60 sign-ins</div><div class="chart-box short"><canvas id="c-hours"></canvas></div></div>
         </div>
         <div class="grid2">
+          <div class="card"><h3>New people</h3><div class="hint">Accounts created, last 14 days</div><div class="chart-box"><canvas id="c-signups"></canvas></div></div>
+          <div class="card"><h3>Most active people</h3><div class="hint">Messages and statuses, all time</div><div class="chart-box"><canvas id="c-active"></canvas></div></div>
+        </div>
+        <div class="grid3">
+          <div class="card"><h3>Online now</h3><div class="hint">Open in the app in the last 2 minutes</div><div id="live-list"></div></div>
           <div class="card"><h3>Recent activity</h3><div class="hint">Who did what, without any content</div><div id="feed-mini"></div></div>
           <div class="card"><h3>Where people are</h3><div class="hint">Shared locations</div><div id="places-mini"></div></div>
         </div>
@@ -214,6 +227,10 @@ td.num { text-align: right; font-family: var(--mono); }
 
       <!-- Users -->
       <section class="section" id="v-users">
+        <div class="grid2">
+          <div class="card"><h3>Who uses what</h3><div class="hint">Top 5 people, each measure scaled to the most active person (100)</div><div class="chart-box"><canvas id="c-radar"></canvas></div></div>
+          <div class="card"><h3>Account status</h3><div class="hint">Everyone who has an account</div><div class="chart-box"><canvas id="c-status"></canvas></div></div>
+        </div>
         <div class="toolbar">
           <div class="left"><input type="search" id="search" placeholder="Search name, @username or place"><select id="filter"><option value="all">Everyone</option><option value="online">Online now</option><option value="away">Away</option><option value="offline">Offline</option><option value="sharing">Sharing location</option><option value="blocks">Has blocked someone</option></select></div>
           <button class="btn small" id="export">Export CSV</button>
@@ -237,6 +254,10 @@ td.num { text-align: right; font-family: var(--mono); }
             </table>
           </div>
         </div>
+        <div class="grid2">
+          <div class="card"><h3>Sign-in method</h3><div class="hint">Last 30 days</div><div class="chart-box"><canvas id="c-methods2"></canvas></div></div>
+          <div class="card"><h3>Sign-ins by time of day</h3><div class="hint">Last 60 sign-ins</div><div class="chart-box"><canvas id="c-hours2"></canvas></div></div>
+        </div>
         <div class="note">The 60 most recent sign-ins. A sign-in is recorded each time someone signs in or creates an account.</div>
       </section>
 
@@ -247,15 +268,22 @@ td.num { text-align: right; font-family: var(--mono); }
           <div class="card"><h3>Activity mix</h3><div class="hint">Last 7 days</div><div class="chart-box"><canvas id="c-mix2"></canvas></div></div>
         </div>
         <div class="card"><h3>Daily activity</h3><div class="hint">Messages and statuses per day, with people active each day</div><div class="chart-box"><canvas id="c-daily"></canvas></div></div>
+        <div class="grid2">
+          <div class="card"><h3>Where the activity comes from</h3><div class="hint">Share of each person's messages and statuses, top 8</div><div class="chart-box"><canvas id="c-active2"></canvas></div></div>
+          <div class="card"><h3>Activity split</h3><div class="hint">Everything in the last 7 days</div><div class="chart-box"><canvas id="c-split"></canvas></div></div>
+        </div>
       </section>
 
       <!-- Places -->
       <section class="section" id="v-places">
         <div class="grid2">
           <div class="card"><h3>Map</h3><div class="hint">Everyone who shares a location</div><div id="map-box"></div></div>
-          <div class="card"><h3>Top places</h3><div class="hint">By number of people who share</div><div id="places-bars"></div></div>
+          <div class="card"><h3>Top places</h3><div class="hint">By number of people who share</div><div class="chart-box"><canvas id="c-places"></canvas></div></div>
         </div>
-        <div class="card"><h3>Where people sign in</h3><div class="hint">City and country of each sign-in, last 30 days</div><div id="signin-places"></div></div>
+        <div class="grid2">
+          <div class="card"><h3>Where people sign in</h3><div class="hint">City and country of each sign-in, last 30 days</div><div class="chart-box"><canvas id="c-signplaces2"></canvas></div></div>
+          <div class="card"><h3>Places by number of sign-ins</h3><div class="hint">Last 30 days, top 8</div><div class="chart-box"><canvas id="c-signbars"></canvas></div></div>
+        </div>
         <div class="card" style="padding:0"><div class="table-wrap" style="border:0;border-radius:14px"><table><thead><tr><th>Name</th><th>@username</th><th>Place</th><th>Latitude</th><th>Longitude</th><th>Updated</th><th>Status</th></tr></thead><tbody id="place-body"></tbody></table></div></div>
       </section>
     </div>
@@ -326,7 +354,7 @@ td.num { text-align: right; font-family: var(--mono); }
   // ---------- Lock ----------
   function lock(message) {
     key = "";
-    try { sessionStorage.removeItem(KEY_STORE); } catch (_) {}
+    try { localStorage.removeItem(KEY_STORE); } catch (_) {}
     clearInterval(timer);
     $("app").classList.add("hidden");
     $("lock").classList.remove("hidden");
@@ -340,10 +368,11 @@ td.num { text-align: right; font-family: var(--mono); }
     $("lock-error").textContent = "";
     try {
       await load();
-      try { sessionStorage.setItem(KEY_STORE, key); } catch (_) {}
+      // Remembered on this browser, so the key is only asked for again after a log out or a wrong key.
+      try { localStorage.setItem(KEY_STORE, key); } catch (_) {}
       $("lock").classList.add("hidden");
       $("app").classList.remove("hidden");
-      timer = setInterval(load, 15000);
+      timer = setInterval(() => load().catch(() => {}), 15000);
     } catch (err) {
       key = "";
       $("lock-error").textContent = err.message;
@@ -361,10 +390,10 @@ td.num { text-align: right; font-family: var(--mono); }
       $("updated").textContent = "Updated " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
       render();
     } catch (err) {
-      if (!data) throw err;
       $("live").classList.add("off");
       $("live").textContent = "Offline";
       $("load-error").textContent = err.message;
+      if (!data) throw err;
     }
   }
   $("refresh").addEventListener("click", () => load().catch(() => {}));
@@ -376,7 +405,7 @@ td.num { text-align: right; font-family: var(--mono); }
     document.querySelectorAll(".section").forEach((s) => s.classList.toggle("on", s.id === "v-" + view));
     $("title").textContent = TITLES[view];
     history.replaceState(null, "", "#" + view);
-    if (view === "overview" || view === "places") setTimeout(() => { Object.values(charts).forEach((c) => c.resize()); }, 30);
+    setTimeout(() => { Object.values(charts).forEach((c) => c.resize()); }, 30);
   }
   document.querySelectorAll("#nav button").forEach((b) => b.addEventListener("click", () => show(b.dataset.view)));
 
@@ -394,13 +423,18 @@ td.num { text-align: right; font-family: var(--mono); }
     return { grid: dark ? "#1e2a44" : "#e2e8f0", text: dark ? "#94a3b8" : "#64748b", dark };
   }
   const COLORS = ["#6366f1", "#22c55e", "#f59e0b", "#06b6d4", "#ec4899", "#8b5cf6", "#94a3b8", "#ef4444"];
+  if (window.Chart && Chart.defaults && Chart.defaults.font) {
+    Chart.defaults.font.family = "Inter, system-ui, sans-serif";
+    Chart.defaults.font.size = 12;
+  }
+  const CHART_TYPES_WITHOUT_AXES = ["doughnut", "pie", "polarArea", "radar"];
   function chart(id, config) {
     if (charts[id]) { charts[id].destroy(); }
     const p = palette();
     config.options = Object.assign({ responsive: true, maintainAspectRatio: false, animation: { duration: 300 } }, config.options || {});
-    config.options.plugins = Object.assign({ legend: { labels: { color: p.text, boxWidth: 12, font: { size: 12 } } } }, config.options.plugins || {});
-    if (config.type !== "doughnut" && config.type !== "pie") {
-      config.options.scales = config.options.scales || {
+    config.options.plugins = Object.assign({ legend: { labels: { color: p.text, boxWidth: 12, padding: 10, font: { size: 12 } } } }, config.options.plugins || {});
+    if (!CHART_TYPES_WITHOUT_AXES.includes(config.type) && !config.options.scales) {
+      config.options.scales = {
         x: { ticks: { color: p.text, maxRotation: 0, autoSkip: true }, grid: { color: p.grid } },
         y: { beginAtZero: true, ticks: { color: p.text, precision: 0 }, grid: { color: p.grid } },
       };
@@ -408,13 +442,35 @@ td.num { text-align: right; font-family: var(--mono); }
     charts[id] = new Chart($(id), config);
     return charts[id];
   }
-  function donut(id, rows) {
+  // Pie, doughnut or polar area from rows of { name, count }. Tooltips show the count and its share.
+  function donut(id, rows, type = "pie") {
     const total = rows.reduce((a, r) => a + r.count, 0);
-    if (!total) return chart(id, { type: "doughnut", data: { labels: ["No data yet"], datasets: [{ data: [1], backgroundColor: ["#94a3b8"], borderWidth: 0 }] }, options: { plugins: { legend: { display: false }, tooltip: { enabled: false } } } });
+    if (!total) return chart(id, { type, data: { labels: ["No data yet"], datasets: [{ data: [1], backgroundColor: ["#94a3b8"], borderWidth: 0 }] }, options: { plugins: { legend: { display: false }, tooltip: { enabled: false } } } });
+    const edge = palette().dark ? "#111a2e" : "#ffffff";
     return chart(id, {
-      type: "doughnut",
-      data: { labels: rows.map((r) => r.name), datasets: [{ data: rows.map((r) => r.count), backgroundColor: rows.map((_, i) => COLORS[i % COLORS.length]), borderWidth: 0 }] },
-      options: { cutout: "62%", plugins: { legend: { position: "right" } } },
+      type,
+      data: { labels: rows.map((r) => r.name), datasets: [{ data: rows.map((r) => r.count), backgroundColor: rows.map((_, i) => COLORS[i % COLORS.length]), borderWidth: 2, borderColor: edge }] },
+      options: {
+        ...(type === "doughnut" ? { cutout: "58%" } : {}),
+        plugins: { legend: { position: "right" }, tooltip: { callbacks: { label: (c) => ` ${c.label}: ${fmt(c.raw)} (${Math.round((c.raw / total) * 100)}%)` } } },
+      },
+    });
+  }
+  const pie = (id, rows) => donut(id, rows, "pie");
+  const polar = (id, rows) => donut(id, rows, "polarArea");
+  // Horizontal bars, one row per name.
+  function hbar(id, rows, color) {
+    const pal = palette();
+    return chart(id, {
+      type: "bar",
+      data: { labels: rows.map((r) => r.name), datasets: [{ label: "Count", data: rows.map((r) => r.count), backgroundColor: color, borderRadius: 6 }] },
+      options: {
+        indexAxis: "y", plugins: { legend: { display: false } },
+        scales: {
+          x: { beginAtZero: true, ticks: { color: pal.text, precision: 0 }, grid: { color: pal.grid } },
+          y: { ticks: { color: pal.text }, grid: { display: false } },
+        },
+      },
     });
   }
 
@@ -454,13 +510,51 @@ td.num { text-align: right; font-family: var(--mono); }
       ] },
     });
     chart("c-signups", { type: "bar", data: { labels: days, datasets: [{ label: "New people", data: data.series.signups, backgroundColor: "#6366f1", borderRadius: 6 }] }, options: { plugins: { legend: { display: false } } } });
-    donut("c-presence", [{ name: "Online", count: p.online }, { name: "Away (under 1 h)", count: p.away }, { name: "Offline", count: p.offline }]);
+    // Breakdowns are pies; time, rank and comparison views use other chart types.
+    const pal = palette();
+    pie("c-presence", [{ name: "Online", count: p.online }, { name: "Away (under 1 h)", count: p.away }, { name: "Offline", count: p.offline }]);
     const mixRows = KIND_NAMES.filter((k) => k !== "login").map((k) => ({ name: KIND[k], count: data.mix_7d[k] || 0 })).filter((r) => r.count);
-    donut("c-mix", mixRows);
-    donut("c-methods", data.methods.map((m) => ({ name: m.name === "google" ? "Google" : m.name === "signup" ? "Created account" : m.name === "password" ? "Password" : m.name, count: m.count })));
-    donut("c-browsers", data.browsers);
-    donut("c-systems", data.systems);
-    donut("c-mix2", mixRows);
+    pie("c-mix", mixRows);
+    pie("c-mix2", mixRows);
+    polar("c-split", mixRows);
+    const methodRows = data.methods.map((m) => ({ name: m.name === "google" ? "Google" : m.name === "signup" ? "Created account" : m.name === "password" ? "Password" : m.name, count: m.count }));
+    pie("c-methods", methodRows);
+    pie("c-methods2", methodRows);
+    pie("c-browsers", data.browsers);
+    pie("c-systems", data.systems);
+    const signPlaces = (data.sign_in_places || []).map((s) => ({ name: s.name, count: s.count }));
+    pie("c-signplaces", signPlaces);
+    pie("c-signplaces2", signPlaces);
+    hbar("c-signbars", signPlaces.slice(0, 8), "#06b6d4");
+    const hours = hourRows();
+    polar("c-hours", hours);
+    polar("c-hours2", hours);
+    const active = data.users
+      .filter((u) => u.messages + u.statuses > 0)
+      .sort((a, b) => (b.messages + b.statuses) - (a.messages + a.statuses))
+      .slice(0, 8);
+    chart("c-active", {
+      type: "bar",
+      data: { labels: active.map((u) => u.name || u.username), datasets: [
+        { label: "Messages", data: active.map((u) => u.messages), backgroundColor: "#6366f1", borderRadius: 4 },
+        { label: "Statuses", data: active.map((u) => u.statuses), backgroundColor: "#22c55e", borderRadius: 4 },
+      ] },
+      options: {
+        indexAxis: "y",
+        scales: {
+          x: { stacked: true, beginAtZero: true, ticks: { color: pal.text, precision: 0 }, grid: { color: pal.grid } },
+          y: { stacked: true, ticks: { color: pal.text }, grid: { display: false } },
+        },
+      },
+    });
+    pie("c-active2", active.map((u) => ({ name: u.name || u.username, count: u.messages + u.statuses })));
+    pie("c-status", [
+      { name: "Online", count: data.users.filter((u) => statusOf(u) === "online").length },
+      { name: "Away (under 1 h)", count: data.users.filter((u) => statusOf(u) === "away").length },
+      { name: "Offline", count: data.users.filter((u) => statusOf(u) === "offline").length },
+    ]);
+    radar(data.users);
+    pie("c-places", data.places.slice(0, 10).map((b) => ({ name: b.name, count: b.count })));
     chart("c-daily", {
       type: "bar",
       data: { labels: days, datasets: [
@@ -480,6 +574,32 @@ td.num { text-align: right; font-family: var(--mono); }
     renderMap();
   }
 
+  // Sign-ins by time of day, in four-hour blocks (local time on this device).
+  function hourRows() {
+    const labels = ["12–4 am", "4–8 am", "8 am–12 pm", "12–4 pm", "4–8 pm", "8 pm–12 am"];
+    const counts = labels.map(() => 0);
+    data.logins.forEach((l) => { if (l.at) counts[Math.floor(new Date(l.at).getHours() / 4)] += 1; });
+    return labels.map((name, i) => ({ name, count: counts[i] }));
+  }
+  // Radar of the five most active people. Each measure is scaled so the top person on it reaches 100.
+  function radar(users) {
+    const pal = palette();
+    const metrics = [["Messages", "messages"], ["Statuses", "statuses"], ["Sign-ins", "logins"], ["Friends", "friends"], ["Groups", "groups"], ["Devices", "devices"]];
+    const max = metrics.map(([, k]) => Math.max(1, ...users.map((u) => u[k] || 0)));
+    const score = (u) => u.messages + u.statuses + u.friends + u.groups;
+    const top = users.slice().sort((a, b) => score(b) - score(a)).slice(0, 5);
+    const datasets = top.map((u, i) => ({
+      label: u.name || u.username,
+      data: metrics.map(([, k], j) => Math.round(((u[k] || 0) / max[j]) * 100)),
+      borderColor: COLORS[i % COLORS.length], backgroundColor: COLORS[i % COLORS.length] + "26",
+      pointBackgroundColor: COLORS[i % COLORS.length], borderWidth: 2,
+    }));
+    chart("c-radar", {
+      type: "radar",
+      data: { labels: metrics.map(([name]) => name), datasets },
+      options: { scales: { r: { beginAtZero: true, max: 100, ticks: { display: false }, grid: { color: pal.grid }, angleLines: { color: pal.grid }, pointLabels: { color: pal.text } } } },
+    });
+  }
   function renderLiveList() {
     const online = data.users.filter((u) => u.online);
     $("live-list").replaceChildren(...(online.length ? online.slice(0, 8).map((u) => personRow(u, u.place || "No place shared")) : [h("div", { class: "empty", text: "Nobody is online right now." })]));
@@ -591,16 +711,10 @@ td.num { text-align: right; font-family: var(--mono); }
       h("td", { text: l.browser }),
       h("td", { text: l.system }),
       h("td", { class: "mono", text: l.ip || "–" }))) : [h("tr", {}, h("td", { colspan: 8, class: "empty", text: "No sign-ins yet." }))]));
-    const places = data.sign_in_places || [];
-    $("signin-places").replaceChildren(...(places.length
-      ? [h("div", { class: "bars" }, ...places.map((p) => barRow(p.name, p.count, Math.max(...places.map((x) => x.count)))))]
-      : [h("div", { class: "empty", text: "No sign-in places yet. New sign-ins will show here." })]));
   }
 
   // Places
   function renderPlaces() {
-    const bars = data.places;
-    $("places-bars").replaceChildren(...(bars.length ? [h("div", { class: "bars" }, ...bars.map((b) => barRow(b.name, b.count, Math.max(...bars.map((x) => x.count)))))] : [h("div", { class: "empty", text: "No places shared yet." })]));
     $("place-body").replaceChildren(...(data.map_points.length ? data.map_points.map((m) => h("tr", {},
       h("td", { text: m.name || m.username }), h("td", { class: "mono", text: "@" + m.username }), h("td", { text: m.label || "–" }),
       h("td", { class: "num", text: m.lat.toFixed(5) }), h("td", { class: "num", text: m.lng.toFixed(5) }),
@@ -684,15 +798,15 @@ td.num { text-align: right; font-family: var(--mono); }
 
   // ---------- Start ----------
   show((location.hash || "#overview").slice(1) in TITLES ? location.hash.slice(1) : "overview");
+  // Open straight away when this browser already has the key. A wrong key sends you back to the lock screen (api() does that).
   let saved = "";
-  try { saved = sessionStorage.getItem(KEY_STORE) || ""; } catch (_) {}
+  try { saved = localStorage.getItem(KEY_STORE) || ""; } catch (_) {}
   if (saved) {
     key = saved;
-    load().then(() => {
-      $("lock").classList.add("hidden");
-      $("app").classList.remove("hidden");
-      timer = setInterval(load, 15000);
-    }).catch(() => lock(""));
+    $("lock").classList.add("hidden");
+    $("app").classList.remove("hidden");
+    timer = setInterval(() => load().catch(() => {}), 15000);
+    load().catch(() => {});
   } else {
     $("key").focus();
   }
