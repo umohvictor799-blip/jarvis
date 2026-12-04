@@ -178,7 +178,12 @@ def messages_with(account_id: int, username: str, limit: int = 100) -> list[dict
             "ORDER BY id DESC LIMIT %s",
             (account_id, other, other, account_id, limit),
         ).fetchall()
-    return [_message(row, account_id) for row in reversed(rows)]
+    messages = [_message(row, account_id) for row in reversed(rows)]
+    with db.connect() as conn:
+        reacts = reactions_for(conn, "dm", [m["id"] for m in messages], account_id)
+    for message in messages:
+        message["reactions"] = reacts.get(message["id"], [])
+    return messages
 
 
 def _message(row, account_id: int) -> dict:
@@ -189,7 +194,50 @@ def _message(row, account_id: int) -> dict:
         "at": row[3].isoformat(),
         "kind": row[4],
         "read": row[5] is not None,
+        "reactions": [],
     }
+
+
+def reactions_for(conn, scope: str, ids: list[int], account_id: int) -> dict[int, list[dict]]:
+    """Emoji reactions per message: how many gave each emoji, and whether you did."""
+    if not ids:
+        return {}
+    rows = conn.execute(
+        "SELECT message_id, emoji, count(*), bool_or(account_id = %s) FROM message_reactions "
+        "WHERE scope = %s AND message_id = ANY(%s) GROUP BY message_id, emoji",
+        (account_id, scope, ids),
+    ).fetchall()
+    out: dict[int, list[dict]] = {}
+    for message_id, emoji, count, mine in rows:
+        out.setdefault(message_id, []).append({"emoji": emoji, "count": int(count), "mine": bool(mine)})
+    return out
+
+
+def check_content(conn, account_id: int, kind: str, text: str, max_text: int = MAX_DM_CHARS) -> str:
+    """Checks what a chat message carries and returns the clean value to store.
+    text: plain words. voice: a data:audio URL. image or video: /media/<token> of a file you uploaded."""
+    clean = text.strip()
+    if kind == "text":
+        if not clean:
+            raise SocialError("Write a message first.")
+        if len(clean) > max_text:
+            raise SocialError("That message is too long.")
+        return clean
+    if kind == "voice":
+        if not clean.startswith("data:audio/"):
+            raise SocialError("That voice note could not be read. Record it again.")
+        if len(clean) > MAX_VOICE_CHARS:
+            raise SocialError("That voice note is too long. Keep it under a minute.")
+        return clean
+    if kind in ("image", "video"):
+        token = clean[len("/media/"):] if clean.startswith("/media/") else ""
+        row = conn.execute(
+            "SELECT mime FROM media WHERE token = %s AND account_id = %s", (token, account_id)
+        ).fetchone() if token else None
+        if not row or not row[0].startswith(kind + "/"):
+            raise SocialError("That file did not upload. Try sending it again.")
+        return clean
+    raise SocialError("Unknown message type.")
 
 
 def inbox(account_id: int) -> list[dict]:
@@ -232,35 +280,23 @@ MAX_VOICE_CHARS = 400_000  # about a minute of compressed audio
 
 
 def send_message(account_id: int, username: str, text: str, kind: str = "text") -> dict:
-    if kind == "voice":
-        clean = text.strip()
-        if not clean.startswith("data:audio/"):
-            raise SocialError("That voice note could not be read. Record it again.")
-        if len(clean) > MAX_VOICE_CHARS:
-            raise SocialError("That voice note is too long. Keep it under a minute.")
-    elif kind == "text":
-        clean = text.strip()
-        if not clean:
-            raise SocialError("Write a message first.")
-        if len(clean) > MAX_DM_CHARS:
-            raise SocialError("That message is too long.")
-    else:
-        raise SocialError("Unknown message type.")
     with db.connect() as conn:
         other = _account_id_for(conn, username)
         if not _are_friends(conn, account_id, other):
             raise SocialError("You can message people once you are friends.")
+        clean = check_content(conn, account_id, kind, text)
         row = conn.execute(
             "INSERT INTO direct_messages (sender_id, recipient_id, content, kind) VALUES (%s, %s, %s, %s) "
             "RETURNING id, created_at",
             (account_id, other, clean, kind),
         ).fetchone()
-    with db.connect() as conn:
         sender = conn.execute(
             "SELECT COALESCE(NULLIF(name, ''), username) FROM accounts WHERE id = %s", (account_id,)
         ).fetchone()[0]
-    push.notify(other, sender, "Voice note" if kind == "voice" else clean, url="/", tag=f"dm-{account_id}")
-    return {"id": row[0], "mine": True, "text": clean, "at": row[1].isoformat(), "kind": kind}
+    label = {"voice": "Voice note", "image": "Photo", "video": "Video"}.get(kind, clean)
+    push.notify(other, sender, label, url="/", tag=f"dm-{account_id}")
+    return {"id": row[0], "mine": True, "text": clean, "at": row[1].isoformat(), "kind": kind,
+            "read": False, "reactions": []}
 
 
 def set_nickname(account_id: int, username: str, nickname: str) -> None:
@@ -284,28 +320,25 @@ def set_nickname(account_id: int, username: str, nickname: str) -> None:
 # ---------- Status: text or photo updates that friends can see for 24 hours ----------
 
 MAX_STATUS_TEXT = 500
-MAX_STATUS_PHOTO_CHARS = 1_500_000  # a 1080px JPEG, about 1 MB
-MAX_STATUS_VIDEO_CHARS = 8_400_000  # about a 6 MB video
+MAX_STATUS_PHOTO_CHARS = 1_500_000  # a 1080px JPEG, about 1 MB, sent inline
 
 
 def create_status(account_id: int, kind: str, content: str) -> None:
-    if kind == "text":
-        clean = content.strip()
-        if not clean:
-            raise SocialError("Write something for your status.")
-        if len(clean) > MAX_STATUS_TEXT:
-            raise SocialError("That status is too long.")
-    elif kind == "image":
-        if not content.startswith("data:image/") or len(content) > MAX_STATUS_PHOTO_CHARS:
-            raise SocialError("Pick a photo under 1 MB.")
-        clean = content
-    elif kind == "video":
-        if not content.startswith("data:video/") or len(content) > MAX_STATUS_VIDEO_CHARS:
-            raise SocialError("Pick a video under 6 MB.")
-        clean = content
-    else:
-        raise SocialError("Unknown status type.")
     with db.connect() as conn:
+        if kind == "text":
+            clean = content.strip()
+            if not clean:
+                raise SocialError("Write something for your status.")
+            if len(clean) > MAX_STATUS_TEXT:
+                raise SocialError("That status is too long.")
+        elif kind == "image" and content.startswith("data:image/"):
+            if len(content) > MAX_STATUS_PHOTO_CHARS:
+                raise SocialError("Pick a photo under 1 MB.")
+            clean = content
+        elif kind in ("image", "video"):
+            clean = check_content(conn, account_id, kind, content)
+        else:
+            raise SocialError("Unknown status type.")
         # Statuses vanish after 24 hours: remove the expired ones as new ones arrive.
         conn.execute("DELETE FROM statuses WHERE created_at < now() - interval '24 hours'")
         conn.execute(
@@ -327,15 +360,26 @@ def list_statuses(account_id: int) -> dict:
             "ORDER BY s.created_at",
             (account_id, account_id, account_id, account_id, account_id),
         ).fetchall()
+        ids = [row[0] for row in rows]
         view_counts = dict(conn.execute(
             "SELECT sv.status_id, count(*) FROM status_views sv JOIN statuses s ON s.id = sv.status_id "
             "WHERE s.account_id = %s GROUP BY sv.status_id",
             (account_id,),
         ).fetchall())
+        likes = {row[0]: (int(row[1]), bool(row[2])) for row in conn.execute(
+            "SELECT status_id, count(*), bool_or(account_id = %s) FROM status_likes "
+            "WHERE status_id = ANY(%s) GROUP BY status_id", (account_id, ids),
+        ).fetchall()} if ids else {}
+        comments = dict(conn.execute(
+            "SELECT status_id, count(*) FROM status_comments WHERE status_id = ANY(%s) GROUP BY status_id",
+            (ids,),
+        ).fetchall()) if ids else {}
     mine, by_user = [], {}
     for row in rows:
+        like_count, liked = likes.get(row[0], (0, False))
         item = {
             "id": row[0], "kind": row[5], "content": row[6], "at": row[7].isoformat(), "viewed": bool(row[8]),
+            "likes": like_count, "liked": liked, "comments": int(comments.get(row[0], 0)),
         }
         if row[1] == account_id:
             item["views"] = int(view_counts.get(row[0], 0))

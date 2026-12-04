@@ -6,13 +6,13 @@ import re
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app import accounts, chat_log, db, groq_client, groups, memory, push, social, tts
+from app import accounts, chat_log, db, engage, groq_client, groups, media, memory, push, social, tts
 from app.config import GOOGLE_CLIENT_ID, GROQ_API_KEY, GROQ_VISION_MODEL, OLLAMA_URL, SYSTEM_PROMPT
 from app.groq_client import GroqError
 from app.llm import LLMError, backend_name, generate
@@ -424,6 +424,71 @@ def remove_status(status_id: int, authorization: str | None = Header(default=Non
     return {"ok": True}
 
 
+@app.post("/media/part")
+def media_part(request: MediaPart, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    _social(lambda: media.add_part(account["id"], request.token, request.index, request.mime, request.data))
+    return {"ok": True}
+
+
+@app.post("/media/finish")
+def media_finish(request: MediaFinish, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return {"url": _social(lambda: media.finish(account["id"], request.token, request.count))}
+
+
+@app.get("/media/{token}")
+def media_get(token: str, request: Request):
+    """Serves a photo or video. Video needs byte ranges so that phones can start and seek it."""
+    found = media.fetch(token)
+    if not found:
+        raise HTTPException(status_code=404, detail="Not found.")
+    data, mime = found
+    headers = {"Accept-Ranges": "bytes", "Cache-Control": "public, max-age=31536000, immutable"}
+    range_header = request.headers.get("range")
+    if range_header and range_header.startswith("bytes="):
+        start_text, _, end_text = range_header[6:].partition("-")
+        size = len(data)
+        start = int(start_text) if start_text else max(0, size - int(end_text or 0))
+        end = int(end_text) if (end_text and start_text) else size - 1
+        end = min(end, size - 1)
+        if start > end or start >= size:
+            return Response(status_code=416, headers={"Content-Range": f"bytes */{size}"})
+        headers["Content-Range"] = f"bytes {start}-{end}/{size}"
+        return Response(content=data[start:end + 1], status_code=206, media_type=mime, headers=headers)
+    return Response(content=data, media_type=mime, headers=headers)
+
+
+@app.post("/status/{status_id}/like")
+def like_status(status_id: int, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return _social(lambda: engage.toggle_like(account["id"], status_id))
+
+
+@app.get("/status/{status_id}/comments")
+def status_comments(status_id: int, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return _social(lambda: engage.list_comments(account["id"], status_id))
+
+
+@app.post("/status/{status_id}/comments")
+def comment_status(status_id: int, request: CommentRequest, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return {"comment": _social(lambda: engage.add_comment(account["id"], status_id, request.text))}
+
+
+@app.post("/dm/messages/{message_id}/react")
+def react_dm(message_id: int, request: ReactRequest, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return _social(lambda: engage.react(account["id"], "dm", message_id, request.emoji))
+
+
+@app.post("/groups/messages/{message_id}/react")
+def react_group(message_id: int, request: ReactRequest, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return _social(lambda: engage.react(account["id"], "group", message_id, request.emoji))
+
+
 @app.get("/dm/inbox")
 def dm_inbox(authorization: str | None = Header(default=None)) -> dict:
     account = _require_account(authorization)
@@ -519,6 +584,27 @@ class GroupRole(BaseModel):
 
 class GroupText(BaseModel):
     text: str = Field(max_length=4000)
+    kind: str = Field(default="text", max_length=10)
+
+
+class MediaPart(BaseModel):
+    token: str = Field(min_length=1, max_length=64)
+    index: int = Field(ge=0, le=64)
+    mime: str = Field(max_length=100)
+    data: str = Field(max_length=3_000_000)
+
+
+class MediaFinish(BaseModel):
+    token: str = Field(min_length=1, max_length=64)
+    count: int = Field(ge=1, le=64)
+
+
+class CommentRequest(BaseModel):
+    text: str = Field(max_length=400)
+
+
+class ReactRequest(BaseModel):
+    emoji: str = Field(max_length=16)
 
 
 @app.get("/groups")
@@ -583,4 +669,4 @@ def read_group_messages(group_id: int, authorization: str | None = Header(defaul
 @app.post("/groups/{group_id}/messages")
 def send_group_message(group_id: int, request: GroupText, authorization: str | None = Header(default=None)) -> dict:
     account = _require_account(authorization)
-    return {"message": _social(lambda: groups.send_group_message(account["id"], group_id, request.text))}
+    return {"message": _social(lambda: groups.send_group_message(account["id"], group_id, request.text, request.kind))}

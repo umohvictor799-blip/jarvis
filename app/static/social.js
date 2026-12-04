@@ -422,9 +422,362 @@
     return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   }
 
+  // ---------- Shared chat pieces: rows, photos and videos, reactions, voice notes, sending ----------
+  const REACTION_EMOJI = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
+  const ICON_ATTACH = svg('<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 8"/>');
+  const CHAT_POLL_MS = 2000;
+  let reactPop = null;
+  let lastHoldAt = 0; // a hold that opened the reactions must not also open a photo
+
+  function closeReactPop() {
+    if (reactPop) {
+      reactPop.remove();
+      reactPop = null;
+    }
+  }
+  document.addEventListener("pointerdown", (event) => {
+    if (reactPop && !reactPop.contains(event.target)) closeReactPop();
+  }, true);
+
+  function msgSignature(msg) {
+    return [msg.id, msg.read ? 1 : 0, msg.pending ? 1 : 0, msg.progress || "", JSON.stringify(msg.reactions || [])].join("|");
+  }
+
+  // Paints a chat, reusing each row until its content changes, so polling never rebuilds the whole list.
+  function makeThread(list, build) {
+    let built = new Map();
+    return function paint(messages) {
+      const next = new Map();
+      const nodes = messages.map((msg) => {
+        const sig = msgSignature(msg);
+        const hit = built.get(msg.id);
+        const node = hit && hit.sig === sig ? hit.node : build(msg);
+        next.set(msg.id, { sig, node });
+        return node;
+      });
+      built = next;
+      if (nodes.length !== list.children.length || nodes.some((node, i) => node !== list.children[i])) {
+        list.replaceChildren(...nodes);
+      }
+    };
+  }
+
+  function reactionChips(msg, pick) {
+    if (!msg.reactions || !msg.reactions.length) return null;
+    return el("div", { class: "soc-reacts" }, msg.reactions.map((r) => {
+      const chip = el("button", { type: "button", class: "soc-react" + (r.mine ? " mine" : ""), text: `${r.emoji} ${r.count}` });
+      chip.addEventListener("click", (event) => { event.stopPropagation(); pick(r.emoji); });
+      return chip;
+    }));
+  }
+
+  function showReactPop(anchor, msg, pick) {
+    closeReactPop();
+    const pop = el("div", { class: "soc-react-pop", role: "menu", "aria-label": "React to this message" },
+      REACTION_EMOJI.map((emoji) => {
+        const btn = el("button", { type: "button", class: "soc-react-opt", text: emoji, "aria-label": `React ${emoji}` });
+        btn.addEventListener("click", (event) => { event.stopPropagation(); closeReactPop(); pick(emoji); });
+        return btn;
+      }));
+    document.body.append(pop);
+    const box = anchor.getBoundingClientRect();
+    const width = pop.offsetWidth;
+    const left = Math.max(8, Math.min(window.innerWidth - width - 8, msg.mine ? box.right - width : box.left));
+    pop.style.left = `${left}px`;
+    pop.style.top = `${Math.max(8, box.top - pop.offsetHeight - 10)}px`;
+    reactPop = pop;
+  }
+
+  // Holding a message for 3 seconds opens the row of reactions.
+  function holdToReact(row, bubble, msg, pick) {
+    let timer = 0;
+    const cancel = () => { clearTimeout(timer); timer = 0; };
+    row.addEventListener("pointerdown", (event) => {
+      if (msg.pending || event.target.closest("button, audio, video, .soc-voice, .soc-react")) return;
+      cancel();
+      timer = setTimeout(() => {
+        timer = 0;
+        lastHoldAt = Date.now();
+        showReactPop(bubble, msg, pick);
+        if (navigator.vibrate) navigator.vibrate(15);
+      }, 3000);
+    });
+    row.addEventListener("pointerup", cancel);
+    row.addEventListener("pointerleave", cancel);
+    row.addEventListener("pointercancel", cancel);
+    row.addEventListener("contextmenu", (event) => event.preventDefault());
+  }
+
+  function openMediaView(src, kind) {
+    const close = el("button", { type: "button", class: "soc-photo-close", "aria-label": "Close", html: CLOSE_SVG });
+    const media = kind === "video"
+      ? el("video", { src, controls: "", playsinline: "", autoplay: "" })
+      : el("img", { src, alt: "" });
+    const overlay = el("div", { class: "soc-photo soc-photo-media", role: "dialog", "aria-label": "Photo or video" }, [close, media]);
+    const shut = () => overlay.remove();
+    close.addEventListener("click", shut);
+    overlay.addEventListener("click", (event) => { if (event.target === overlay) shut(); });
+    document.body.append(overlay);
+  }
+
+  function mediaBubble(msg) {
+    const wrap = el("div", { class: "soc-media" + (msg.pending ? " pending" : "") });
+    if (msg.kind === "video") {
+      wrap.append(el("video", { class: "soc-media-video", src: msg.text, controls: "", playsinline: "", preload: "metadata" }));
+    } else {
+      const img = el("img", { class: "soc-media-img", src: msg.text, alt: "Photo", loading: "lazy" });
+      img.addEventListener("click", () => {
+        if (!msg.pending && Date.now() - lastHoldAt > 600) openMediaView(msg.text, "image");
+      });
+      wrap.append(img);
+    }
+    if (msg.pending) wrap.append(el("span", { class: "soc-media-note", text: msg.progress || "Sending…" }));
+    return wrap;
+  }
+
+  // One message as a row. Voice notes keep their player; photos and videos show inline.
+  function messageRow(msg, opts) {
+    if (msg.kind === "added") {
+      return el("div", { class: "soc-event", text: opts.eventText ? opts.eventText(msg) : "" });
+    }
+    if (msg.kind === "event") return el("div", { class: "soc-event", text: `${msg.sender} ${msg.text}` });
+    let body;
+    if (msg.kind === "voice") {
+      if (!voiceNodes.has(msg.id)) {
+        if (voiceNodes.size > 80) voiceNodes.delete(voiceNodes.keys().next().value);
+        voiceNodes.set(msg.id, voicePlayer(msg.text, msg.mine));
+      }
+      body = voiceNodes.get(msg.id);
+    } else if (msg.kind === "image" || msg.kind === "video") {
+      body = mediaBubble(msg);
+    } else {
+      body = el("span", { class: "text", text: msg.text });
+    }
+    const pick = (emoji) => opts.react(msg, emoji);
+    const ticks = msg.mine
+      ? el("span", { class: msg.pending ? "ticks pending" : msg.read ? "ticks read" : "ticks", text: msg.pending ? "✓" : msg.read ? "✓✓" : "✓" })
+      : null;
+    const bubble = el("div", { class: "bubble" }, [
+      opts.showSender && !msg.mine ? el("div", { class: "soc-sender", text: msg.sender }) : null,
+      body,
+      reactionChips(msg, pick),
+      el("div", { class: "footer" }, [el("span", { text: timeOf(msg.at) }), ticks]),
+    ].filter(Boolean));
+    const row = el("div", { class: "msg-row " + (msg.mine ? "out" : "in") + (msg.pending ? " pending" : "") }, [bubble]);
+    holdToReact(row, bubble, msg, pick);
+    return row;
+  }
+
+  // Keeps one chat's messages: shows what you send at once, then swaps in the saved copy, and merges polls.
+  function chatEngine(config) {
+    const state = { messages: [], seq: 0 };
+    const paint = makeThread(config.list, (msg) => messageRow(msg, config));
+    const isOpen = () => (config.isOpen ? config.isOpen() : true);
+
+    function render() {
+      const nearBottom = config.list.scrollHeight - config.list.scrollTop - config.list.clientHeight < 120;
+      paint(state.messages);
+      if (nearBottom) config.list.scrollTop = config.list.scrollHeight;
+    }
+    function addPending(kind, content, extra) {
+      state.seq += 1;
+      const msg = {
+        id: `tmp-${state.seq}`, mine: true, kind, text: content, at: new Date().toISOString(),
+        read: false, reactions: [], pending: true, ...(extra || {}),
+      };
+      state.messages.push(msg);
+      render();
+      return msg;
+    }
+    function replacePending(local, real) {
+      const i = state.messages.indexOf(local);
+      if (i >= 0) state.messages[i] = real;
+      render();
+    }
+    function dropPending(local) {
+      state.messages = state.messages.filter((m) => m !== local);
+      render();
+    }
+    async function sendNow(kind, content) {
+      const local = addPending(kind, content);
+      try {
+        replacePending(local, await config.postMessage(kind, content));
+        return true;
+      } catch (err) {
+        dropPending(local);
+        config.error.textContent = err.message;
+        return false;
+      }
+    }
+    async function sendFile(file, kind) {
+      const local = addPending(kind, URL.createObjectURL(file), { progress: "Sending 0%" });
+      try {
+        const url = await uploadMedia(file, (share) => {
+          local.progress = `Sending ${Math.round(share * 100)}%`;
+          render();
+        });
+        replacePending(local, await config.postMessage(kind, url));
+      } catch (err) {
+        dropPending(local);
+        config.error.textContent = err.message;
+      }
+    }
+    async function refresh() {
+      if (!isOpen()) return;
+      try {
+        const saved = await config.fetchMessages();
+        if (!isOpen()) return;
+        state.messages = [...saved, ...state.messages.filter((m) => m.pending)];
+        if (config.onFetched) config.onFetched(saved);
+        config.error.textContent = "";
+        render();
+      } catch (err) {
+        config.error.textContent = err.message;
+      }
+    }
+    return { state, render, sendNow, sendFile, refresh };
+  }
+
+  async function reactTo(engine, error, staleMsg, emoji, url) {
+    // Polls replace message objects, so work on the current copy of this message.
+    const msg = engine.state.messages.find((m) => m.id === staleMsg.id) || staleMsg;
+    // Show the change at once, then take the saved state from the server.
+    const list = (msg.reactions || []).map((r) => ({ ...r }));
+    const hit = list.find((r) => r.emoji === emoji);
+    if (hit && hit.mine) { hit.mine = false; hit.count -= 1; }
+    else if (hit) { hit.mine = true; hit.count += 1; }
+    else list.push({ emoji, count: 1, mine: true });
+    msg.reactions = list.filter((r) => r.count > 0);
+    engine.render();
+    try {
+      const data = await api(url, { method: "POST", body: JSON.stringify({ emoji }) });
+      msg.reactions = data.reactions;
+    } catch (err) {
+      error.textContent = err.message;
+    }
+    engine.render();
+  }
+
+  // Records a voice note while the button is held down, and sends it when tapped again.
+  function createVoiceRecorder({ button, timeEl, errorEl, onNote }) {
+    let recorder = null;
+    let chunks = [];
+    let stream = null;
+    let timer = 0;
+    let started = 0;
+
+    const stop = () => {
+      if (recorder && recorder.state !== "inactive") recorder.stop();
+      button.classList.remove("recording");
+      clearInterval(timer);
+      timer = 0;
+      timeEl.hidden = true;
+      timeEl.textContent = "";
+    };
+    const tick = () => {
+      const secs = Math.floor((Date.now() - started) / 1000);
+      timeEl.textContent = `● ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
+      if (secs >= 60) stop();
+    };
+    const toDataUrl = (blob) => new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("The voice note could not be saved."));
+      reader.onload = () => resolve(reader.result);
+      reader.readAsDataURL(blob);
+    });
+
+    async function start() {
+      errorEl.textContent = "";
+      if (!navigator.mediaDevices || !window.MediaRecorder) {
+        errorEl.textContent = "Voice notes are not supported on this browser.";
+        return;
+      }
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } catch (_) {
+        errorEl.textContent = "Allow microphone access to send voice notes.";
+        return;
+      }
+      const type = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg"]
+        .find((t) => MediaRecorder.isTypeSupported(t)) || "";
+      recorder = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 24000 } : { audioBitsPerSecond: 24000 });
+      chunks = [];
+      recorder.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(chunks, { type: recorder.mimeType || type || "audio/webm" });
+        recorder = null;
+        if (blob.size < 1000) return; // a tap too short to be a note
+        button.disabled = true;
+        try {
+          const dataUrl = await toDataUrl(blob);
+          if (dataUrl.length > 400000) throw new Error("That voice note is too long. Keep it under a minute.");
+          await onNote(dataUrl);
+        } catch (err) {
+          errorEl.textContent = err.message;
+        } finally {
+          button.disabled = false;
+        }
+      };
+      recorder.start();
+      button.classList.add("recording");
+      started = Date.now();
+      timeEl.hidden = false;
+      tick();
+      timer = setInterval(tick, 500);
+    }
+
+    button.addEventListener("click", () => (recorder ? stop() : start()));
+    return { stop };
+  }
+
+  // The composer under a chat: text, photo or video, and voice notes.
+  function buildComposer() {
+    const recTime = el("span", { class: "soc-rec-time", hidden: "" });
+    const attach = el("button", { class: "soc-attach", type: "button", "aria-label": "Send a photo or video", title: "Photo or video", html: ICON_ATTACH });
+    const fileIn = el("input", { type: "file", accept: "image/*,video/*", hidden: "" });
+    const input = el("textarea", { rows: "1", placeholder: "Message" });
+    const mic = el("button", { class: "soc-mic", type: "button", "aria-label": "Record a voice note", title: "Voice note", html: ICON_MIC });
+    const send = el("button", { class: "send-btn", type: "button", "aria-label": "Send", text: "➤" });
+    const composer = el("form", { class: "composer" }, [recTime, attach, fileIn, input, mic, send]);
+    return { recTime, attach, fileIn, input, mic, send, composer };
+  }
+
+  function wireComposer(parts, engine, error) {
+    const { attach, fileIn, input, mic, send, composer, recTime } = parts;
+    const voice = createVoiceRecorder({
+      button: mic, timeEl: recTime, errorEl: error,
+      onNote: (dataUrl) => engine.sendNow("voice", dataUrl),
+    });
+    attach.addEventListener("click", () => fileIn.click());
+    fileIn.addEventListener("change", () => {
+      const file = fileIn.files && fileIn.files[0];
+      fileIn.value = "";
+      if (file) engine.sendFile(file, file.type.startsWith("video/") ? "video" : "image");
+    });
+    const submit = () => {
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = "";
+      input.style.height = "";
+      engine.sendNow("text", text).then((ok) => { if (!ok && !input.value) input.value = text; });
+    };
+    send.addEventListener("click", (e) => { e.preventDefault(); submit(); });
+    composer.addEventListener("submit", (e) => { e.preventDefault(); submit(); });
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); }
+    });
+    input.addEventListener("input", () => {
+      input.style.height = "auto";
+      input.style.height = Math.min(input.scrollHeight, 140) + "px";
+    });
+    return voice;
+  }
+
   function openDm(user) {
     closeDm();
     closeGroup();
+    closeScreen();
     const app = $("app");
     const pane = el("section", { class: "chat soc-pane", "aria-label": `Chat with ${displayName(user)}` });
 
@@ -438,187 +791,50 @@
       el("div", { class: "chat-title" }, [nameEl, handleEl]),
       menuBtn,
     ]);
-
     const list = el("main", { class: "messages" });
     const error = el("p", { class: "error-text" });
-    const recTime = el("span", { class: "soc-rec-time", hidden: "" });
-    const input = el("textarea", { rows: "1", placeholder: "Message" });
-    const mic = el("button", { class: "soc-mic", type: "button", "aria-label": "Record a voice note", title: "Voice note", html: ICON_MIC });
-    const send = el("button", { class: "send-btn", type: "button", "aria-label": "Send", text: "➤" });
-    const composer = el("form", { class: "composer" }, [recTime, input, mic, send]);
-    pane.append(header, list, error, composer);
+    const parts = buildComposer();
+    pane.append(header, list, error, parts.composer);
     app.append(pane);
     app.classList.add("show-chat", "soc-open");
 
-    dm = { user, pane, list, input, error, timer: null, didScroll: false };
-
-    function bubble(msg) {
-      if (msg.kind === "added") {
-        const name = displayName(dm.user);
-        return el("div", { class: "soc-event", text: msg.mine ? `You added ${name}` : `${name} added you` });
-      }
-      let body;
-      if (msg.kind === "voice") {
-        if (!voiceNodes.has(msg.id)) {
-          if (voiceNodes.size > 80) voiceNodes.delete(voiceNodes.keys().next().value);
-          voiceNodes.set(msg.id, voicePlayer(msg.text, msg.mine));
-        }
-        body = voiceNodes.get(msg.id);
-      } else {
-        body = el("span", { class: "text", text: msg.text });
-      }
-      const ticks = msg.mine ? el("span", { class: msg.read ? "ticks read" : "ticks", text: msg.read ? "✓✓" : "✓" }) : null;
-      return el("div", { class: "msg-row " + (msg.mine ? "out" : "in") }, [
-        el("div", { class: "bubble" }, [
-          body,
-          el("div", { class: "footer" }, [el("span", { text: timeOf(msg.at) }), ticks]),
-        ]),
-      ]);
-    }
-
-    async function refresh() {
-      if (!dm || dm.user.username !== user.username) return;
-      try {
-        const data = await api(`/dm/${encodeURIComponent(user.username)}`);
-        if (!dm || dm.user.username !== user.username) return; // closed while loading
-        msgCache[user.username] = data.messages.slice(-60);
-        const atBottom = list.scrollTop + list.clientHeight >= list.scrollHeight - 40;
-        list.replaceChildren(...data.messages.map(bubble));
-        if (data.messages.length) {
-          const newest = data.messages[data.messages.length - 1].id;
-          markSeen(user.username, newest);
-          notifiedUpTo[user.username] = Math.max(notifiedUpTo[user.username] || 0, newest);
-        }
-        if (atBottom || !dm.didScroll) {
-          list.scrollTop = list.scrollHeight;
-          dm.didScroll = true;
-        }
-        error.textContent = "";
+    const enc = encodeURIComponent(user.username);
+    const engine = chatEngine({
+      list, error,
+      isOpen: () => !!dm && dm.pane === pane,
+      eventText: (msg) => (msg.mine ? `You added ${displayName(user)}` : `${displayName(user)} added you`),
+      react: (msg, emoji) => reactTo(engine, error, msg, emoji, `/dm/messages/${msg.id}/react`),
+      fetchMessages: () => api(`/dm/${enc}`).then((d) => d.messages),
+      postMessage: (kind, content) => api(`/dm/${enc}`, { method: "POST", body: JSON.stringify({ kind, text: content }) }).then((d) => d.message),
+      onFetched: (saved) => {
+        if (!saved.length) return;
+        msgCache[user.username] = saved.slice(-60);
+        markSeen(user.username, saved[saved.length - 1].id);
+        notifiedUpTo[user.username] = Math.max(notifiedUpTo[user.username] || 0, saved[saved.length - 1].id);
         renderConvos();
-      } catch (err) {
-        error.textContent = err.message;
-      }
-    }
-
-    async function sendNow() {
-      const text = input.value.trim();
-      if (!text) return;
-      send.disabled = true;
-      try {
-        await api(`/dm/${encodeURIComponent(user.username)}`, { method: "POST", body: JSON.stringify({ text }) });
-        input.value = "";
-        input.style.height = "";
-        await refresh();
-      } catch (err) {
-        error.textContent = err.message;
-      } finally {
-        send.disabled = false;
-        input.focus();
-      }
-    }
-
-    // ----- Voice notes: tap the microphone to start, tap again to stop and send. Stops by itself at 60 seconds.
-    let recorder = null;
-    let recChunks = [];
-    let recStream = null;
-    let recTimer = null;
-    let recStarted = 0;
-
-    function tickRec() {
-      const secs = Math.floor((Date.now() - recStarted) / 1000);
-      recTime.textContent = `● ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
-      if (secs >= 60) stopRecording();
-    }
-
-    function blobToDataUrl(blob) {
-      return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onerror = () => reject(new Error("The voice note could not be saved."));
-        reader.onload = () => resolve(reader.result);
-        reader.readAsDataURL(blob);
-      });
-    }
-
-    async function startRecording() {
-      error.textContent = "";
-      if (!navigator.mediaDevices || !window.MediaRecorder) {
-        error.textContent = "Voice notes are not supported on this browser.";
-        return;
-      }
-      try {
-        recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      } catch (_) {
-        error.textContent = "Allow microphone access to send voice notes.";
-        return;
-      }
-      const type = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg"]
-        .find((t) => MediaRecorder.isTypeSupported(t)) || "";
-      recorder = new MediaRecorder(recStream, type ? { mimeType: type, audioBitsPerSecond: 24000 } : { audioBitsPerSecond: 24000 });
-      recChunks = [];
-      recorder.ondataavailable = (e) => { if (e.data && e.data.size) recChunks.push(e.data); };
-      recorder.onstop = async () => {
-        recStream.getTracks().forEach((t) => t.stop());
-        const blob = new Blob(recChunks, { type: recorder.mimeType || type || "audio/webm" });
-        recorder = null;
-        if (blob.size < 1000) return; // a tap too short to be a note
-        mic.disabled = true;
-        try {
-          const dataUrl = await blobToDataUrl(blob);
-          if (dataUrl.length > 400000) throw new Error("That voice note is too long. Keep it under a minute.");
-          await api(`/dm/${encodeURIComponent(user.username)}`, { method: "POST", body: JSON.stringify({ kind: "voice", text: dataUrl }) });
-          await refresh();
-        } catch (err) {
-          error.textContent = err.message;
-        } finally {
-          mic.disabled = false;
-        }
-      };
-      recorder.start();
-      mic.classList.add("recording");
-      recStarted = Date.now();
-      recTime.hidden = false;
-      tickRec();
-      recTimer = setInterval(tickRec, 500);
-    }
-
-    function stopRecording() {
-      if (recorder && recorder.state !== "inactive") recorder.stop();
-      mic.classList.remove("recording");
-      clearInterval(recTimer);
-      recTimer = null;
-      recTime.hidden = true;
-    }
-
-    mic.addEventListener("click", () => (recorder ? stopRecording() : startRecording()));
-    dm.stopRecording = stopRecording;
-
-    send.addEventListener("click", (e) => { e.preventDefault(); sendNow(); });
-    composer.addEventListener("submit", (e) => { e.preventDefault(); sendNow(); });
-    input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendNow(); }
+      },
     });
-    input.addEventListener("input", () => {
-      input.style.height = "auto";
-      input.style.height = Math.min(input.scrollHeight, 140) + "px";
-    });
+    const voice = wireComposer(parts, engine, error);
     back.addEventListener("click", closeDm);
-    menuBtn.addEventListener("click", () => editContact(dm.user, (name) => { nameEl.textContent = name; }));
+    menuBtn.addEventListener("click", () => editContact(user, (name) => { nameEl.textContent = name; }));
 
-    // Show what we already have straight away; the fresh copy follows.
+    dm = { user, pane, list, input: parts.input, error, timer: 0, stopRecording: voice.stop };
+    // Show what we already have straight away; then keep it fresh.
     if (msgCache[user.username]) {
-      list.replaceChildren(...msgCache[user.username].map(bubble));
+      engine.state.messages = msgCache[user.username].slice();
+      engine.render();
       list.scrollTop = list.scrollHeight;
-      dm.didScroll = true;
     }
-    refresh();
-    dm.timer = setInterval(refresh, POLL_MS);
-    input.focus();
+    engine.refresh();
+    dm.timer = setInterval(() => engine.refresh(), CHAT_POLL_MS);
+    parts.input.focus();
   }
 
   function closeDm() {
     if (!dm) return;
     clearInterval(dm.timer);
     if (dm.stopRecording) dm.stopRecording();
+    closeReactPop();
     dm.pane.remove();
     $("app").classList.remove("soc-open", "show-chat");
     dm = null;
@@ -854,6 +1070,8 @@
     const name = displayName(friend);
     if (last.kind === "added") return last.mine ? `You added ${name}` : `${name} added you`;
     if (last.kind === "voice") return (last.mine ? "You: " : "") + "Voice note";
+    if (last.kind === "image") return (last.mine ? "You: " : "") + "Photo";
+    if (last.kind === "video") return (last.mine ? "You: " : "") + "Video";
     return (last.mine ? "You: " : "") + last.text;
   }
 
@@ -1061,6 +1279,7 @@
   const statusState = new Map(); // username -> "new" (unseen) or "seen"
   let storyTimer = null;
   let storyNode = null;
+  let storyRelease = null; // ends a press on the open status, wherever the finger lifts
   let postInput = null;
 
   function timeAgo(iso) {
@@ -1160,6 +1379,49 @@
   }
 
   // Reads the picture or video, then shows it before anything is posted.
+  // ---------- Photos and videos: sent in parts, so large files never hit a request size limit ----------
+  const MAX_MEDIA_MB = 25;
+  const PART_BYTES = 2100000; // divisible by 3, so the parts join cleanly on the server
+
+  function randomToken() {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  function blobToBase64(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
+      reader.onerror = () => reject(new Error("That file could not be read."));
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  // Uploads a photo or video and resolves to its address, e.g. /media/<token>.
+  async function uploadMedia(file, onProgress) {
+    if (file.size > MAX_MEDIA_MB * 1024 * 1024) {
+      throw new Error(`Pick a file under ${MAX_MEDIA_MB} MB. Shorter videos upload faster.`);
+    }
+    if (!/^(image|video)\//.test(file.type)) throw new Error("Pick a photo or a video.");
+    const token = randomToken();
+    const count = Math.max(1, Math.ceil(file.size / PART_BYTES));
+    const queue = Array.from({ length: count }, (_, index) => index);
+    let done = 0;
+    const worker = async () => {
+      while (queue.length) {
+        const index = queue.shift();
+        const data = await blobToBase64(file.slice(index * PART_BYTES, (index + 1) * PART_BYTES));
+        await api("/media/part", { method: "POST", body: JSON.stringify({ token, index, mime: file.type, data }) });
+        done += 1;
+        if (onProgress) onProgress(done / count);
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    const result = await api("/media/finish", { method: "POST", body: JSON.stringify({ token, count }) });
+    return result.url;
+  }
+
   function previewUpdate(file) {
     const isVideo = file.type.startsWith("video/");
     const overlay = el("div", { class: "soc-preview", role: "dialog", "aria-label": "Preview your update" });
@@ -1175,13 +1437,13 @@
     (async () => {
       try {
         if (isVideo) {
-          if (file.size > 6 * 1024 * 1024) throw new Error("Pick a video under 6 MB.");
-          payload = { kind: "video", content: await readAsDataUrl(file) };
-          const video = el("video", { controls: "", playsinline: "", src: payload.content });
-          stage.replaceChildren(video);
+          if (file.size > MAX_MEDIA_MB * 1024 * 1024) throw new Error(`Pick a video under ${MAX_MEDIA_MB} MB.`);
+          stage.replaceChildren(el("video", { controls: "", playsinline: "", src: URL.createObjectURL(file) }));
+          payload = { kind: "video", file };
         } else {
-          payload = { kind: "image", content: await shrinkPicture(file, 1080) };
-          stage.replaceChildren(el("img", { src: payload.content, alt: "" }));
+          const content = await shrinkPicture(file, 1080);
+          payload = { kind: "image", content };
+          stage.replaceChildren(el("img", { src: content, alt: "" }));
         }
         status.textContent = "";
       } catch (err) {
@@ -1193,14 +1455,21 @@
     post.addEventListener("click", async () => {
       if (!payload) return;
       post.disabled = true;
-      status.textContent = "Posting…";
+      cancel.disabled = true;
       try {
-        await api("/status", { method: "POST", body: JSON.stringify(payload) });
+        let content = payload.content;
+        if (payload.kind === "video") {
+          status.textContent = "Uploading 0%";
+          content = await uploadMedia(payload.file, (share) => { status.textContent = `Uploading ${Math.round(share * 100)}%`; });
+        }
+        status.textContent = "Posting…";
+        await api("/status", { method: "POST", body: JSON.stringify({ kind: payload.kind, content }) });
         overlay.remove();
         await refreshStatuses();
       } catch (err) {
         status.textContent = err.message;
         post.disabled = false;
+        cancel.disabled = false;
       }
     });
   }
@@ -1235,16 +1504,27 @@
     clearTimeout(storyTimer);
     if (storyNode) storyNode.remove();
     storyNode = null;
+    storyRelease = null;
     refreshStatuses();
   }
 
   // Full-screen viewer: progress bars, tap left or right to move, 5 seconds for a photo, the whole length for a video.
+  const HEART_SVG = (on) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="${on ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-9.3-9.1C1.6 8.4 3.6 5 7 5c2 0 3.6 1.1 5 3 1.4-1.9 3-3 5-3 3.4 0 5.4 3.4 4.3 6.4C19.5 15.9 12 20.5 12 20.5z"/></svg>`;
+
   function openStory(items, startAt, owner) {
     if (!items || !items.length) return;
     if (storyNode) storyNode.remove();
     clearTimeout(storyTimer);
     const isMine = items === statusData.mine;
     let index = Math.max(0, Math.min(startAt, items.length - 1));
+    let video = null;
+    let remaining = 0;
+    let startedAt = 0;
+    let pressedAt = 0;
+    let suppressClick = false;
+    const reasons = new Set(); // why the story is paused: a finger on it, or the comments sheet
+    const isFrozen = () => reasons.size > 0;
+
     const bars = el("div", { class: "soc-story-bars" }, items.map(() => el("div", { class: "soc-story-bar" }, [el("span")])));
     const closeBtn = el("button", { type: "button", class: "soc-story-close", "aria-label": "Close", text: "×" });
     const head = el("div", { class: "soc-story-head" }, [
@@ -1263,45 +1543,171 @@
     storyNode = node;
     document.body.append(node);
     closeBtn.addEventListener("click", closeStory);
-    left.addEventListener("click", () => show(index - 1));
-    right.addEventListener("click", () => show(index + 1));
+    left.addEventListener("click", () => { if (suppressClick) { suppressClick = false; return; } show(index - 1); });
+    right.addEventListener("click", () => { if (suppressClick) { suppressClick = false; return; } show(index + 1); });
+
+    // Holding a status pauses it; letting go carries on from the same place.
+    function pauseStory() {
+      if (video) video.pause();
+      else if (storyTimer) {
+        clearTimeout(storyTimer);
+        storyTimer = null;
+        remaining = Math.max(0, remaining - (Date.now() - startedAt));
+      }
+    }
+    function resumeStory() {
+      if (video) video.play().catch(() => {});
+      else if (!storyTimer && remaining > 0 && storyNode === node) {
+        startedAt = Date.now();
+        storyTimer = setTimeout(() => show(index + 1), remaining);
+      }
+    }
+    function addReason(reason) {
+      const was = isFrozen();
+      reasons.add(reason);
+      if (!was) pauseStory();
+    }
+    function removeReason(reason) {
+      const was = isFrozen();
+      reasons.delete(reason);
+      if (was && !isFrozen()) resumeStory();
+    }
+    function schedule(ms) {
+      remaining = ms;
+      startedAt = Date.now();
+      clearTimeout(storyTimer);
+      storyTimer = isFrozen() ? null : setTimeout(() => show(index + 1), ms);
+    }
+
+    node.addEventListener("pointerdown", (event) => {
+      if (event.target.closest(".soc-story-close, .soc-story-delete, .soc-story-like, .soc-story-comment, .soc-comments")) return;
+      pressedAt = Date.now();
+      addReason("press");
+    });
+    const release = () => {
+      if (!reasons.has("press")) return;
+      if (Date.now() - pressedAt > 250) suppressClick = true; // a hold is not a tap
+      removeReason("press");
+      setTimeout(() => { suppressClick = false; }, 0);
+    };
+    storyRelease = release;
 
     function show(next) {
       clearTimeout(storyTimer);
+      storyTimer = null;
       if (next < 0) next = 0;
       if (next >= items.length) return closeStory();
       index = next;
+      video = null;
       const item = items[index];
       bars.replaceChildren(...items.map((_, n) => el("div", {
         class: "soc-story-bar" + (n < index ? " done" : n === index ? " active" : ""),
       }, [el("span")])));
       head.querySelector(".soc-story-time").textContent = timeAgo(item.at);
-      foot.replaceChildren();
-      if (isMine) {
-        foot.append(
-          el("span", { text: `${item.views || 0} view${item.views === 1 ? "" : "s"}` }),
-          deleteButton(item),
-        );
-      } else if (!item.viewed) {
+      foot.replaceChildren(...footFor(item));
+      if (!isMine && !item.viewed) {
         item.viewed = true;
         api(`/status/${item.id}/view`, { method: "POST" }).catch(() => {});
       }
       const activeBar = bars.children[index].firstChild;
       if (item.kind === "video") {
-        const video = el("video", { src: item.content, playsinline: "", autoplay: "" });
-        video.addEventListener("loadedmetadata", () => {
-          activeBar.style.setProperty("--dur", `${Math.max(1, video.duration)}s`);
+        const player = el("video", { src: item.content, playsinline: "", autoplay: "", preload: "auto" });
+        video = player;
+        player.addEventListener("loadedmetadata", () => {
+          activeBar.style.setProperty("--dur", `${Math.max(1, player.duration)}s`);
         });
-        video.addEventListener("ended", () => show(index + 1));
-        video.addEventListener("error", () => show(index + 1));
-        stage.replaceChildren(video);
-        video.play().catch(() => {});
+        player.addEventListener("ended", () => show(index + 1));
+        player.addEventListener("error", () => show(index + 1));
+        stage.replaceChildren(player);
         activeBar.style.setProperty("--dur", "30s");
+        if (!isFrozen()) player.play().catch(() => {});
       } else {
         stage.replaceChildren(el("img", { src: item.content, alt: "" }));
         activeBar.style.setProperty("--dur", "5s");
-        storyTimer = setTimeout(() => show(index + 1), 5000);
+        schedule(5000);
       }
+    }
+
+    function footFor(item) {
+      if (isMine) {
+        const views = el("span", { text: `${item.views || 0} view${item.views === 1 ? "" : "s"}` });
+        const comments = el("button", { type: "button", class: "soc-story-comment", text: `Comments ${item.comments || 0}` });
+        comments.addEventListener("click", (event) => { event.stopPropagation(); openComments(item, comments); });
+        return [views, comments, deleteButton(item)];
+      }
+      const likeCount = el("span", { class: "soc-story-count", text: item.likes ? String(item.likes) : "" });
+      const like = el("button", { type: "button", class: "soc-story-like" + (item.liked ? " on" : ""), "aria-label": "Like" });
+      const paintLike = () => {
+        like.classList.toggle("on", !!item.liked);
+        like.innerHTML = HEART_SVG(!!item.liked);
+        like.append(likeCount);
+        likeCount.textContent = item.likes ? String(item.likes) : "";
+      };
+      paintLike();
+      like.addEventListener("click", async (event) => {
+        event.stopPropagation();
+        const before = { liked: !!item.liked, likes: item.likes || 0 };
+        item.liked = !before.liked;
+        item.likes = Math.max(0, before.likes + (item.liked ? 1 : -1));
+        paintLike();
+        try {
+          const data = await api(`/status/${item.id}/like`, { method: "POST" });
+          item.liked = data.liked;
+          item.likes = data.likes;
+        } catch (_) {
+          item.liked = before.liked;
+          item.likes = before.likes;
+        }
+        paintLike();
+      });
+      const comments = el("button", { type: "button", class: "soc-story-comment", text: `Comments${item.comments ? " " + item.comments : ""}` });
+      comments.addEventListener("click", (event) => { event.stopPropagation(); openComments(item, comments); });
+      return [like, comments];
+    }
+
+    // The comments sheet: opening it pauses the story.
+    function openComments(item, counter) {
+      if (node.querySelector(".soc-comments")) return;
+      addReason("sheet");
+      const list = el("div", { class: "soc-comment-list" }, [el("p", { class: "soc-note", text: "Loading…" })]);
+      const input = el("input", { type: "text", maxlength: "300", placeholder: "Write a comment", "aria-label": "Write a comment" });
+      const send = el("button", { type: "submit", class: "soc-btn", text: "Send" });
+      const close = el("button", { type: "button", class: "soc-story-close", "aria-label": "Close comments", text: "×" });
+      const note = el("p", { class: "soc-note" });
+      const form = el("form", { class: "soc-comments-form" }, [input, send]);
+      const sheet = el("div", { class: "soc-comments", role: "dialog", "aria-label": "Comments" }, [
+        el("div", { class: "soc-comments-head" }, [el("span", { text: "Comments" }), close]),
+        list, note, form,
+      ]);
+      node.append(sheet);
+      const shut = () => { sheet.remove(); removeReason("sheet"); };
+      close.addEventListener("click", (event) => { event.stopPropagation(); shut(); });
+      const row = (c) => el("div", { class: "soc-comment" + (c.mine ? " mine" : "") }, [
+        el("div", { class: "soc-comment-name", text: c.name }),
+        el("div", { class: "soc-comment-text", text: c.text }),
+      ]);
+      api(`/status/${item.id}/comments`).then((data) => {
+        list.replaceChildren(...(data.comments.length ? data.comments.map(row) : [el("p", { class: "soc-note", text: "No comments yet." })]));
+      }).catch((err) => { note.textContent = err.message; });
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const text = input.value.trim();
+        if (!text) return;
+        send.disabled = true;
+        try {
+          const data = await api(`/status/${item.id}/comments`, { method: "POST", body: JSON.stringify({ text }) });
+          input.value = "";
+          note.textContent = "";
+          list.querySelector(".soc-note")?.remove();
+          list.append(row(data.comment));
+          item.comments = (item.comments || 0) + 1;
+          counter.textContent = `Comments ${item.comments}`;
+        } catch (err) {
+          note.textContent = err.message;
+        } finally {
+          send.disabled = false;
+        }
+      });
     }
 
     function deleteButton(item) {
@@ -1434,29 +1840,11 @@
     openScreen("New group", body);
   }
 
-  function groupBubble(msg) {
-    if (msg.kind === "event") return el("div", { class: "soc-event", text: `${msg.sender} ${msg.text}` });
-    const sender = msg.mine ? null : el("div", { class: "soc-sender", text: msg.sender });
-    return el("div", { class: "msg-row " + (msg.mine ? "out" : "in") }, [
-      el("div", { class: "bubble" }, [
-        ...(sender ? [sender] : []),
-        el("span", { class: "text", text: msg.text }),
-        el("div", { class: "footer" }, [el("span", { text: timeOf(msg.at) })]),
-      ]),
-    ]);
-  }
-
-  async function paintGroupMessages(messages) {
-    if (!gp) return;
-    const nearBottom = gp.list.scrollHeight - gp.list.scrollTop - gp.list.clientHeight < 120;
-    gp.list.replaceChildren(...messages.map(groupBubble));
-    if (nearBottom || !gp.didScroll) gp.list.scrollTop = gp.list.scrollHeight;
-    gp.didScroll = true;
-  }
-
   function closeGroup() {
     if (!gp) return;
     clearInterval(gp.timer);
+    if (gp.stopRecording) gp.stopRecording();
+    closeReactPop();
     gp.pane.remove();
     $("app").classList.remove("soc-open", "show-chat");
     gp = null;
@@ -1465,6 +1853,8 @@
   async function openGroup(id) {
     closeDm();
     closeGroup();
+    closeScreen();
+    const app = $("app");
     const pane = el("section", { class: "chat soc-pane soc-group-pane", "aria-label": "Group chat" });
     const back = el("button", { class: "icon-btn back-btn", type: "button", "aria-label": "Back", html: BACK_SVG });
     const title = el("div", { class: "name", text: "Group" });
@@ -1475,26 +1865,24 @@
     ]);
     const list = el("main", { class: "messages" });
     const error = el("p", { class: "error-text" });
-    const input = el("textarea", { rows: "1", placeholder: "Message" });
-    const send = el("button", { class: "send-btn", type: "button", "aria-label": "Send", html: SEND_SVG });
-    const composer = el("form", { class: "composer" }, [input, send]);
-    pane.append(header, list, error, composer);
-    $("app").append(pane);
-    $("app").classList.add("show-chat", "soc-open");
-    gp = { id, pane, list, input, error, title, sub, timer: null, didScroll: false };
+    const parts = buildComposer();
+    pane.append(header, list, error, parts.composer);
+    app.append(pane);
+    app.classList.add("show-chat", "soc-open");
 
+    gp = { id, pane, list, timer: 0, group: null, stopRecording: null };
+    const engine = chatEngine({
+      list, error,
+      showSender: true,
+      isOpen: () => !!gp && gp.id === id,
+      react: (msg, emoji) => reactTo(engine, error, msg, emoji, `/groups/messages/${msg.id}/react`),
+      fetchMessages: () => api(`/groups/${id}/messages`).then((d) => d.messages),
+      postMessage: (kind, content) => api(`/groups/${id}/messages`, { method: "POST", body: JSON.stringify({ kind, text: content }) }).then((d) => d.message),
+    });
+    const voice = wireComposer(parts, engine, error);
+    gp.stopRecording = voice.stop;
     back.addEventListener("click", closeGroup);
     more.addEventListener("click", () => openGroupInfo(id));
-    composer.addEventListener("submit", (event) => {
-      event.preventDefault();
-      sendGroupText();
-    });
-    input.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" && !event.shiftKey) {
-        event.preventDefault();
-        sendGroupText();
-      }
-    });
 
     async function loadHeader() {
       try {
@@ -1509,34 +1897,9 @@
       }
     }
 
-    async function loadMessages() {
-      try {
-        const data = await api(`/groups/${id}/messages`);
-        if (gp && gp.id === id) {
-          error.textContent = "";
-          paintGroupMessages(data.messages);
-        }
-      } catch (err) {
-        if (gp && gp.id === id) error.textContent = err.message;
-      }
-    }
-
-    async function sendGroupText() {
-      const text = input.value.trim();
-      if (!text) return;
-      input.value = "";
-      try {
-        await api(`/groups/${id}/messages`, { method: "POST", body: JSON.stringify({ text }) });
-        loadMessages();
-      } catch (err) {
-        error.textContent = err.message;
-        input.value = text;
-      }
-    }
-
     loadHeader();
-    loadMessages();
-    gp.timer = setInterval(loadMessages, 3000);
+    engine.refresh();
+    gp.timer = setInterval(() => engine.refresh(), CHAT_POLL_MS);
   }
 
   async function openGroupInfo(id) {
@@ -1828,6 +2191,8 @@
     });
     sheetObserver.observe($("sheet"), { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
     // Account changes (sign in, switch, log out) show up as a new session; refresh the picture then.
+    window.addEventListener("pointerup", () => { if (storyRelease) storyRelease(); });
+    window.addEventListener("pointercancel", () => { if (storyRelease) storyRelease(); });
     // Storage events come from other tabs; the same tab announces switches itself.
     window.addEventListener("storage", resetForAccount);
     window.addEventListener("jarvisbot-account-changed", resetForAccount);

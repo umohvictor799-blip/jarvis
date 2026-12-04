@@ -3,7 +3,7 @@
 Whoever creates a group is its first admin. Admins can rename it, add friends, remove members,
 and make other people admins or take that back. A group always keeps at least one admin."""
 from app import db, push
-from app.social import SocialError, _account_id_for, _are_friends
+from app.social import SocialError, _account_id_for, _are_friends, check_content, reactions_for
 
 MAX_GROUP_NAME = 60
 MAX_GROUP_TEXT = 2000
@@ -86,15 +86,18 @@ def list_groups(account_id: int) -> list[dict]:
             "(SELECT count(*) FROM group_members x WHERE x.group_id = g.id), "
             "(SELECT gmsg.content FROM group_messages gmsg WHERE gmsg.group_id = g.id "
             "  ORDER BY gmsg.id DESC LIMIT 1), "
+            "(SELECT gmsg.kind FROM group_messages gmsg WHERE gmsg.group_id = g.id "
+            "  ORDER BY gmsg.id DESC LIMIT 1), "
             "(SELECT gmsg.created_at FROM group_messages gmsg WHERE gmsg.group_id = g.id "
             "  ORDER BY gmsg.id DESC LIMIT 1) "
             "FROM group_members gm JOIN groups g ON g.id = gm.group_id "
-            "WHERE gm.account_id = %s ORDER BY 6 DESC NULLS LAST, g.id DESC",
+            "WHERE gm.account_id = %s ORDER BY 7 DESC NULLS LAST, g.id DESC",
             (account_id,),
         ).fetchall()
     return [
         {"id": r[0], "name": r[1], "my_role": r[2], "members": int(r[3]),
-         "last": r[4], "at": r[5].isoformat() if r[5] else None}
+         "last": {"image": "Photo", "video": "Video", "voice": "Voice note", "event": ""}.get(r[5], r[4]),
+         "at": r[6].isoformat() if r[6] else None}
         for r in rows
     ]
 
@@ -211,24 +214,21 @@ def group_messages(account_id: int, group_id: int) -> list[dict]:
             "WHERE m.group_id = %s ORDER BY m.id DESC LIMIT 200",
             (group_id,),
         ).fetchall()
+        reacts = reactions_for(conn, "group", [r[0] for r in rows], account_id)
     return [
         {"id": r[0], "mine": r[1] == account_id, "sender": r[2] or "Someone", "text": r[3], "kind": r[4],
-         "at": r[5].isoformat()}
+         "at": r[5].isoformat(), "reactions": reacts.get(r[0], [])}
         for r in reversed(rows)
     ]
 
 
-def send_group_message(account_id: int, group_id: int, text: str) -> dict:
-    clean = text.strip()
-    if not clean:
-        raise SocialError("Write a message first.")
-    if len(clean) > MAX_GROUP_TEXT:
-        raise SocialError("That message is too long.")
+def send_group_message(account_id: int, group_id: int, text: str, kind: str = "text") -> dict:
     with db.connect() as conn:
         _require_member(conn, group_id, account_id)
+        clean = check_content(conn, account_id, kind, text, max_text=MAX_GROUP_TEXT)
         row = conn.execute(
-            "INSERT INTO group_messages (group_id, sender_id, content, kind) VALUES (%s, %s, %s, 'text') "
-            "RETURNING id, created_at", (group_id, account_id, clean),
+            "INSERT INTO group_messages (group_id, sender_id, content, kind) VALUES (%s, %s, %s, %s) "
+            "RETURNING id, created_at", (group_id, account_id, clean, kind),
         ).fetchone()
         sender = conn.execute(
             "SELECT COALESCE(NULLIF(name, ''), username) FROM accounts WHERE id = %s", (account_id,)
@@ -237,6 +237,8 @@ def send_group_message(account_id: int, group_id: int, text: str) -> dict:
         others = [r[0] for r in conn.execute(
             "SELECT account_id FROM group_members WHERE group_id = %s AND account_id <> %s", (group_id, account_id)
         ).fetchall()]
+    label = {"voice": "Voice note", "image": "Photo", "video": "Video"}.get(kind, clean)
     for other in others:
-        push.notify(other, group_name, f"{sender}: {clean}", url="/", tag=f"group-{group_id}")
-    return {"id": row[0], "mine": True, "sender": sender, "text": clean, "kind": "text", "at": row[1].isoformat()}
+        push.notify(other, group_name, f"{sender}: {label}", url="/", tag=f"group-{group_id}")
+    return {"id": row[0], "mine": True, "sender": sender, "text": clean, "kind": kind,
+            "at": row[1].isoformat(), "reactions": []}

@@ -44,6 +44,7 @@ def notify(account_id: int, title: str, body: str, url: str = "/", tag: str = "j
                     vapid_private_key=private_key,
                     vapid_claims={"sub": os.environ.get("VAPID_SUBJECT", "https://jarvisbot.vercel.app")},
                     ttl=86400,
+                    timeout=4,  # a slow push service must never hold up a message
                 )
             except WebPushException as exc:
                 status = getattr(getattr(exc, "response", None), "status_code", None)

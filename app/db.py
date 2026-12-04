@@ -11,17 +11,50 @@ def enabled() -> bool:
 _schema_ready = False  # the table setup runs once per server process, not on every request
 
 
+_pool = None
+_pool_failed = False
+
+
+def _get_pool():
+    """A small connection pool: reusing open connections makes each request much faster on Neon.
+    If the pool package is missing, every request opens its own connection, as before."""
+    global _pool, _pool_failed
+    if _pool is None and not _pool_failed:
+        try:
+            from psycopg_pool import ConnectionPool
+
+            _pool = ConnectionPool(
+                DATABASE_URL,
+                min_size=0,
+                max_size=3,
+                max_idle=60,
+                timeout=8,
+                kwargs={"connect_timeout": 5},
+                check=ConnectionPool.check_connection,
+                open=True,
+            )
+        except Exception:
+            _pool_failed = True
+    return _pool
+
+
 def connect():
-    """Opens a connection and makes sure the tables exist. Use as: `with connect() as conn:`."""
+    """Gives a connection that commits on success. Use as: `with connect() as conn:`."""
     import psycopg  # imported lazily so the app still starts without the package
 
     global _schema_ready
-    conn = psycopg.connect(DATABASE_URL, connect_timeout=5)
     if not _schema_ready:
-        _create_tables(conn)
-        conn.commit()
+        conn = psycopg.connect(DATABASE_URL, connect_timeout=5)
+        try:
+            _create_tables(conn)
+            conn.commit()
+        finally:
+            conn.close()
         _schema_ready = True
-    return conn
+    pool = _get_pool()
+    if pool is not None:
+        return pool.connection()
+    return psycopg.connect(DATABASE_URL, connect_timeout=5)
 
 
 def _create_tables(conn) -> None:
@@ -133,4 +166,47 @@ def _create_tables(conn) -> None:
         " content TEXT NOT NULL,"
         " kind TEXT NOT NULL DEFAULT 'text',"
         " created_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+    )
+    # Media (photos and videos sent in chats and statuses), uploaded in parts and kept as base64.
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS media ("
+        " token TEXT PRIMARY KEY,"
+        " account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,"
+        " mime TEXT NOT NULL,"
+        " data TEXT NOT NULL,"
+        " created_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS media_parts ("
+        " token TEXT NOT NULL,"
+        " idx INTEGER NOT NULL,"
+        " account_id INTEGER NOT NULL,"
+        " mime TEXT NOT NULL,"
+        " data TEXT NOT NULL,"
+        " PRIMARY KEY (token, idx))"
+    )
+    # Likes and comments on statuses.
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS status_likes ("
+        " status_id INTEGER NOT NULL REFERENCES statuses(id) ON DELETE CASCADE,"
+        " account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,"
+        " created_at TIMESTAMPTZ NOT NULL DEFAULT now(),"
+        " PRIMARY KEY (status_id, account_id))"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS status_comments ("
+        " id SERIAL PRIMARY KEY,"
+        " status_id INTEGER NOT NULL REFERENCES statuses(id) ON DELETE CASCADE,"
+        " account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,"
+        " content TEXT NOT NULL,"
+        " created_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+    )
+    # Emoji reactions on direct and group messages. scope is 'dm' or 'group'.
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS message_reactions ("
+        " scope TEXT NOT NULL,"
+        " message_id INTEGER NOT NULL,"
+        " account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,"
+        " emoji TEXT NOT NULL,"
+        " PRIMARY KEY (scope, message_id, account_id, emoji))"
     )
