@@ -1,0 +1,691 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Jarvis DOM</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%234f46e5'/%3E%3Cpath d='M6 8h12M6 12h12M6 16h8' stroke='white' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+:root {
+  --bg: #f4f6fb; --panel: #ffffff; --line: #e2e8f0; --text: #0f172a; --muted: #64748b;
+  --accent: #4f46e5; --accent-soft: #eef2ff; --green: #16a34a; --amber: #d97706; --red: #dc2626;
+  --side: #0f172a; --side-text: #cbd5e1; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0b1120; --panel: #111a2e; --line: #1e2a44; --text: #e2e8f0; --muted: #94a3b8;
+    --accent: #818cf8; --accent-soft: #1e1b4b; --green: #22c55e; --amber: #f59e0b; --red: #f87171;
+    --side: #070b16; --side-text: #94a3b8; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0b1120; --panel: #111a2e; --line: #1e2a44; --text: #e2e8f0; --muted: #94a3b8;
+  --accent: #818cf8; --accent-soft: #1e1b4b; --green: #22c55e; --amber: #f59e0b; --red: #f87171;
+  --side: #070b16; --side-text: #94a3b8; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+button, input, select { font: inherit; color: inherit; }
+.hidden { display: none !important; }
+
+/* Lock screen */
+#lock { min-height: 100%; display: grid; place-items: center; padding: 24px; }
+.lock-card { width: min(380px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 28px; }
+.lock-card h1 { margin: 0 0 4px; font-size: 20px; }
+.lock-card p { margin: 0 0 18px; color: var(--muted); }
+.field { display: grid; gap: 6px; margin-bottom: 12px; }
+.field label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+input[type=text], input[type=password], input[type=search], select {
+  width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); outline: none;
+}
+input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.btn { border: 1px solid var(--line); background: var(--panel); padding: 9px 14px; border-radius: 10px; cursor: pointer; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.btn.small { padding: 5px 10px; font-size: 12px; }
+.error { color: var(--red); min-height: 18px; font-size: 13px; }
+
+/* Shell */
+#app { display: grid; grid-template-columns: 220px 1fr; min-height: 100%; }
+aside { background: var(--side); color: var(--side-text); padding: 18px 12px; position: sticky; top: 0; height: 100vh; }
+.brand { display: flex; align-items: center; gap: 10px; color: #fff; font-weight: 700; font-size: 16px; padding: 4px 8px 18px; }
+.brand-mark { width: 28px; height: 28px; border-radius: 8px; background: linear-gradient(135deg, #6366f1, #22d3ee); display: grid; place-items: center; font-family: var(--mono); font-size: 13px; }
+.nav button { display: flex; width: 100%; justify-content: space-between; align-items: center; background: none; border: 0; padding: 9px 10px; border-radius: 9px; cursor: pointer; color: inherit; text-align: left; }
+.nav button:hover { background: rgba(255,255,255,.06); }
+.nav button.on { background: rgba(129,140,248,.18); color: #fff; }
+.nav .count { font-family: var(--mono); font-size: 11px; opacity: .7; }
+.side-foot { position: absolute; bottom: 16px; left: 12px; right: 12px; font-size: 12px; line-height: 1.5; }
+main { min-width: 0; }
+header.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 24px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; flex-wrap: wrap; }
+header.top h2 { margin: 0; font-size: 18px; }
+.meta { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; flex-wrap: wrap; }
+.live { display: inline-flex; align-items: center; gap: 6px; }
+.live::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px rgba(22,163,74,.18); }
+.live.off::before { background: var(--red); box-shadow: none; }
+.content { padding: 22px 24px 40px; display: grid; gap: 18px; }
+.section { display: none; gap: 18px; }
+.section.on { display: grid; }
+
+/* Cards */
+.kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+.kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+.kpi .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+.kpi .value { font-size: 26px; font-weight: 700; margin-top: 4px; font-family: var(--mono); }
+.kpi .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+.grid2 { display: grid; grid-template-columns: 2fr 1fr; gap: 18px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; min-width: 0; }
+.card h3 { margin: 0 0 2px; font-size: 14px; }
+.card .hint { color: var(--muted); font-size: 12px; margin-bottom: 10px; }
+.chart-box { position: relative; height: 240px; }
+.chart-box.short { height: 200px; }
+.empty { color: var(--muted); font-size: 13px; padding: 18px 0; text-align: center; }
+@media (max-width: 960px) { .grid2, .grid3 { grid-template-columns: 1fr; } }
+@media (max-width: 760px) {
+  #app { grid-template-columns: 1fr; }
+  aside { position: static; height: auto; }
+  .side-foot { position: static; margin-top: 12px; }
+  .nav { display: flex; overflow-x: auto; gap: 6px; }
+  .nav button { width: auto; white-space: nowrap; }
+}
+
+/* Tables */
+.toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: space-between; }
+.toolbar .left { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.toolbar input[type=search] { width: min(320px, 100%); }
+.table-wrap { overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { position: sticky; top: 0; background: var(--bg); color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; cursor: pointer; user-select: none; }
+th .arrow { opacity: .5; margin-left: 4px; }
+tbody tr { cursor: pointer; }
+tbody tr:hover { background: var(--accent-soft); }
+td.mono, .mono { font-family: var(--mono); font-size: 12px; }
+td.num { text-align: right; font-family: var(--mono); }
+.who { display: flex; align-items: center; gap: 10px; }
+.av { width: 30px; height: 30px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-weight: 700; font-size: 12px; flex: none; }
+.who .name { font-weight: 600; }
+.who .handle { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 999px; font-size: 12px; background: var(--bg); border: 1px solid var(--line); }
+.pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.pill.online::before { background: var(--green); }
+.pill.away::before { background: var(--amber); }
+.pill.online { color: var(--green); }
+.pill.away { color: var(--amber); }
+.feed { display: grid; gap: 0; }
+.feed-row { display: grid; grid-template-columns: 110px 1fr auto; gap: 12px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.feed-row:last-child { border-bottom: 0; }
+.tag { font-family: var(--mono); font-size: 11px; padding: 2px 7px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); }
+.tag.login { background: #dcfce7; color: #166534; }
+.tag.block { background: #fee2e2; color: #991b1b; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .tag.login { background: #052e16; color: #86efac; } :root:not([data-theme="light"]) .tag.block { background: #450a0a; color: #fca5a5; } }
+.bars { display: grid; gap: 8px; }
+.bar-row { display: grid; grid-template-columns: 1fr 48px; gap: 4px 10px; align-items: center; font-size: 13px; }
+.bar-row .track { grid-column: 1 / 3; height: 8px; background: var(--bg); border-radius: 99px; overflow: hidden; border: 1px solid var(--line); }
+.bar-row .fill { height: 100%; background: linear-gradient(90deg, #6366f1, #22d3ee); border-radius: 99px; }
+.bar-row .val { text-align: right; font-family: var(--mono); color: var(--muted); }
+.bar-row .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Map */
+.map { width: 100%; height: 320px; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: var(--bg); }
+.map-fallback { display: grid; gap: 6px; }
+
+/* Drawer */
+.scrim { position: fixed; inset: 0; background: rgba(2,6,23,.45); z-index: 40; }
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(460px, 100%); background: var(--panel); border-left: 1px solid var(--line); z-index: 41; overflow-y: auto; padding: 22px; box-shadow: -12px 0 40px rgba(0,0,0,.25); }
+.drawer h3 { margin: 0; font-size: 18px; }
+.drawer .close { float: right; }
+.kv { display: grid; grid-template-columns: 150px 1fr; gap: 8px 12px; margin-top: 16px; font-size: 13px; }
+.kv div:nth-child(odd) { color: var(--muted); }
+.kv div:nth-child(even) { font-family: var(--mono); font-size: 12px; word-break: break-word; }
+.note { color: var(--muted); font-size: 12px; margin-top: 18px; line-height: 1.5; }
+</style>
+</head>
+<body>
+
+<section id="lock">
+  <form class="lock-card" id="lock-form" autocomplete="off">
+    <h1>Jarvis DOM</h1>
+    <p>The admin database view of Jarvisbot. Enter the DOM key to open it.</p>
+    <div class="field"><label for="key">DOM key</label><input id="key" type="password" required autofocus></div>
+    <div class="error" id="lock-error"></div>
+    <button class="btn primary" type="submit" style="width:100%">Unlock</button>
+  </form>
+</section>
+
+<div id="app" class="hidden">
+  <aside>
+    <div class="brand"><span class="brand-mark">DOM</span> Jarvis DOM</div>
+    <nav class="nav" id="nav">
+      <button data-view="overview" class="on">Overview <span class="count" id="n-overview"></span></button>
+      <button data-view="users">Users <span class="count" id="n-users"></span></button>
+      <button data-view="logins">Sign-ins <span class="count" id="n-logins"></span></button>
+      <button data-view="activity">Activity <span class="count" id="n-activity"></span></button>
+      <button data-view="places">Places <span class="count" id="n-places"></span></button>
+    </nav>
+    <div class="side-foot">
+      Chat messages and status content are never shown here.<br>
+      <button class="btn small" id="theme" style="margin-top:10px">Theme</button>
+      <button class="btn small" id="lock-btn" style="margin-top:10px">Lock</button>
+    </div>
+  </aside>
+
+  <main>
+    <header class="top">
+      <div>
+        <h2 id="title">Overview</h2>
+        <div class="meta"><span class="live" id="live">Live</span><span id="updated">Loading…</span></div>
+      </div>
+      <div class="meta"><button class="btn small" id="refresh">Refresh now</button></div>
+    </header>
+
+    <div class="content">
+      <div class="error" id="load-error"></div>
+
+      <!-- Overview -->
+      <section class="section on" id="v-overview">
+        <div class="kpis" id="kpis"></div>
+        <div class="grid2">
+          <div class="card"><h3>Sign-ins, activity and people active</h3><div class="hint">Last 14 days, per day</div><div class="chart-box"><canvas id="c-trend"></canvas></div></div>
+          <div class="card"><h3>Online right now</h3><div class="hint">Refreshed every 15 seconds</div><div class="chart-box short"><canvas id="c-presence"></canvas></div></div>
+        </div>
+        <div class="grid3">
+          <div class="card"><h3>New people</h3><div class="hint">Accounts created, last 14 days</div><div class="chart-box short"><canvas id="c-signups"></canvas></div></div>
+          <div class="card"><h3>Activity mix</h3><div class="hint">Last 7 days</div><div class="chart-box short"><canvas id="c-mix"></canvas></div></div>
+          <div class="card"><h3>How people sign in</h3><div class="hint">Last 30 days</div><div class="chart-box short"><canvas id="c-methods"></canvas></div></div>
+        </div>
+        <div class="grid3">
+          <div class="card"><h3>Browsers</h3><div class="hint">From sign-ins, last 30 days</div><div class="chart-box short"><canvas id="c-browsers"></canvas></div></div>
+          <div class="card"><h3>Devices</h3><div class="hint">Operating systems, last 30 days</div><div class="chart-box short"><canvas id="c-systems"></canvas></div></div>
+          <div class="card"><h3>Online now</h3><div class="hint">People open in the app in the last 2 minutes</div><div id="live-list"></div></div>
+        </div>
+        <div class="grid2">
+          <div class="card"><h3>Recent activity</h3><div class="hint">Who did what, without any content</div><div id="feed-mini"></div></div>
+          <div class="card"><h3>Where people are</h3><div class="hint">Shared locations</div><div id="places-mini"></div></div>
+        </div>
+      </section>
+
+      <!-- Users -->
+      <section class="section" id="v-users">
+        <div class="toolbar">
+          <div class="left"><input type="search" id="search" placeholder="Search name, @username or place"><select id="filter"><option value="all">Everyone</option><option value="online">Online now</option><option value="away">Away</option><option value="offline">Offline</option><option value="sharing">Sharing location</option><option value="blocks">Has blocked someone</option></select></div>
+          <button class="btn small" id="export">Export CSV</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr id="user-head"></tr></thead>
+            <tbody id="user-body"></tbody>
+          </table>
+        </div>
+        <div class="note">Click a person for their full record. Counts only: no message text, status content or comments.</div>
+      </section>
+
+      <!-- Sign-ins -->
+      <section class="section" id="v-logins">
+        <div class="card" style="padding:0">
+          <div class="table-wrap" style="border:0;border-radius:14px">
+            <table>
+              <thead><tr><th>When</th><th>Name</th><th>@username</th><th>Method</th><th>Browser</th><th>System</th><th>IP address</th></tr></thead>
+              <tbody id="login-body"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="note">The 60 most recent sign-ins. A sign-in is recorded each time someone signs in or creates an account.</div>
+      </section>
+
+      <!-- Activity -->
+      <section class="section" id="v-activity">
+        <div class="grid2">
+          <div class="card"><h3>Activity feed</h3><div class="hint">Latest 60 events across the app</div><div id="feed-full"></div></div>
+          <div class="card"><h3>Activity mix</h3><div class="hint">Last 7 days</div><div class="chart-box"><canvas id="c-mix2"></canvas></div></div>
+        </div>
+        <div class="card"><h3>Daily activity</h3><div class="hint">Messages and statuses per day, with people active each day</div><div class="chart-box"><canvas id="c-daily"></canvas></div></div>
+      </section>
+
+      <!-- Places -->
+      <section class="section" id="v-places">
+        <div class="grid2">
+          <div class="card"><h3>Map</h3><div class="hint">Everyone who shares a location</div><div id="map-box"></div></div>
+          <div class="card"><h3>Top places</h3><div class="hint">By number of people who share</div><div id="places-bars"></div></div>
+        </div>
+        <div class="card" style="padding:0"><div class="table-wrap" style="border:0;border-radius:14px"><table><thead><tr><th>Name</th><th>@username</th><th>Place</th><th>Latitude</th><th>Longitude</th><th>Updated</th><th>Status</th></tr></thead><tbody id="place-body"></tbody></table></div></div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<div id="drawer-root"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const KEY_STORE = "jarvisdom.key";
+  let key = "";
+  let data = null;
+  let timer = 0;
+  let sortCol = "joined";
+  let sortDir = -1;
+  const charts = {};
+
+  // Safe element builder: text goes in as text, never as markup.
+  function h(tag, attrs, ...kids) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === false || v == null) continue;
+      if (k === "class") node.className = v;
+      else if (k === "text") node.textContent = v;
+      else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+      else node.setAttribute(k, v);
+    }
+    for (const kid of kids.flat()) {
+      if (kid == null || kid === false) continue;
+      node.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+    }
+    return node;
+  }
+  const fmt = (n) => (n == null ? "–" : Number(n).toLocaleString());
+  const initials = (name, user) => ((name || user || "?").trim()[0] || "?").toUpperCase();
+  function ago(iso) {
+    if (!iso) return "never";
+    const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+    if (s < 60) return "just now";
+    if (s < 3600) return Math.floor(s / 60) + " min ago";
+    if (s < 86400) return Math.floor(s / 3600) + " h ago";
+    if (s < 86400 * 30) return Math.floor(s / 86400) + " d ago";
+    return new Date(iso).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
+  }
+  const when = (iso) => (iso ? new Date(iso).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "–");
+  const shortDay = (iso) => new Date(iso).toLocaleDateString([], { day: "numeric", month: "short" });
+  const KIND = {
+    dm: "Direct message", group: "Group message", status: "Status posted", comment: "Status comment",
+    like: "Status like", friend_request: "Friend request", block: "Blocked someone", group_join: "Joined a group", login: "Signed in",
+  };
+  const KIND_NAMES = Object.keys(KIND);
+
+  async function api(path) {
+    const res = await fetch(path, { headers: { "X-DOM-Key": key }, cache: "no-store" });
+    if (res.status === 401) { lock("Wrong key."); throw new Error("Wrong key."); }
+    if (!res.ok) {
+      let detail = "Could not load (" + res.status + ").";
+      try { detail = (await res.json()).detail || detail; } catch (_) {}
+      throw new Error(detail);
+    }
+    return res.json();
+  }
+
+  // ---------- Lock ----------
+  function lock(message) {
+    key = "";
+    try { sessionStorage.removeItem(KEY_STORE); } catch (_) {}
+    clearInterval(timer);
+    $("app").classList.add("hidden");
+    $("lock").classList.remove("hidden");
+    $("lock-error").textContent = message || "";
+    $("key").value = "";
+    $("key").focus();
+  }
+  $("lock-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    key = $("key").value.trim();
+    $("lock-error").textContent = "";
+    try {
+      await load();
+      try { sessionStorage.setItem(KEY_STORE, key); } catch (_) {}
+      $("lock").classList.add("hidden");
+      $("app").classList.remove("hidden");
+      timer = setInterval(load, 15000);
+    } catch (err) {
+      key = "";
+      $("lock-error").textContent = err.message;
+    }
+  });
+  $("lock-btn").addEventListener("click", () => lock(""));
+
+  // ---------- Data ----------
+  async function load() {
+    try {
+      data = await api("/dom/api/snapshot");
+      $("load-error").textContent = "";
+      $("live").classList.remove("off");
+      $("live").textContent = "Live";
+      $("updated").textContent = "Updated " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      render();
+    } catch (err) {
+      if (!data) throw err;
+      $("live").classList.add("off");
+      $("live").textContent = "Offline";
+      $("load-error").textContent = err.message;
+    }
+  }
+  $("refresh").addEventListener("click", () => load().catch(() => {}));
+
+  // ---------- Navigation ----------
+  const TITLES = { overview: "Overview", users: "Users", logins: "Sign-ins", activity: "Activity", places: "Places" };
+  function show(view) {
+    document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("on", b.dataset.view === view));
+    document.querySelectorAll(".section").forEach((s) => s.classList.toggle("on", s.id === "v-" + view));
+    $("title").textContent = TITLES[view];
+    history.replaceState(null, "", "#" + view);
+    if (view === "overview" || view === "places") setTimeout(() => { Object.values(charts).forEach((c) => c.resize()); }, 30);
+  }
+  document.querySelectorAll("#nav button").forEach((b) => b.addEventListener("click", () => show(b.dataset.view)));
+
+  // ---------- Theme ----------
+  $("theme").addEventListener("click", () => {
+    const root = document.documentElement;
+    const dark = root.dataset.theme === "dark" || (!root.dataset.theme && matchMedia("(prefers-color-scheme: dark)").matches);
+    root.dataset.theme = dark ? "light" : "dark";
+    render();
+  });
+
+  // ---------- Charts ----------
+  function palette() {
+    const dark = document.documentElement.dataset.theme === "dark" || (!document.documentElement.dataset.theme && matchMedia("(prefers-color-scheme: dark)").matches);
+    return { grid: dark ? "#1e2a44" : "#e2e8f0", text: dark ? "#94a3b8" : "#64748b", dark };
+  }
+  const COLORS = ["#6366f1", "#22c55e", "#f59e0b", "#06b6d4", "#ec4899", "#8b5cf6", "#94a3b8", "#ef4444"];
+  function chart(id, config) {
+    if (charts[id]) { charts[id].destroy(); }
+    const p = palette();
+    config.options = Object.assign({ responsive: true, maintainAspectRatio: false, animation: { duration: 300 } }, config.options || {});
+    config.options.plugins = Object.assign({ legend: { labels: { color: p.text, boxWidth: 12, font: { size: 12 } } } }, config.options.plugins || {});
+    if (config.type !== "doughnut" && config.type !== "pie") {
+      config.options.scales = config.options.scales || {
+        x: { ticks: { color: p.text, maxRotation: 0, autoSkip: true }, grid: { color: p.grid } },
+        y: { beginAtZero: true, ticks: { color: p.text, precision: 0 }, grid: { color: p.grid } },
+      };
+    }
+    charts[id] = new Chart($(id), config);
+    return charts[id];
+  }
+  function donut(id, rows) {
+    const total = rows.reduce((a, r) => a + r.count, 0);
+    if (!total) return chart(id, { type: "doughnut", data: { labels: ["No data yet"], datasets: [{ data: [1], backgroundColor: ["#94a3b8"], borderWidth: 0 }] }, options: { plugins: { legend: { display: false }, tooltip: { enabled: false } } } });
+    return chart(id, {
+      type: "doughnut",
+      data: { labels: rows.map((r) => r.name), datasets: [{ data: rows.map((r) => r.count), backgroundColor: rows.map((_, i) => COLORS[i % COLORS.length]), borderWidth: 0 }] },
+      options: { cutout: "62%", plugins: { legend: { position: "right" } } },
+    });
+  }
+
+  // ---------- Render ----------
+  function render() {
+    if (!data) return;
+    const t = data.totals;
+    const p = data.presence;
+    $("n-users").textContent = fmt(t.accounts);
+    $("n-logins").textContent = fmt(t.logins_7d);
+    $("n-activity").textContent = fmt(t.messages_today + t.statuses_today);
+    $("n-places").textContent = fmt(t.sharing_location);
+    $("n-overview").textContent = fmt(p.online);
+
+    const kpis = [
+      ["Online now", p.online, "people open in the app", true],
+      ["Total people", t.accounts, `${fmt(t.new_7d)} new this week`],
+      ["Active today", t.active_today, "did anything today"],
+      ["Sign-ins today", t.logins_today, `${fmt(t.logins_7d)} in 7 days`],
+      ["Messages today", t.messages_today, "direct and group, counts only"],
+      ["Statuses today", t.statuses_today, "posted today"],
+      ["Groups", t.groups, `${fmt(t.friendships)} friendships`],
+      ["Devices", t.devices, "push-enabled phones"],
+      ["Sharing location", t.sharing_location, "people on the map"],
+      ["Blocks", t.blocks, "blocks in place"],
+    ];
+    $("kpis").replaceChildren(...kpis.map(([label, value, sub]) => h("div", { class: "kpi" },
+      h("div", { class: "label", text: label }), h("div", { class: "value", text: fmt(value) }), h("div", { class: "sub", text: sub }))));
+
+    const days = data.series.days.map(shortDay);
+    chart("c-trend", {
+      type: "line",
+      data: { labels: days, datasets: [
+        { label: "Sign-ins", data: data.series.logins, borderColor: "#6366f1", backgroundColor: "rgba(99,102,241,.15)", fill: true, tension: .35 },
+        { label: "Activity", data: data.series.activity, borderColor: "#22c55e", backgroundColor: "rgba(34,197,94,.10)", fill: true, tension: .35 },
+        { label: "People active", data: data.series.active_people, borderColor: "#f59e0b", tension: .35, borderDash: [5, 4] },
+      ] },
+    });
+    chart("c-signups", { type: "bar", data: { labels: days, datasets: [{ label: "New people", data: data.series.signups, backgroundColor: "#6366f1", borderRadius: 6 }] }, options: { plugins: { legend: { display: false } } } });
+    donut("c-presence", [{ name: "Online", count: p.online }, { name: "Away (under 1 h)", count: p.away }, { name: "Offline", count: p.offline }]);
+    const mixRows = KIND_NAMES.filter((k) => k !== "login").map((k) => ({ name: KIND[k], count: data.mix_7d[k] || 0 })).filter((r) => r.count);
+    donut("c-mix", mixRows);
+    donut("c-methods", data.methods.map((m) => ({ name: m.name === "google" ? "Google" : m.name === "signup" ? "Created account" : m.name === "password" ? "Password" : m.name, count: m.count })));
+    donut("c-browsers", data.browsers);
+    donut("c-systems", data.systems);
+    donut("c-mix2", mixRows);
+    chart("c-daily", {
+      type: "bar",
+      data: { labels: days, datasets: [
+        { label: "Messages and statuses", data: data.series.activity, backgroundColor: "#6366f1", borderRadius: 6 },
+        { label: "Sign-ins", data: data.series.logins, backgroundColor: "#22c55e", borderRadius: 6 },
+        { label: "People active", data: data.series.active_people, backgroundColor: "#f59e0b", borderRadius: 6 },
+      ] },
+    });
+
+    renderLiveList();
+    renderFeed($("feed-mini"), data.feed.slice(0, 8));
+    renderPlacesMini();
+    renderUsers();
+    renderLogins();
+    renderFeed($("feed-full"), data.feed);
+    renderPlaces();
+    renderMap();
+  }
+
+  function renderLiveList() {
+    const online = data.users.filter((u) => u.online);
+    $("live-list").replaceChildren(...(online.length ? online.slice(0, 8).map((u) => personRow(u, u.place || "No place shared")) : [h("div", { class: "empty", text: "Nobody is online right now." })]));
+  }
+  function personRow(u, sub) {
+    const row = h("div", { class: "feed-row", style: "grid-template-columns: 34px 1fr auto;" },
+      h("div", { class: "av", text: initials(u.name, u.username) }),
+      h("div", {}, h("div", { class: "name", text: u.name || u.username, style: "font-weight:600" }), h("div", { class: "mono", style: "color:var(--muted)", text: "@" + u.username + " · " + sub })),
+      h("span", { class: "pill " + (u.online ? "online" : "") , text: u.online ? "Online" : ago(u.last_seen) }));
+    row.addEventListener("click", () => openDrawer(u.username));
+    row.style.cursor = "pointer";
+    return row;
+  }
+  function renderFeed(node, items) {
+    if (!items.length) { node.replaceChildren(h("div", { class: "empty", text: "No activity yet." })); return; }
+    node.replaceChildren(h("div", { class: "feed" }, ...items.map((e) => h("div", { class: "feed-row" },
+      h("span", { class: "mono", style: "color:var(--muted)", text: when(e.at) }),
+      h("div", {}, h("span", { class: "tag " + e.kind, text: KIND[e.kind] || e.kind }), " ", h("strong", { text: e.name || e.username }), h("span", { class: "mono", style: "color:var(--muted)", text: "  @" + e.username })),
+      h("span", { class: "mono", style: "color:var(--muted);font-size:12px", text: ago(e.at) })))));
+  }
+  function renderPlacesMini() {
+    const bars = data.places;
+    if (!bars.length) { $("places-mini").replaceChildren(h("div", { class: "empty", text: "No places shared yet." })); return; }
+    const max = Math.max(...bars.map((b) => b.count), 1);
+    $("places-mini").replaceChildren(h("div", { class: "bars" }, ...bars.slice(0, 6).map((b) => barRow(b.name, b.count, max))));
+  }
+  function barRow(label, count, max) {
+    return h("div", { class: "bar-row" },
+      h("span", { class: "label", text: label, title: label }), h("span", { class: "val", text: fmt(count) }),
+      h("div", { class: "track" }, h("div", { class: "fill", style: `width:${Math.max(4, (count / max) * 100)}%` })));
+  }
+
+  // Users table
+  const COLS = [
+    ["name", "Person"], ["online", "Status"], ["joined", "Joined"], ["last_login", "Last sign-in"], ["last_seen", "Last seen"],
+    ["logins", "Sign-ins"], ["messages", "Messages"], ["statuses", "Statuses"], ["friends", "Friends"], ["groups", "Groups"],
+    ["blocks", "Blocked"], ["devices", "Devices"], ["place", "Place"],
+  ];
+  function statusOf(u) {
+    if (u.online) return "online";
+    if (u.last_seen && Date.now() - new Date(u.last_seen).getTime() < 3600000) return "away";
+    return "offline";
+  }
+  function renderUsers() {
+    $("user-head").replaceChildren(...COLS.map(([col, label]) => {
+      const arrow = sortCol === col ? (sortDir > 0 ? "▲" : "▼") : "↕";
+      const th = h("th", {}, label, h("span", { class: "arrow", text: arrow }));
+      th.addEventListener("click", () => { sortDir = sortCol === col ? -sortDir : -1; sortCol = col; renderUsers(); });
+      return th;
+    }));
+    const q = $("search").value.trim().toLowerCase();
+    const f = $("filter").value;
+    let rows = data.users.filter((u) => {
+      if (q && !`${u.name} ${u.username} ${u.place}`.toLowerCase().includes(q)) return false;
+      if (f === "online") return u.online;
+      if (f === "away") return statusOf(u) === "away";
+      if (f === "offline") return statusOf(u) === "offline";
+      if (f === "sharing") return u.sharing;
+      if (f === "blocks") return u.blocks > 0;
+      return true;
+    });
+    const val = (u) => {
+      if (sortCol === "name") return (u.name || u.username).toLowerCase();
+      if (sortCol === "online") return u.online ? 2 : statusOf(u) === "away" ? 1 : 0;
+      if (sortCol === "place") return (u.place || "").toLowerCase();
+      if (["joined", "last_login", "last_seen"].includes(sortCol)) return u[sortCol] ? new Date(u[sortCol]).getTime() : 0;
+      return u[sortCol] ?? 0;
+    };
+    rows = rows.slice().sort((a, b) => { const x = val(a), y = val(b); return x < y ? -sortDir : x > y ? sortDir : 0; });
+    if (!rows.length) { $("user-body").replaceChildren(h("tr", {}, h("td", { colspan: COLS.length, class: "empty", text: "No people match." }))); return; }
+    $("user-body").replaceChildren(...rows.map((u) => {
+      const st = statusOf(u);
+      const tr = h("tr", {},
+        h("td", {}, h("div", { class: "who" }, h("div", { class: "av", text: initials(u.name, u.username) }), h("div", {}, h("div", { class: "name", text: u.name || u.username }), h("div", { class: "handle", text: "@" + u.username })))),
+        h("td", {}, h("span", { class: "pill " + st, text: st === "online" ? "Online" : st === "away" ? "Away" : "Offline" })),
+        h("td", { class: "mono", text: when(u.joined) }),
+        h("td", { class: "mono", text: ago(u.last_login) }),
+        h("td", { class: "mono", text: ago(u.last_seen) }),
+        h("td", { class: "num", text: fmt(u.logins) }),
+        h("td", { class: "num", text: fmt(u.messages) }),
+        h("td", { class: "num", text: fmt(u.statuses) }),
+        h("td", { class: "num", text: fmt(u.friends) }),
+        h("td", { class: "num", text: fmt(u.groups) }),
+        h("td", { class: "num", text: fmt(u.blocks) }),
+        h("td", { class: "num", text: fmt(u.devices) }),
+        h("td", { class: "mono", text: u.place || (u.sharing ? "–" : "not shared"), title: u.place || "" }));
+      tr.addEventListener("click", () => openDrawer(u.username));
+      return tr;
+    }));
+  }
+  $("search").addEventListener("input", () => data && renderUsers());
+  $("filter").addEventListener("change", () => data && renderUsers());
+  $("export").addEventListener("click", () => {
+    const cols = ["username", "name", "joined", "last_login", "last_seen", "logins", "messages", "statuses", "friends", "groups", "blocks", "devices", "place"];
+    const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const csv = [cols.join(",")].concat(data.users.map((u) => cols.map((c) => esc(u[c])).join(","))).join("\n");
+    const a = h("a", { href: URL.createObjectURL(new Blob([csv], { type: "text/csv" })), download: "jarvis-dom-people.csv" });
+    document.body.append(a); a.click(); a.remove();
+  });
+
+  // Sign-ins
+  function renderLogins() {
+    $("login-body").replaceChildren(...(data.logins.length ? data.logins.map((l) => h("tr", {},
+      h("td", { class: "mono", text: when(l.at) }),
+      h("td", { text: l.name }),
+      h("td", { class: "mono", text: "@" + l.username }),
+      h("td", {}, h("span", { class: "tag", text: l.via === "google" ? "Google" : l.via === "signup" ? "New account" : "Password" })),
+      h("td", { text: l.browser }),
+      h("td", { text: l.system }),
+      h("td", { class: "mono", text: l.ip || "–" }))) : [h("tr", {}, h("td", { colspan: 7, class: "empty", text: "No sign-ins yet." }))]));
+  }
+
+  // Places
+  function renderPlaces() {
+    const bars = data.places;
+    $("places-bars").replaceChildren(...(bars.length ? [h("div", { class: "bars" }, ...bars.map((b) => barRow(b.name, b.count, Math.max(...bars.map((x) => x.count)))))] : [h("div", { class: "empty", text: "No places shared yet." })]));
+    $("place-body").replaceChildren(...(data.map_points.length ? data.map_points.map((m) => h("tr", {},
+      h("td", { text: m.name || m.username }), h("td", { class: "mono", text: "@" + m.username }), h("td", { text: m.label || "–" }),
+      h("td", { class: "num", text: m.lat.toFixed(5) }), h("td", { class: "num", text: m.lng.toFixed(5) }),
+      h("td", { class: "mono", text: ago(m.updated_at) }),
+      h("td", {}, h("span", { class: "pill " + (m.online ? "online" : ""), text: m.online ? "Online" : "Offline" })))) : [h("tr", {}, h("td", { colspan: 7, class: "empty", text: "Nobody is sharing a location." }))]));
+  }
+
+  // Map: Google Maps when a key is set on the server, otherwise a simple list.
+  let mapsPromise = null;
+  function loadMaps() {
+    if (!mapsPromise) {
+      mapsPromise = fetch("/maps/config", { cache: "no-store" }).then((r) => r.json()).then((cfg) => {
+        if (!cfg.key) return null;
+        if (window.google && window.google.maps) return window.google.maps;
+        return new Promise((resolve, reject) => {
+          const cb = "domMaps" + Date.now();
+          window[cb] = () => resolve(window.google.maps);
+          const s = document.createElement("script");
+          s.src = "https://maps.googleapis.com/maps/api/js?key=" + encodeURIComponent(cfg.key) + "&callback=" + cb;
+          s.async = true;
+          s.onerror = () => { mapsPromise = null; reject(new Error("Map could not load.")); };
+          document.head.append(s);
+        });
+      }).catch(() => { mapsPromise = null; return null; });
+    }
+    return mapsPromise;
+  }
+  let mapDrawn = "";
+  function renderMap() {
+    const sig = JSON.stringify(data.map_points.map((m) => [m.username, m.lat, m.lng, m.online]));
+    if (sig === mapDrawn) return;
+    mapDrawn = sig;
+    const box = $("map-box");
+    if (!data.map_points.length) { box.replaceChildren(h("div", { class: "empty", text: "Nobody is sharing a location yet." })); return; }
+    loadMaps().then((gmaps) => {
+      if (!gmaps) {
+        box.replaceChildren(h("div", { class: "map-fallback" },
+          h("div", { class: "empty", text: "Map view needs GOOGLE_MAPS_API_KEY. Showing the list instead." }),
+          ...data.map_points.slice(0, 12).map((m) => h("div", { class: "mono", text: `${m.name || m.username}  ${m.lat.toFixed(4)}, ${m.lng.toFixed(4)}` }))));
+        return;
+      }
+      const div = h("div", { class: "map" });
+      box.replaceChildren(div);
+      const map = new gmaps.Map(div, { center: { lat: data.map_points[0].lat, lng: data.map_points[0].lng }, zoom: 4, disableDefaultUI: true, zoomControl: true, styles: palette().dark ? [{ elementType: "geometry", stylers: [{ color: "#111a2e" }] }] : [] });
+      const bounds = new gmaps.LatLngBounds();
+      data.map_points.forEach((m) => {
+        const pos = { lat: m.lat, lng: m.lng };
+        bounds.extend(pos);
+        const marker = new gmaps.Marker({ map, position: pos, title: (m.name || m.username) + (m.label ? " · " + m.label : ""), icon: { path: gmaps.SymbolPath.CIRCLE, scale: 7, fillColor: m.online ? "#22c55e" : "#6366f1", fillOpacity: 1, strokeColor: "#fff", strokeWeight: 2 } });
+        marker.addListener("click", () => openDrawer(m.username));
+      });
+      if (data.map_points.length > 1) map.fitBounds(bounds); else { map.setCenter(bounds.getCenter()); map.setZoom(12); }
+    });
+  }
+
+  // Drawer: one person's full record, with no content.
+  function openDrawer(username) {
+    const u = data.users.find((x) => x.username === username);
+    if (!u) return;
+    const st = statusOf(u);
+    const rows = [
+      ["Name", u.name || "–"], ["Username", "@" + u.username], ["Account ID", u.id], ["Status", st === "online" ? "Online now" : st === "away" ? "Away (seen under an hour ago)" : "Offline"],
+      ["Joined", when(u.joined)], ["Last sign-in", when(u.last_login)], ["Sign-ins (all time)", fmt(u.logins)],
+      ["Last seen in app", when(u.last_seen)], ["Messages sent", fmt(u.messages)], ["Statuses posted", fmt(u.statuses)],
+      ["Friends", fmt(u.friends)], ["Groups", fmt(u.groups)], ["People blocked", fmt(u.blocks)], ["Phones with notifications", fmt(u.devices)],
+      ["Shares location", u.sharing ? "Yes" : "No"], ["Place", u.place || "–"],
+      ["Coordinates", u.lat != null ? `${u.lat.toFixed(5)}, ${u.lng.toFixed(5)}` : "–"], ["Location updated", when(u.location_at)],
+    ];
+    const kv = h("div", { class: "kv" }, ...rows.flatMap(([k, v]) => [h("div", { text: k }), h("div", { text: String(v) })]));
+    const close = () => { $("drawer-root").replaceChildren(); };
+    const drawer = h("div", { class: "drawer", role: "dialog", "aria-label": "Person" },
+      h("button", { class: "btn small close", onclick: close, text: "Close" }),
+      h("div", { class: "who", style: "margin-top:6px" }, h("div", { class: "av", style: "width:44px;height:44px;font-size:16px", text: initials(u.name, u.username) }),
+        h("div", {}, h("h3", { text: u.name || u.username }), h("div", { class: "handle mono", text: "@" + u.username }))),
+      kv,
+      h("div", { class: "note", text: "Private chat content is never shown here." }));
+    const scrim = h("div", { class: "scrim", onclick: close });
+    $("drawer-root").replaceChildren(scrim, drawer);
+  }
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape") $("drawer-root").replaceChildren(); });
+
+  // ---------- Start ----------
+  show((location.hash || "#overview").slice(1) in TITLES ? location.hash.slice(1) : "overview");
+  let saved = "";
+  try { saved = sessionStorage.getItem(KEY_STORE) || ""; } catch (_) {}
+  if (saved) {
+    key = saved;
+    load().then(() => {
+      $("lock").classList.add("hidden");
+      $("app").classList.remove("hidden");
+      timer = setInterval(load, 15000);
+    }).catch(() => lock(""));
+  } else {
+    $("key").focus();
+  }
+})();
+</script>
+</body>
+</html>

@@ -245,3 +245,6 @@ def _create_tables(conn) -> None:
         " created_at TIMESTAMPTZ NOT NULL DEFAULT now(),"
         " PRIMARY KEY (blocker_id, blocked_id))"
     )
+    conn.execute("ALTER TABLE sessions ADD COLUMN IF NOT EXISTS ip TEXT")
+    conn.execute("ALTER TABLE sessions ADD COLUMN IF NOT EXISTS user_agent TEXT")
+    conn.execute("ALTER TABLE sessions ADD COLUMN IF NOT EXISTS via TEXT")

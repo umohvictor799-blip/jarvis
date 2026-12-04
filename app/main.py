@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app import accounts, chat_log, db, engage, groq_client, groups, media, memory, presence, push, social, tts
+from app import accounts, chat_log, db, dom, engage, groq_client, groups, media, memory, presence, push, social, tts
 from app.config import GOOGLE_CLIENT_ID, GROQ_API_KEY, GROQ_VISION_MODEL, OLLAMA_URL, SYSTEM_PROMPT
 from app.groq_client import GroqError
 from app.llm import LLMError, backend_name, generate
@@ -203,7 +203,7 @@ def chat_endpoint(request: ChatRequest, authorization: str | None = Header(defau
 
 
 @app.post("/auth/signup")
-def sign_up(request: AuthRequest) -> dict:
+def sign_up(request: AuthRequest, http: Request) -> dict:
     if not db.enabled():
         raise HTTPException(status_code=503, detail="Accounts are not set up yet. The database is missing.")
     try:
@@ -212,11 +212,12 @@ def sign_up(request: AuthRequest) -> dict:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Accounts could not be created right now.") from exc
+    dom.record_session(token, http, "signup")
     return {"account": account, "token": token}
 
 
 @app.post("/auth/signin")
-def sign_in(request: AuthRequest) -> dict:
+def sign_in(request: AuthRequest, http: Request) -> dict:
     if not db.enabled():
         raise HTTPException(status_code=503, detail="Accounts are not set up yet. The database is missing.")
     try:
@@ -225,6 +226,7 @@ def sign_in(request: AuthRequest) -> dict:
         raise HTTPException(status_code=401, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Sign-in is not available right now.") from exc
+    dom.record_session(token, http, "password")
     return {"account": account, "token": token}
 
 
@@ -239,7 +241,7 @@ def auth_config() -> dict:
 
 
 @app.post("/auth/google")
-def sign_in_with_google(request: GoogleRequest) -> dict:
+def sign_in_with_google(request: GoogleRequest, http: Request) -> dict:
     if not db.enabled():
         raise HTTPException(status_code=503, detail="Accounts are not set up yet. The database is missing.")
     try:
@@ -248,7 +250,22 @@ def sign_in_with_google(request: GoogleRequest) -> dict:
         raise HTTPException(status_code=401, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Google sign-in is not available right now.") from exc
+    dom.record_session(token, http, "google")
     return {"account": account, "token": token}
+
+
+@app.get("/dom")
+def jarvis_dom_page() -> FileResponse:
+    return FileResponse(STATIC_DIR / "dom.html")
+
+
+@app.get("/dom/api/snapshot")
+def jarvis_dom_snapshot(x_dom_key: str | None = Header(default=None)) -> dict:
+    dom.check_key(x_dom_key)
+    try:
+        return dom.snapshot()
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Jarvis DOM could not read the database right now.") from exc
 
 
 @app.get("/auth/me")
