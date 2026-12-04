@@ -38,11 +38,19 @@ def check_key(given: str | None) -> None:
         raise HTTPException(status_code=401, detail="Wrong key.")
 
 
-def _place_from_headers(http) -> tuple[str, str, str]:
-    """City, region and country from the headers Vercel adds for each request. Empty when absent."""
+def _place_from_headers(http) -> tuple[str, str, str, float | None, float | None]:
+    """City, region, country and the approximate coordinates Vercel adds to each request. Empty or None when absent.
+
+    IP locations are approximate: usually the city centre, often tens of kilometres from the person."""
     def header(name: str) -> str:
         return urllib.parse.unquote((http.headers.get(name) or "").strip())[:80]
-    return header("x-vercel-ip-city"), header("x-vercel-ip-country-region"), header("x-vercel-ip-country")
+    def number(name: str) -> float | None:
+        try:
+            return float(header(name))
+        except ValueError:
+            return None
+    return (header("x-vercel-ip-city"), header("x-vercel-ip-country-region"), header("x-vercel-ip-country"),
+            number("x-vercel-ip-latitude"), number("x-vercel-ip-longitude"))
 
 
 def record_session(token: str, http, via: str) -> None:
@@ -51,12 +59,12 @@ def record_session(token: str, http, via: str) -> None:
         forwarded = (http.headers.get("x-forwarded-for") or "").split(",")[0].strip()
         ip = (forwarded or (http.client.host if http.client else "") or "")[:64]
         agent = (http.headers.get("user-agent") or "")[:300]
-        city, region, country = _place_from_headers(http)
+        city, region, country, lat, lng = _place_from_headers(http)
         with db.connect() as conn:
             conn.execute(
-                "UPDATE sessions SET ip = %s, user_agent = %s, via = %s, city = %s, region = %s, country = %s"
-                " WHERE token_hash = %s",
-                (ip, agent, via, city, region, country, accounts._token_hash(token)),
+                "UPDATE sessions SET ip = %s, user_agent = %s, via = %s, city = %s, region = %s, country = %s,"
+                " lat = %s, lng = %s WHERE token_hash = %s",
+                (ip, agent, via, city, region, country, lat, lng, accounts._token_hash(token)),
             )
     except Exception:
         return
@@ -231,6 +239,16 @@ def snapshot() -> dict:
                 GROUP BY city, country ORDER BY 3 DESC LIMIT 12
             """)
         ]
+        # One approximate point per city (the average of its sign-ins' coordinates). IP locations are never exact.
+        sign_in_points = [
+            {"label": ", ".join(p for p in (r[0], r[1]) if p) or "Unknown", "lat": float(r[2]), "lng": float(r[3]),
+             "count": int(r[4])}
+            for r in _rows(conn, """
+                SELECT city, country, avg(lat), avg(lng), count(*) FROM sessions
+                WHERE created_at > now() - interval '30 days' AND lat IS NOT NULL AND lng IS NOT NULL
+                GROUP BY city, country ORDER BY 5 DESC LIMIT 200
+            """)
+        ]
 
         feed = [
             {"at": _iso(r[0]), "kind": r[1], "username": r[2], "name": r[3]}
@@ -254,5 +272,6 @@ def snapshot() -> dict:
         "users": users,
         "logins": logins,
         "sign_in_places": sign_in_places,
+        "sign_in_points": sign_in_points,
         "feed": feed,
     }

@@ -251,3 +251,5 @@ def _create_tables(conn) -> None:
     conn.execute("ALTER TABLE sessions ADD COLUMN IF NOT EXISTS city TEXT")
     conn.execute("ALTER TABLE sessions ADD COLUMN IF NOT EXISTS region TEXT")
     conn.execute("ALTER TABLE sessions ADD COLUMN IF NOT EXISTS country TEXT")
+    conn.execute("ALTER TABLE sessions ADD COLUMN IF NOT EXISTS lat DOUBLE PRECISION")
+    conn.execute("ALTER TABLE sessions ADD COLUMN IF NOT EXISTS lng DOUBLE PRECISION")

@@ -277,7 +277,7 @@ td.num { text-align: right; font-family: var(--mono); }
       <!-- Places -->
       <section class="section" id="v-places">
         <div class="grid2">
-          <div class="card"><h3>Map</h3><div class="hint">Everyone who shares a location</div><div id="map-box"></div></div>
+          <div class="card"><h3>Map</h3><div class="hint">Filled dots: people who chose to share a location. Amber rings: approximate sign-in places from IP addresses (city centre, not exact)</div><div id="map-box"></div></div>
           <div class="card"><h3>Top places</h3><div class="hint">By number of people who share</div><div class="chart-box"><canvas id="c-places"></canvas></div></div>
         </div>
         <div class="grid2">
@@ -743,30 +743,42 @@ td.num { text-align: right; font-family: var(--mono); }
     return mapsPromise;
   }
   let mapDrawn = "";
+  // Two kinds of pin, kept apart on purpose:
+  //  - shared locations (the person chose to share): filled dot, green when online, indigo otherwise.
+  //  - sign-in places (from the IP address, approximate city centre): hollow amber ring with the sign-in count.
   function renderMap() {
-    const sig = JSON.stringify(data.map_points.map((m) => [m.username, m.lat, m.lng, m.online]));
+    const points = data.sign_in_points || [];
+    const sig = JSON.stringify([data.map_points.map((m) => [m.username, m.lat, m.lng, m.online]), points.map((s) => [s.label, s.lat, s.lng, s.count])]);
     if (sig === mapDrawn) return;
     mapDrawn = sig;
     const box = $("map-box");
-    if (!data.map_points.length) { box.replaceChildren(h("div", { class: "empty", text: "Nobody is sharing a location yet." })); return; }
+    if (!data.map_points.length && !points.length) { box.replaceChildren(h("div", { class: "empty", text: "No locations yet." })); return; }
     loadMaps().then((gmaps) => {
       if (!gmaps) {
         box.replaceChildren(h("div", { class: "map-fallback" },
           h("div", { class: "empty", text: "Map view needs GOOGLE_MAPS_API_KEY. Showing the list instead." }),
-          ...data.map_points.slice(0, 12).map((m) => h("div", { class: "mono", text: `${m.name || m.username}  ${m.lat.toFixed(4)}, ${m.lng.toFixed(4)}` }))));
+          ...data.map_points.slice(0, 12).map((m) => h("div", { class: "mono", text: `Shared: ${m.name || m.username}  ${m.lat.toFixed(4)}, ${m.lng.toFixed(4)}` })),
+          ...points.slice(0, 12).map((s) => h("div", { class: "mono", text: `Sign-in (approximate): ${s.label}, ${s.count} sign-in${s.count === 1 ? "" : "s"}` }))));
         return;
       }
       const div = h("div", { class: "map" });
       box.replaceChildren(div);
-      const map = new gmaps.Map(div, { center: { lat: data.map_points[0].lat, lng: data.map_points[0].lng }, zoom: 4, disableDefaultUI: true, zoomControl: true, styles: palette().dark ? [{ elementType: "geometry", stylers: [{ color: "#111a2e" }] }] : [] });
+      const first = data.map_points[0] || points[0];
+      const map = new gmaps.Map(div, { center: { lat: first.lat, lng: first.lng }, zoom: 3, disableDefaultUI: true, zoomControl: true, styles: palette().dark ? [{ elementType: "geometry", stylers: [{ color: "#111a2e" }] }] : [] });
       const bounds = new gmaps.LatLngBounds();
+      let count = 0;
       data.map_points.forEach((m) => {
         const pos = { lat: m.lat, lng: m.lng };
-        bounds.extend(pos);
+        bounds.extend(pos); count += 1;
         const marker = new gmaps.Marker({ map, position: pos, title: (m.name || m.username) + (m.label ? " · " + m.label : ""), icon: { path: gmaps.SymbolPath.CIRCLE, scale: 7, fillColor: m.online ? "#22c55e" : "#6366f1", fillOpacity: 1, strokeColor: "#fff", strokeWeight: 2 } });
         marker.addListener("click", () => openDrawer(m.username));
       });
-      if (data.map_points.length > 1) map.fitBounds(bounds); else { map.setCenter(bounds.getCenter()); map.setZoom(12); }
+      points.forEach((s) => {
+        const pos = { lat: s.lat, lng: s.lng };
+        bounds.extend(pos); count += 1;
+        const marker = new gmaps.Marker({ map, position: pos, title: `${s.label} (approximate, ${s.count} sign-in${s.count === 1 ? "" : "s"})`, icon: { path: gmaps.SymbolPath.CIRCLE, scale: 11, fillOpacity: 0, strokeColor: "#f59e0b", strokeWeight: 3 } });
+      });
+      if (count > 1) map.fitBounds(bounds); else { map.setCenter(bounds.getCenter()); map.setZoom(12); }
     });
   }
 
