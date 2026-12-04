@@ -265,6 +265,7 @@
       nameInput,
       nameSave,
       status,
+      locationBlock(),
       fileInput,
     );
     paintPreview();
@@ -398,7 +399,7 @@
 
   function userRow(user, actions) {
     return el("div", { class: "soc-row-user" }, [
-      tapToView(ringAvatar(avatarEl(user.avatar, displayName(user), 44), user.username), user),
+      presenceAvatar(tapToView(ringAvatar(avatarEl(user.avatar, displayName(user), 44), user.username), user), user),
       el("div", { class: "soc-meta" }, [
         el("div", { class: "soc-name", text: displayName(user) }),
         el("div", { class: "soc-handle", text: "@" + user.username }),
@@ -554,16 +555,18 @@
       body = el("span", { class: "text", text: msg.text });
     }
     const pick = (emoji) => opts.react(msg, emoji);
-    const ticks = msg.mine
+    const mine = msg.kind === "bot" ? false : !!msg.mine;
+    const ticks = mine
       ? el("span", { class: msg.pending ? "ticks pending" : msg.read ? "ticks read" : "ticks", text: msg.pending ? "✓" : msg.read ? "✓✓" : "✓" })
       : null;
     const bubble = el("div", { class: "bubble" }, [
-      opts.showSender && !msg.mine ? el("div", { class: "soc-sender", text: msg.sender }) : null,
+      msg.kind === "bot" ? el("div", { class: "soc-sender", text: "Jarvis" })
+        : opts.showSender && !mine ? el("div", { class: "soc-sender", text: msg.sender }) : null,
       body,
       reactionChips(msg, pick),
       el("div", { class: "footer" }, [el("span", { text: timeOf(msg.at) }), ticks]),
     ].filter(Boolean));
-    const row = el("div", { class: "msg-row " + (msg.mine ? "out" : "in") + (msg.pending ? " pending" : "") }, [bubble]);
+    const row = el("div", { class: "msg-row " + (mine ? "out" : "in") + (msg.pending ? " pending" : "") }, [bubble]);
     holdToReact(row, bubble, msg, pick);
     return row;
   }
@@ -785,9 +788,10 @@
     const nameEl = el("div", { class: "name", text: displayName(user) });
     const handleEl = el("div", { class: "status", text: "@" + user.username });
     const menuBtn = el("button", { class: "icon-btn", type: "button", "aria-label": "Edit contact name", title: "Edit contact name", text: "⋮" });
+    const avatarBox = presenceAvatar(tapToView(ringAvatar(avatarEl(user.avatar, displayName(user), 38), user.username), user), user);
     const header = el("header", { class: "chat-header" }, [
       back,
-      tapToView(ringAvatar(avatarEl(user.avatar, displayName(user), 38), user.username), user),
+      avatarBox,
       el("div", { class: "chat-title" }, [nameEl, handleEl]),
       menuBtn,
     ]);
@@ -814,6 +818,14 @@
         renderConvos();
       },
     });
+    const sendPlain = engine.sendNow;
+    engine.sendNow = async (kind, content) => {
+      const ok = await sendPlain(kind, content);
+      if (ok && kind === "text" && JARVIS_CALL.test(content)) askJarvis(engine, error, user, content);
+      return ok;
+    };
+    const refreshHeader = () => paintHeader(user, avatarBox, handleEl);
+    refreshHeader();
     const voice = wireComposer(parts, engine, error);
     back.addEventListener("click", closeDm);
     menuBtn.addEventListener("click", () => editContact(user, (name) => { nameEl.textContent = name; }));
@@ -826,7 +838,7 @@
       list.scrollTop = list.scrollHeight;
     }
     engine.refresh();
-    dm.timer = setInterval(() => engine.refresh(), CHAT_POLL_MS);
+    dm.timer = setInterval(() => { engine.refresh(); refreshHeader(); }, CHAT_POLL_MS);
     parts.input.focus();
   }
 
@@ -1069,6 +1081,7 @@
   function lineFor(friend, last) {
     const name = displayName(friend);
     if (last.kind === "added") return last.mine ? `You added ${name}` : `${name} added you`;
+    if (last.kind === "bot") return "Jarvis: " + last.text;
     if (last.kind === "voice") return (last.mine ? "You: " : "") + "Voice note";
     if (last.kind === "image") return (last.mine ? "You: " : "") + "Photo";
     if (last.kind === "video") return (last.mine ? "You: " : "") + "Video";
@@ -1088,7 +1101,7 @@
     const unread = friend.unread || 0;
     const badge = unread > 0 ? el("span", { class: "soc-badge", text: unread > 99 ? "99+" : String(unread) }) : null;
     const row = el("button", { class: "soc-convo" + (unread > 0 ? " unseen" : ""), type: "button", "data-search": `${displayName(friend)} ${friend.username}`.toLowerCase() }, [
-      tapToView(ringAvatar(avatarEl(friend.avatar, displayName(friend), 56), friend.username), friend),
+      presenceAvatar(tapToView(ringAvatar(avatarEl(friend.avatar, displayName(friend), 56), friend.username), friend), friend),
       el("div", { class: "soc-convo-body" }, [
         el("div", { class: "soc-convo-top" }, [
           el("span", { class: "soc-convo-name", text: displayName(friend) }),
@@ -2177,6 +2190,194 @@
     refreshGroups();
   }
 
+  // ---------- Online dot, shared locations, the map and @Jarvis in a chat ----------
+  const PING_MS = 45000;
+  const JARVIS_CALL = /@jarvis\b/i;
+  let mapsPromise = null;
+  let sharingNow = false; // am I sharing my location right now
+  let myLabel = "";
+
+  // The person's picture with a green dot when they are online.
+  function presenceAvatar(node, person) {
+    const box = el("span", { class: "soc-presence" }, [node]);
+    if (person && person.online) box.append(el("span", { class: "soc-dot", title: "Online" }));
+    return box;
+  }
+
+  function placeLine(person) {
+    const place = person && person.location;
+    if (!place) return "";
+    return place.label || `${place.lat.toFixed(3)}, ${place.lng.toFixed(3)}`;
+  }
+
+  // Keeps the chat header's dot and location line in step with the latest friends list.
+  function paintHeader(user, avatarBox, handleEl) {
+    const fresh = convos.find((f) => f.username === user.username) || user;
+    const dot = avatarBox.querySelector(".soc-dot");
+    if (fresh.online && !dot) avatarBox.append(el("span", { class: "soc-dot", title: "Online" }));
+    if (!fresh.online && dot) dot.remove();
+    const place = placeLine(fresh);
+    handleEl.textContent = place ? `@${user.username} · ${place}` : "@" + user.username;
+    handleEl.classList.toggle("tappable", !!place);
+    handleEl.onclick = place ? () => openMap(user.username) : null;
+  }
+
+  function pingPresence() {
+    if (!session()) return;
+    api("/presence/ping", { method: "POST" }).catch(() => {});
+  }
+
+  // Google Maps loads only when a key is set on the server; otherwise this resolves to null.
+  function loadMaps() {
+    if (!mapsPromise) {
+      mapsPromise = api("/maps/config").then((cfg) => {
+        if (!cfg.key) { mapsPromise = null; return null; }
+        if (window.google && window.google.maps) return window.google.maps;
+        return new Promise((resolve, reject) => {
+          const cb = "jarvisMaps" + Date.now();
+          window[cb] = () => resolve(window.google.maps);
+          const script = document.createElement("script");
+          script.src = "https://maps.googleapis.com/maps/api/js?key=" + encodeURIComponent(cfg.key) + "&callback=" + cb;
+          script.async = true;
+          script.onerror = () => { mapsPromise = null; reject(new Error("Google Maps could not load.")); };
+          document.head.append(script);
+        });
+      }).catch(() => { mapsPromise = null; return null; });
+    }
+    return mapsPromise;
+  }
+
+  function labelFor(lat, lng) {
+    const fallback = `${lat.toFixed(3)}, ${lng.toFixed(3)}`;
+    return loadMaps().then((gmaps) => {
+      if (!gmaps) return fallback;
+      return new Promise((resolve) => {
+        new gmaps.Geocoder().geocode({ location: { lat, lng } }, (results, status) => {
+          const hit = status === "OK" && results && results[0];
+          resolve(hit ? hit.formatted_address.slice(0, 120) : fallback);
+        });
+      });
+    }).catch(() => fallback);
+  }
+
+  // Sends this phone's position to the server. Without withLabel, the last place name is reused.
+  function pushLocation(withLabel) {
+    return new Promise((resolve, reject) => {
+      if (!navigator.geolocation) { reject(new Error("This device cannot share its location.")); return; }
+      navigator.geolocation.getCurrentPosition((pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        const labelReady = withLabel ? labelFor(lat, lng) : Promise.resolve(myLabel || `${lat.toFixed(3)}, ${lng.toFixed(3)}`);
+        labelReady
+          .then((label) => api("/me/location", { method: "PUT", body: JSON.stringify({ lat, lng, label }) })
+            .then(() => { myLabel = label; sharingNow = true; resolve(label); }))
+          .catch(reject);
+      }, () => reject(new Error("Allow location access to share where you are.")), { timeout: 15000, maximumAge: 60000 });
+    });
+  }
+
+  function refreshMyLocation() {
+    if (!sharingNow || !session()) return;
+    pushLocation(false).catch(() => {});
+  }
+
+  function loadSharing() {
+    if (!session()) return;
+    api("/map").then((data) => {
+      const mine = (data.people || []).find((p) => p.me);
+      sharingNow = !!mine;
+      myLabel = mine ? mine.location.label : "";
+    }).catch(() => {});
+  }
+
+  // The profile sheet's location section: share, stop, or open the map.
+  function locationBlock() {
+    const status = el("p", { class: "soc-note" });
+    const share = el("button", { type: "button", class: "soc-btn", text: "Share my location" });
+    const stop = el("button", { type: "button", class: "soc-btn soc-ghost", text: "Stop sharing" });
+    const seeMap = el("button", { type: "button", class: "soc-btn soc-ghost", text: "Open map" });
+    const paint = () => {
+      share.hidden = sharingNow;
+      stop.hidden = !sharingNow;
+      status.textContent = sharingNow
+        ? `Friends can see you at ${myLabel || "your location"}.`
+        : "Your location stays private until you share it.";
+    };
+    share.addEventListener("click", () => {
+      status.textContent = "Finding you…";
+      pushLocation(true).then(paint).catch((err) => { status.textContent = err.message; });
+    });
+    stop.addEventListener("click", () => {
+      api("/me/location", { method: "DELETE" })
+        .then(() => { sharingNow = false; myLabel = ""; paint(); })
+        .catch((err) => { status.textContent = err.message; });
+    });
+    seeMap.addEventListener("click", () => openMap(null));
+    paint();
+    return el("div", { class: "soc-loc" }, [el("h3", { text: "Location" }), status, share, stop, seeMap]);
+  }
+
+  function personPlace(person) {
+    return el("div", { class: "soc-map-row" }, [
+      presenceAvatar(avatarEl(person.avatar, displayName(person), 40), person),
+      el("div", { class: "soc-meta" }, [
+        el("div", { class: "soc-name", text: person.me ? "You" : displayName(person) }),
+        el("small", { text: `${placeLine(person)} · ${timeAgo(person.location.at)}` }),
+      ]),
+    ]);
+  }
+
+  // The map of everyone sharing a location with you; focusUsername centres it on one person.
+  function openMap(focusUsername) {
+    const wrap = el("div", { class: "soc-map-wrap" }, [el("p", { class: "soc-note", text: "Loading the map…" })]);
+    openScreen("Map", wrap);
+    Promise.all([api("/map"), loadMaps()]).then(([data, gmaps]) => {
+      const people = (data.people || []).filter((p) => p.location);
+      wrap.replaceChildren();
+      if (!people.length) {
+        wrap.append(el("p", { class: "soc-note", text: "Nobody is sharing a location yet. Share yours from your profile." }));
+        return;
+      }
+      if (gmaps) {
+        const mapBox = el("div", { class: "soc-map" });
+        wrap.append(mapBox);
+        const map = new gmaps.Map(mapBox, { center: { lat: people[0].location.lat, lng: people[0].location.lng }, zoom: 12, disableDefaultUI: true, zoomControl: true });
+        const bounds = new gmaps.LatLngBounds();
+        people.forEach((p) => {
+          const position = { lat: p.location.lat, lng: p.location.lng };
+          bounds.extend(position);
+          new gmaps.Marker({ map, position, title: displayName(p) });
+        });
+        const focus = people.find((p) => p.username === focusUsername);
+        if (focus) { map.setCenter({ lat: focus.location.lat, lng: focus.location.lng }); map.setZoom(14); }
+        else if (people.length > 1) map.fitBounds(bounds);
+        else { map.setCenter({ lat: people[0].location.lat, lng: people[0].location.lng }); map.setZoom(14); }
+      } else {
+        wrap.append(el("p", { class: "soc-note", text: "The map view is not set up yet, so here is the list." }));
+      }
+      wrap.append(el("div", { class: "soc-map-list" }, people.map(personPlace)));
+    }).catch((err) => wrap.replaceChildren(el("p", { class: "error-text", text: err.message })));
+  }
+
+  // "@Jarvis <question>" in a chat: Jarvis answers in the same chat, visible to both people.
+  async function askJarvis(engine, error, user, content) {
+    const question = content.replace(/@jarvis\b/gi, "").replace(/\s+/g, " ").trim();
+    const thinking = {
+      id: "tmp-jarvis-" + Date.now(), mine: false, kind: "bot", text: "Jarvis is thinking…",
+      at: new Date().toISOString(), read: false, reactions: [], pending: true,
+    };
+    engine.state.messages.push(thinking);
+    engine.render();
+    try {
+      await api(`/dm/${encodeURIComponent(user.username)}/jarvis`, { method: "POST", body: JSON.stringify({ question }) });
+    } catch (err) {
+      error.textContent = err.message;
+    } finally {
+      engine.state.messages = engine.state.messages.filter((m) => m !== thinking);
+      engine.refresh();
+    }
+  }
+
   function init() {
     applyDefaultLook();
     applyTelegramClass();
@@ -2197,6 +2398,12 @@
     window.addEventListener("storage", resetForAccount);
     window.addEventListener("jarvisbot-account-changed", resetForAccount);
     startInbox();
+    pingPresence();
+    setInterval(pingPresence, PING_MS);
+    window.addEventListener("focus", pingPresence);
+    loadSharing();
+    setInterval(refreshMyLocation, 120000);
+    window.addEventListener("jarvisbot-account-changed", () => { sharingNow = false; myLabel = ""; setTimeout(loadSharing, 0); });
     refreshStatuses();
     refreshGroups();
     setInterval(() => { refreshStatuses(); refreshGroups(); }, 15000);

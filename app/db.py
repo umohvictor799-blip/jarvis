@@ -210,3 +210,18 @@ def _create_tables(conn) -> None:
         " emoji TEXT NOT NULL,"
         " PRIMARY KEY (scope, message_id, account_id, emoji))"
     )
+    # Presence (last time the app was open) and shared locations.
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS presence ("
+        " account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,"
+        " last_seen TIMESTAMPTZ NOT NULL DEFAULT now())"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS locations ("
+        " account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,"
+        " lat DOUBLE PRECISION NOT NULL,"
+        " lng DOUBLE PRECISION NOT NULL,"
+        " label TEXT NOT NULL DEFAULT '',"
+        " shared BOOLEAN NOT NULL DEFAULT true,"
+        " updated_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+    )

@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app import accounts, chat_log, db, engage, groq_client, groups, media, memory, push, social, tts
+from app import accounts, chat_log, db, engage, groq_client, groups, media, memory, presence, push, social, tts
 from app.config import GOOGLE_CLIENT_ID, GROQ_API_KEY, GROQ_VISION_MODEL, OLLAMA_URL, SYSTEM_PROMPT
 from app.groq_client import GroqError
 from app.llm import LLMError, backend_name, generate
@@ -444,6 +444,16 @@ class ReactRequest(BaseModel):
     emoji: str = Field(max_length=16)
 
 
+class JarvisAsk(BaseModel):
+    question: str = Field(max_length=1000)
+
+
+class LocationRequest(BaseModel):
+    lat: float
+    lng: float
+    label: str = Field(default="", max_length=120)
+
+
 @app.post("/media/part")
 def media_part(request: MediaPart, authorization: str | None = Header(default=None)) -> dict:
     account = _require_account(authorization)
@@ -495,6 +505,45 @@ def status_comments(status_id: int, authorization: str | None = Header(default=N
 def comment_status(status_id: int, request: CommentRequest, authorization: str | None = Header(default=None)) -> dict:
     account = _require_account(authorization)
     return {"comment": _social(lambda: engage.add_comment(account["id"], status_id, request.text))}
+
+
+@app.post("/presence/ping")
+def ping(authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    _social(lambda: presence.ping(account["id"]))
+    return {"ok": True}
+
+
+@app.put("/me/location")
+def share_location(request: LocationRequest, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    _social(lambda: presence.set_location(account["id"], request.lat, request.lng, request.label))
+    return {"ok": True}
+
+
+@app.delete("/me/location")
+def stop_location(authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    _social(lambda: presence.stop_sharing(account["id"]))
+    return {"ok": True}
+
+
+@app.get("/map")
+def map_people(authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return _social(lambda: presence.map_people(account["id"]))
+
+
+@app.get("/maps/config")
+def maps_config() -> dict:
+    """The Google Maps key for the browser. Set GOOGLE_MAPS_API_KEY in the environment."""
+    return {"key": os.environ.get("GOOGLE_MAPS_API_KEY", "")}
+
+
+@app.post("/dm/{username}/jarvis")
+def ask_jarvis_in_dm(username: str, request: JarvisAsk, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return {"message": _social(lambda: social.ask_jarvis(account["id"], username, request.question))}
 
 
 @app.post("/dm/messages/{message_id}/react")
@@ -603,7 +652,8 @@ class GroupRole(BaseModel):
 
 
 class GroupText(BaseModel):
-    text: str = Field(max_length=4000)
+    # Text, or for kind "voice" a data:audio URL (checked in groups.py / social.py, which apply the real limits).
+    text: str = Field(max_length=400_000)
     kind: str = Field(default="text", max_length=10)
 
 

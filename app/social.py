@@ -3,7 +3,7 @@
 Everything here needs a signed-in account. Friends can message each other; strangers cannot.
 """
 
-from app import db, push
+from app import db, llm, presence, push
 
 MAX_AVATAR_CHARS = 250_000  # a 256px JPEG is far smaller; this only stops abuse
 MAX_DM_CHARS = 2000
@@ -148,6 +148,9 @@ def friends(account_id: int) -> dict:
             result["outgoing"].append(card)
         else:
             result["incoming"].append(card)
+    if result["friends"]:
+        with db.connect() as conn:
+            presence.attach(conn, result["friends"])
     return result
 
 
@@ -416,3 +419,39 @@ def view_status(account_id: int, status_id: int) -> None:
 def delete_status(account_id: int, status_id: int) -> None:
     with db.connect() as conn:
         conn.execute("DELETE FROM statuses WHERE id = %s AND account_id = %s", (status_id, account_id))
+
+
+JARVIS_CHAT_PROMPT = (
+    "You are Jarvis, a friendly and clear assistant. You are answering inside a chat between two friends, "
+    "so keep it short: a few sentences at most. If the question asks what a word means, give its meaning, "
+    "its part of speech and one short example. Use plain text, no markdown."
+)
+
+
+def ask_jarvis(account_id: int, username: str, question: str) -> dict:
+    """Brings Jarvis into a chat: he answers the question, and both people see the answer."""
+    clean = question.strip()
+    if not clean:
+        raise SocialError("Ask Jarvis something after @Jarvis.")
+    if len(clean) > 800:
+        raise SocialError("That question is too long for Jarvis.")
+    with db.connect() as conn:
+        other = _account_id_for(conn, username)
+        if not _are_friends(conn, account_id, other):
+            raise SocialError("You can message people once you are friends.")
+    try:
+        answer, _ = llm.generate([
+            {"role": "system", "content": JARVIS_CHAT_PROMPT},
+            {"role": "user", "content": clean},
+        ])
+    except Exception as exc:
+        raise SocialError("Jarvis could not answer just now. Try again.") from exc
+    answer = (answer or "").strip()[:1500] or "I have no answer for that yet."
+    with db.connect() as conn:
+        row = conn.execute(
+            "INSERT INTO direct_messages (sender_id, recipient_id, content, kind) VALUES (%s, %s, %s, 'bot') "
+            "RETURNING id, created_at",
+            (account_id, other, answer),
+        ).fetchone()
+    return {"id": row[0], "mine": True, "text": answer, "at": row[1].isoformat(), "kind": "bot",
+            "read": False, "reactions": []}
