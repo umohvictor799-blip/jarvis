@@ -248,3 +248,6 @@ def _create_tables(conn) -> None:
     conn.execute("ALTER TABLE sessions ADD COLUMN IF NOT EXISTS ip TEXT")
     conn.execute("ALTER TABLE sessions ADD COLUMN IF NOT EXISTS user_agent TEXT")
     conn.execute("ALTER TABLE sessions ADD COLUMN IF NOT EXISTS via TEXT")
+    conn.execute("ALTER TABLE sessions ADD COLUMN IF NOT EXISTS city TEXT")
+    conn.execute("ALTER TABLE sessions ADD COLUMN IF NOT EXISTS region TEXT")
+    conn.execute("ALTER TABLE sessions ADD COLUMN IF NOT EXISTS country TEXT")

@@ -1,0 +1,13 @@
+{
+  "name": "Jarvis DOM",
+  "short_name": "Jarvis DOM",
+  "description": "Private admin view of Jarvisbot: people, sign-ins, places and activity.",
+  "start_url": "/dom",
+  "scope": "/dom",
+  "display": "standalone",
+  "background_color": "#f4f6fb",
+  "theme_color": "#4f46e5",
+  "icons": [
+    { "src": "/static/dom-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

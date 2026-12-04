@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
+<meta name="theme-color" content="#4f46e5">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Jarvis DOM">
+<link rel="manifest" href="/static/dom-manifest.json">
+<link rel="apple-touch-icon" href="/static/dom-icon.svg">
 <title>Jarvis DOM</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%234f46e5'/%3E%3Cpath d='M6 8h12M6 12h12M6 16h8' stroke='white' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
@@ -227,7 +232,7 @@ td.num { text-align: right; font-family: var(--mono); }
         <div class="card" style="padding:0">
           <div class="table-wrap" style="border:0;border-radius:14px">
             <table>
-              <thead><tr><th>When</th><th>Name</th><th>@username</th><th>Method</th><th>Browser</th><th>System</th><th>IP address</th></tr></thead>
+              <thead><tr><th>When</th><th>Name</th><th>@username</th><th>Where</th><th>Method</th><th>Browser</th><th>System</th><th>IP address</th></tr></thead>
               <tbody id="login-body"></tbody>
             </table>
           </div>
@@ -250,6 +255,7 @@ td.num { text-align: right; font-family: var(--mono); }
           <div class="card"><h3>Map</h3><div class="hint">Everyone who shares a location</div><div id="map-box"></div></div>
           <div class="card"><h3>Top places</h3><div class="hint">By number of people who share</div><div id="places-bars"></div></div>
         </div>
+        <div class="card"><h3>Where people sign in</h3><div class="hint">City and country of each sign-in, last 30 days</div><div id="signin-places"></div></div>
         <div class="card" style="padding:0"><div class="table-wrap" style="border:0;border-radius:14px"><table><thead><tr><th>Name</th><th>@username</th><th>Place</th><th>Latitude</th><th>Longitude</th><th>Updated</th><th>Status</th></tr></thead><tbody id="place-body"></tbody></table></div></div>
       </section>
     </div>
@@ -580,10 +586,15 @@ td.num { text-align: right; font-family: var(--mono); }
       h("td", { class: "mono", text: when(l.at) }),
       h("td", { text: l.name }),
       h("td", { class: "mono", text: "@" + l.username }),
+      h("td", { text: l.where }),
       h("td", {}, h("span", { class: "tag", text: l.via === "google" ? "Google" : l.via === "signup" ? "New account" : "Password" })),
       h("td", { text: l.browser }),
       h("td", { text: l.system }),
-      h("td", { class: "mono", text: l.ip || "–" }))) : [h("tr", {}, h("td", { colspan: 7, class: "empty", text: "No sign-ins yet." }))]));
+      h("td", { class: "mono", text: l.ip || "–" }))) : [h("tr", {}, h("td", { colspan: 8, class: "empty", text: "No sign-ins yet." }))]));
+    const places = data.sign_in_places || [];
+    $("signin-places").replaceChildren(...(places.length
+      ? [h("div", { class: "bars" }, ...places.map((p) => barRow(p.name, p.count, Math.max(...places.map((x) => x.count)))))]
+      : [h("div", { class: "empty", text: "No sign-in places yet. New sign-ins will show here." })]));
   }
 
   // Places

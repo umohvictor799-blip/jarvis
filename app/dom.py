@@ -5,6 +5,7 @@ times, devices and places are shown. Access is by the DOM_KEY environment variab
 
 import datetime
 import hmac
+import urllib.parse
 import os
 
 from fastapi import HTTPException
@@ -37,16 +38,25 @@ def check_key(given: str | None) -> None:
         raise HTTPException(status_code=401, detail="Wrong key.")
 
 
+def _place_from_headers(http) -> tuple[str, str, str]:
+    """City, region and country from the headers Vercel adds for each request. Empty when absent."""
+    def header(name: str) -> str:
+        return urllib.parse.unquote((http.headers.get(name) or "").strip())[:80]
+    return header("x-vercel-ip-city"), header("x-vercel-ip-country-region"), header("x-vercel-ip-country")
+
+
 def record_session(token: str, http, via: str) -> None:
     """Keeps where and how a sign-in happened, next to its session. Never raises."""
     try:
         forwarded = (http.headers.get("x-forwarded-for") or "").split(",")[0].strip()
         ip = (forwarded or (http.client.host if http.client else "") or "")[:64]
         agent = (http.headers.get("user-agent") or "")[:300]
+        city, region, country = _place_from_headers(http)
         with db.connect() as conn:
             conn.execute(
-                "UPDATE sessions SET ip = %s, user_agent = %s, via = %s WHERE token_hash = %s",
-                (ip, agent, via, accounts._token_hash(token)),
+                "UPDATE sessions SET ip = %s, user_agent = %s, via = %s, city = %s, region = %s, country = %s"
+                " WHERE token_hash = %s",
+                (ip, agent, via, city, region, country, accounts._token_hash(token)),
             )
     except Exception:
         return
@@ -202,15 +212,25 @@ def snapshot() -> dict:
 
         logins = [
             {"at": _iso(r[0]), "username": r[1], "name": r[2], "ip": r[3] or "", "agent": r[4] or "",
-             "via": r[5] or "password"}
+             "via": r[5] or "password", "city": r[6] or "", "region": r[7] or "", "country": r[8] or ""}
             for r in _rows(conn, """
-                SELECT s.created_at, a.username, a.name, s.ip, s.user_agent, s.via
+                SELECT s.created_at, a.username, a.name, s.ip, s.user_agent, s.via, s.city, s.region, s.country
                 FROM sessions s JOIN accounts a ON a.id = s.account_id
                 ORDER BY s.created_at DESC LIMIT 60
             """)
         ]
         for item in logins:
             item["browser"], item["system"] = _device(item.pop("agent"))
+            item["where"] = ", ".join(p for p in (item["city"], item["country"]) if p) or "Unknown"
+
+        sign_in_places = [
+            {"name": (", ".join(p for p in (r[0], r[1]) if p) or "Unknown"), "count": int(r[2])}
+            for r in _rows(conn, """
+                SELECT city, country, count(*) FROM sessions
+                WHERE created_at > now() - interval '30 days' AND (city <> '' OR country <> '')
+                GROUP BY city, country ORDER BY 3 DESC LIMIT 12
+            """)
+        ]
 
         feed = [
             {"at": _iso(r[0]), "kind": r[1], "username": r[2], "name": r[3]}
@@ -233,5 +253,6 @@ def snapshot() -> dict:
         "map_points": map_points,
         "users": users,
         "logins": logins,
+        "sign_in_places": sign_in_places,
         "feed": feed,
     }
