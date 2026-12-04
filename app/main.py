@@ -324,6 +324,7 @@ class MessageRequest(BaseModel):
     # Text, or for kind "voice" a data:audio URL of a recorded note (checked in social.py).
     text: str = Field(min_length=1, max_length=400_000)
     kind: str = Field(default="text", max_length=10)
+    reply_to: int | None = None
 
 
 def _social(action):
@@ -512,6 +513,20 @@ def comment_status(status_id: int, request: CommentRequest, authorization: str |
     return {"comment": _social(lambda: engage.add_comment(account["id"], status_id, request.text))}
 
 
+@app.post("/blocks/{username}")
+def block_person(username: str, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    _social(lambda: social.set_block(account["id"], username, True))
+    return {"ok": True}
+
+
+@app.delete("/blocks/{username}")
+def unblock_person(username: str, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    _social(lambda: social.set_block(account["id"], username, False))
+    return {"ok": True}
+
+
 @app.post("/typing")
 def typing_ping(request: TypingRequest, authorization: str | None = Header(default=None)) -> dict:
     account = _require_account(authorization)
@@ -591,7 +606,7 @@ def read_messages(username: str, authorization: str | None = Header(default=None
 @app.post("/dm/{username}")
 def send_dm(username: str, request: MessageRequest, authorization: str | None = Header(default=None)) -> dict:
     account = _require_account(authorization)
-    return {"message": _social(lambda: social.send_message(account["id"], username, request.text, request.kind))}
+    return {"message": _social(lambda: social.send_message(account["id"], username, request.text, request.kind, request.reply_to))}
 
 
 @app.post("/speak")
@@ -673,6 +688,7 @@ class GroupText(BaseModel):
     # Text, or for kind "voice" a data:audio URL (checked in groups.py / social.py, which apply the real limits).
     text: str = Field(max_length=400_000)
     kind: str = Field(default="text", max_length=10)
+    reply_to: int | None = None
 
 
 @app.get("/groups")
@@ -737,4 +753,4 @@ def read_group_messages(group_id: int, authorization: str | None = Header(defaul
 @app.post("/groups/{group_id}/messages")
 def send_group_message(group_id: int, request: GroupText, authorization: str | None = Header(default=None)) -> dict:
     account = _require_account(authorization)
-    return {"message": _social(lambda: groups.send_group_message(account["id"], group_id, request.text, request.kind))}
+    return {"message": _social(lambda: groups.send_group_message(account["id"], group_id, request.text, request.kind, request.reply_to))}

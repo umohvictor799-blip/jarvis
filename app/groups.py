@@ -3,7 +3,7 @@
 Whoever creates a group is its first admin. Admins can rename it, add friends, remove members,
 and make other people admins or take that back. A group always keeps at least one admin."""
 from app import db, push
-from app.social import SocialError, _account_id_for, _are_friends, check_content, reactions_for
+from app.social import SocialError, _account_id_for, _are_friends, check_content, quote_text, reactions_for
 
 MAX_GROUP_NAME = 60
 MAX_GROUP_TEXT = 2000
@@ -209,7 +209,8 @@ def group_messages(account_id: int, group_id: int) -> list[dict]:
     with db.connect() as conn:
         _require_member(conn, group_id, account_id)
         rows = conn.execute(
-            "SELECT m.id, m.sender_id, COALESCE(NULLIF(a.name, ''), a.username), m.content, m.kind, m.created_at "
+            "SELECT m.id, m.sender_id, COALESCE(NULLIF(a.name, ''), a.username), m.content, m.kind, m.created_at, "
+            "m.reply_name, m.reply_text "
             "FROM group_messages m LEFT JOIN accounts a ON a.id = m.sender_id "
             "WHERE m.group_id = %s ORDER BY m.id DESC LIMIT 200",
             (group_id,),
@@ -217,18 +218,29 @@ def group_messages(account_id: int, group_id: int) -> list[dict]:
         reacts = reactions_for(conn, "group", [r[0] for r in rows], account_id)
     return [
         {"id": r[0], "mine": r[1] == account_id, "sender": r[2] or "Someone", "text": r[3], "kind": r[4],
-         "at": r[5].isoformat(), "reactions": reacts.get(r[0], [])}
+         "at": r[5].isoformat(), "reactions": reacts.get(r[0], []),
+         "reply": {"name": r[6], "text": r[7]} if r[6] else None}
         for r in reversed(rows)
     ]
 
 
-def send_group_message(account_id: int, group_id: int, text: str, kind: str = "text") -> dict:
+def send_group_message(account_id: int, group_id: int, text: str, kind: str = "text", reply_to: int | None = None) -> dict:
     with db.connect() as conn:
         _require_member(conn, group_id, account_id)
         clean = check_content(conn, account_id, kind, text, max_text=MAX_GROUP_TEXT)
+        reply_name, reply_text = None, None
+        if reply_to:
+            quoted = conn.execute(
+                "SELECT COALESCE(NULLIF(a.name, ''), a.username, 'Someone'), m.content, m.kind FROM group_messages m "
+                "LEFT JOIN accounts a ON a.id = m.sender_id WHERE m.id = %s AND m.group_id = %s",
+                (reply_to, group_id),
+            ).fetchone()
+            if quoted:
+                reply_name, reply_text = quoted[0], quote_text(quoted[2], quoted[1])
         row = conn.execute(
-            "INSERT INTO group_messages (group_id, sender_id, content, kind) VALUES (%s, %s, %s, %s) "
-            "RETURNING id, created_at", (group_id, account_id, clean, kind),
+            "INSERT INTO group_messages (group_id, sender_id, content, kind, reply_name, reply_text) "
+            "VALUES (%s, %s, %s, %s, %s, %s) RETURNING id, created_at",
+            (group_id, account_id, clean, kind, reply_name, reply_text),
         ).fetchone()
         sender = conn.execute(
             "SELECT COALESCE(NULLIF(name, ''), username) FROM accounts WHERE id = %s", (account_id,)
@@ -241,4 +253,5 @@ def send_group_message(account_id: int, group_id: int, text: str, kind: str = "t
     for other in others:
         push.notify(other, group_name, f"{sender}: {label}", url="/", tag=f"group-{group_id}")
     return {"id": row[0], "mine": True, "sender": sender, "text": clean, "kind": kind,
-            "at": row[1].isoformat(), "reactions": []}
+            "at": row[1].isoformat(), "reactions": [],
+            "reply": {"name": reply_name, "text": reply_text} if reply_name else None}

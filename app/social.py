@@ -151,6 +151,11 @@ def friends(account_id: int) -> dict:
     if result["friends"]:
         with db.connect() as conn:
             presence.attach(conn, result["friends"])
+            mine = {row[0] for row in conn.execute(
+                "SELECT blocked_id FROM user_blocks WHERE blocker_id = %s", (account_id,)
+            ).fetchall()}
+        for card in result["friends"]:
+            card["blocked"] = card["id"] in mine
     return result
 
 
@@ -176,7 +181,7 @@ def messages_with(account_id: int, username: str, limit: int = 100) -> list[dict
             (other, account_id),
         )
         rows = conn.execute(
-            "SELECT id, sender_id, content, created_at, kind, read_at FROM direct_messages "
+            "SELECT id, sender_id, content, created_at, kind, read_at, reply_name, reply_text FROM direct_messages "
             "WHERE (sender_id = %s AND recipient_id = %s) OR (sender_id = %s AND recipient_id = %s) "
             "ORDER BY id DESC LIMIT %s",
             (account_id, other, other, account_id, limit),
@@ -190,6 +195,7 @@ def messages_with(account_id: int, username: str, limit: int = 100) -> list[dict
 
 
 def _message(row, account_id: int) -> dict:
+    reply = {"name": row[6], "text": row[7]} if len(row) > 7 and row[6] else None
     return {
         "id": row[0],
         "mine": row[1] == account_id,
@@ -198,7 +204,21 @@ def _message(row, account_id: int) -> dict:
         "kind": row[4],
         "read": row[5] is not None,
         "reactions": [],
+        "reply": reply,
     }
+
+
+def quote_text(kind: str, content: str) -> str:
+    """What a reply shows of the message it answers."""
+    return {"voice": "Voice note", "image": "Photo", "video": "Video"}.get(kind, content)[:140]
+
+
+def _blocked_either(conn, a: int, b: int) -> bool:
+    """True when either person has blocked the other."""
+    return conn.execute(
+        "SELECT 1 FROM user_blocks WHERE (blocker_id = %s AND blocked_id = %s) OR (blocker_id = %s AND blocked_id = %s)",
+        (a, b, b, a),
+    ).fetchone() is not None
 
 
 def reactions_for(conn, scope: str, ids: list[int], account_id: int) -> dict[int, list[dict]]:
@@ -282,24 +302,56 @@ def inbox(account_id: int) -> list[dict]:
 MAX_VOICE_CHARS = 400_000  # about a minute of compressed audio
 
 
-def send_message(account_id: int, username: str, text: str, kind: str = "text") -> dict:
+def send_message(account_id: int, username: str, text: str, kind: str = "text", reply_to: int | None = None) -> dict:
     with db.connect() as conn:
         other = _account_id_for(conn, username)
         if not _are_friends(conn, account_id, other):
             raise SocialError("You can message people once you are friends.")
+        if _blocked_either(conn, account_id, other):
+            raise SocialError("You cannot message this person.")
         clean = check_content(conn, account_id, kind, text)
+        reply_name, reply_text = _dm_quote(conn, account_id, other, reply_to)
         row = conn.execute(
-            "INSERT INTO direct_messages (sender_id, recipient_id, content, kind) VALUES (%s, %s, %s, %s) "
-            "RETURNING id, created_at",
-            (account_id, other, clean, kind),
+            "INSERT INTO direct_messages (sender_id, recipient_id, content, kind, reply_name, reply_text) "
+            "VALUES (%s, %s, %s, %s, %s, %s) RETURNING id, created_at",
+            (account_id, other, clean, kind, reply_name, reply_text),
         ).fetchone()
         sender = conn.execute(
             "SELECT COALESCE(NULLIF(name, ''), username) FROM accounts WHERE id = %s", (account_id,)
         ).fetchone()[0]
     label = {"voice": "Voice note", "image": "Photo", "video": "Video"}.get(kind, clean)
     push.notify(other, sender, label, url="/", tag=f"dm-{account_id}")
+    reply = {"name": reply_name, "text": reply_text} if reply_name else None
     return {"id": row[0], "mine": True, "text": clean, "at": row[1].isoformat(), "kind": kind,
-            "read": False, "reactions": []}
+            "read": False, "reactions": [], "reply": reply}
+
+
+def _dm_quote(conn, account_id: int, other: int, reply_to: int | None) -> tuple:
+    """The name and text of a message in this chat, to quote in a reply. Nothing if it is not there."""
+    if not reply_to:
+        return None, None
+    row = conn.execute(
+        "SELECT COALESCE(NULLIF(a.name, ''), a.username), m.content, m.kind FROM direct_messages m "
+        "JOIN accounts a ON a.id = m.sender_id "
+        "WHERE m.id = %s AND ((m.sender_id = %s AND m.recipient_id = %s) OR (m.sender_id = %s AND m.recipient_id = %s))",
+        (reply_to, account_id, other, other, account_id),
+    ).fetchone()
+    return (row[0], quote_text(row[2], row[1])) if row else (None, None)
+
+
+def set_block(account_id: int, username: str, blocked: bool) -> None:
+    """Block or unblock someone. Blocking also stops their messages reaching you."""
+    with db.connect() as conn:
+        other = _account_id_for(conn, username)
+        if other == account_id:
+            raise SocialError("You cannot block yourself.")
+        if blocked:
+            conn.execute(
+                "INSERT INTO user_blocks (blocker_id, blocked_id) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+                (account_id, other),
+            )
+        else:
+            conn.execute("DELETE FROM user_blocks WHERE blocker_id = %s AND blocked_id = %s", (account_id, other))
 
 
 def set_nickname(account_id: int, username: str, nickname: str) -> None:
@@ -439,6 +491,8 @@ def ask_jarvis(account_id: int, username: str, question: str) -> dict:
         other = _account_id_for(conn, username)
         if not _are_friends(conn, account_id, other):
             raise SocialError("You can message people once you are friends.")
+        if _blocked_either(conn, account_id, other):
+            raise SocialError("You cannot message this person.")
     try:
         answer, _ = llm.generate([
             {"role": "system", "content": JARVIS_CHAT_PROMPT},

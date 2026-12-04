@@ -233,3 +233,15 @@ def _create_tables(conn) -> None:
         " updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),"
         " PRIMARY KEY (chat_key, account_id))"
     )
+    # Replies: a snapshot of who and what was quoted, so the quote stays readable.
+    for table in ("direct_messages", "group_messages"):
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS reply_name TEXT")
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS reply_text TEXT")
+    # Blocks: a blocked person cannot message the blocker, and the blocker cannot message them.
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS user_blocks ("
+        " blocker_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,"
+        " blocked_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,"
+        " created_at TIMESTAMPTZ NOT NULL DEFAULT now(),"
+        " PRIMARY KEY (blocker_id, blocked_id))"
+    )

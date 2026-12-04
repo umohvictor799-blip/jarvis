@@ -425,6 +425,7 @@
 
   // ---------- Shared chat pieces: rows, photos and videos, reactions, voice notes, sending ----------
   const REACTION_EMOJI = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
+  const MORE_REACTIONS = ["🔥", "👏", "🎉", "😡", "🤔", "💯", "😍", "😎", "🥳", "🙌", "👌", "🤣", "😭", "💀", "✅", "❌", "🤝", "🫡"];
   const ICON_ATTACH = svg('<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 8"/>');
   const CHAT_POLL_MS = 2000;
   let reactPop = null;
@@ -441,7 +442,7 @@
   }, true);
 
   function msgSignature(msg) {
-    return [msg.id, msg.read ? 1 : 0, msg.pending ? 1 : 0, msg.progress || "", JSON.stringify(msg.reactions || [])].join("|");
+    return [msg.id, msg.read ? 1 : 0, msg.pending ? 1 : 0, msg.progress || "", JSON.stringify(msg.reactions || []), msg.reply ? msg.reply.text : ""].join("|");
   }
 
   // Paints a chat, reusing each row until its content changes, so polling never rebuilds the whole list.
@@ -472,40 +473,93 @@
     }));
   }
 
-  function showReactPop(anchor, msg, pick) {
-    closeReactPop();
-    const pop = el("div", { class: "soc-react-pop", role: "menu", "aria-label": "React to this message" },
-      REACTION_EMOJI.map((emoji) => {
-        const btn = el("button", { type: "button", class: "soc-react-opt", text: emoji, "aria-label": `React ${emoji}` });
-        btn.addEventListener("click", (event) => { event.stopPropagation(); closeReactPop(); pick(emoji); });
-        return btn;
-      }));
-    document.body.append(pop);
-    const box = anchor.getBoundingClientRect();
-    const width = pop.offsetWidth;
-    const left = Math.max(8, Math.min(window.innerWidth - width - 8, msg.mine ? box.right - width : box.left));
-    pop.style.left = `${left}px`;
-    pop.style.top = `${Math.max(8, box.top - pop.offsetHeight - 10)}px`;
-    reactPop = pop;
+  // What a reply shows of the message it answers.
+  function quoteText(msg) {
+    if (msg.kind === "voice") return "Voice note";
+    if (msg.kind === "image") return "Photo";
+    if (msg.kind === "video") return "Video";
+    return String(msg.text || "").slice(0, 140);
   }
 
-  // Holding a message for 3 seconds opens the row of reactions.
-  function holdToReact(row, bubble, msg, pick) {
+  function showReactPop(anchor, msg, pick, reply) {
+    closeReactPop();
+    const choose = (emoji) => { closeReactPop(); pick(emoji); };
+    const emojiButton = (emoji) => {
+      const btn = el("button", { type: "button", class: "soc-react-opt", text: emoji, "aria-label": `React ${emoji}` });
+      btn.addEventListener("click", (event) => { event.stopPropagation(); choose(emoji); });
+      return btn;
+    };
+    const quick = REACTION_EMOJI.map(emojiButton);
+    const more = el("button", { type: "button", class: "soc-react-opt soc-react-plus", text: "+", "aria-label": "More reactions" });
+    const extra = el("div", { class: "soc-react-more", hidden: "" }, MORE_REACTIONS.map(emojiButton));
+    const replyBtn = el("button", { type: "button", class: "soc-react-reply", text: "Reply" });
+    replyBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      closeReactPop();
+      if (reply) reply(msg);
+    });
+    more.addEventListener("click", (event) => {
+      event.stopPropagation();
+      extra.hidden = !extra.hidden;
+      place();
+    });
+    const pop = el("div", { class: "soc-react-pop", role: "menu", "aria-label": "React to this message" },
+      [...quick, more, replyBtn, extra]);
+    document.body.append(pop);
+    reactPop = pop;
+    function place() {
+      const box = anchor.getBoundingClientRect();
+      const width = pop.offsetWidth;
+      const left = Math.max(8, Math.min(window.innerWidth - width - 8, msg.mine ? box.right - width : box.left));
+      pop.style.left = `${left}px`;
+      pop.style.top = `${Math.max(8, box.top - pop.offsetHeight - 10)}px`;
+    }
+    place();
+  }
+
+  // One gesture layer per message row: hold for 3 seconds for reactions and reply,
+  // or slide the message left to reply to it.
+  function holdToReact(row, bubble, msg, pick, reply) {
     let timer = 0;
+    let down = null; // {x, y, dx} while a finger is on the row
     const cancel = () => { clearTimeout(timer); timer = 0; };
     row.addEventListener("pointerdown", (event) => {
-      if (msg.pending || event.target.closest("button, audio, video, .soc-voice, .soc-react")) return;
+      if (msg.pending || event.target.closest("button, audio, video, .soc-voice, .soc-react")) { down = null; return; }
+      down = { x: event.clientX, y: event.clientY, dx: 0 };
       cancel();
       timer = setTimeout(() => {
         timer = 0;
+        down = null;
         lastHoldAt = Date.now();
-        showReactPop(bubble, msg, pick);
+        showReactPop(bubble, msg, pick, reply);
         if (navigator.vibrate) navigator.vibrate(15);
       }, 3000);
     });
-    row.addEventListener("pointerup", cancel);
-    row.addEventListener("pointerleave", cancel);
-    row.addEventListener("pointercancel", cancel);
+    row.addEventListener("pointermove", (event) => {
+      if (!down) return;
+      const dx = event.clientX - down.x;
+      const dy = event.clientY - down.y;
+      if (Math.abs(dx) > 10 || Math.abs(dy) > 10) cancel(); // moving means it is not a hold
+      if (Math.abs(dy) > Math.abs(dx) + 6) { down = null; bubble.style.transform = ""; return; } // scrolling
+      if (dx < 0) {
+        down.dx = Math.max(dx, -90);
+        bubble.style.transform = `translateX(${down.dx}px)`;
+      }
+    });
+    const finish = () => {
+      cancel();
+      if (!down) return;
+      const moved = down.dx;
+      down = null;
+      bubble.style.transform = "";
+      if (moved <= -60 && reply) {
+        reply(msg);
+        if (navigator.vibrate) navigator.vibrate(10);
+      }
+    };
+    row.addEventListener("pointerup", finish);
+    row.addEventListener("pointercancel", finish);
+    row.addEventListener("pointerleave", finish);
     row.addEventListener("contextmenu", (event) => event.preventDefault());
   }
 
@@ -537,6 +591,13 @@
   }
 
   // One message as a row. Voice notes keep their player; photos and videos show inline.
+  function quoteBlock(reply) {
+    return el("div", { class: "soc-quote" }, [
+      el("div", { class: "soc-quote-name", text: reply.name || "" }),
+      el("div", { class: "soc-quote-text", text: reply.text || "" }),
+    ]);
+  }
+
   function messageRow(msg, opts) {
     if (msg.kind === "added") {
       return el("div", { class: "soc-event", text: opts.eventText ? opts.eventText(msg) : "" });
@@ -562,19 +623,25 @@
     const bubble = el("div", { class: "bubble" }, [
       msg.kind === "bot" ? el("div", { class: "soc-sender", text: "Jarvis" })
         : opts.showSender && !mine ? el("div", { class: "soc-sender", text: msg.sender }) : null,
+      msg.reply ? quoteBlock(msg.reply) : null,
       body,
       reactionChips(msg, pick),
       el("div", { class: "footer" }, [el("span", { text: timeOf(msg.at) }), ticks]),
     ].filter(Boolean));
     const row = el("div", { class: "msg-row " + (mine ? "out" : "in") + (msg.pending ? " pending" : "") }, [bubble]);
-    holdToReact(row, bubble, msg, pick);
+    holdToReact(row, bubble, msg, pick, opts.reply);
     return row;
   }
 
   // Keeps one chat's messages: shows what you send at once, then swaps in the saved copy, and merges polls.
   function chatEngine(config) {
-    const state = { messages: [], seq: 0 };
-    const paint = makeThread(config.list, (msg) => messageRow(msg, config));
+    const state = { messages: [], seq: 0, replyTo: null, replyChanged: null, peerName: config.peerName || "" };
+    const setReplyTo = (msg) => {
+      state.replyTo = msg;
+      if (state.replyChanged) state.replyChanged(msg);
+    };
+    const rowOpts = Object.assign({}, config, { reply: (msg) => setReplyTo(msg) });
+    const paint = makeThread(config.list, (msg) => messageRow(msg, rowOpts));
     const isOpen = () => (config.isOpen ? config.isOpen() : true);
 
     function render() {
@@ -602,9 +669,12 @@
       render();
     }
     async function sendNow(kind, content) {
-      const local = addPending(kind, content);
+      const target = state.replyTo;
+      const quote = target ? { name: target.mine ? "You" : (target.sender || state.peerName), text: quoteText(target) } : null;
+      setReplyTo(null);
+      const local = addPending(kind, content, quote ? { reply: quote } : {});
       try {
-        replacePending(local, await config.postMessage(kind, content));
+        replacePending(local, await config.postMessage(kind, content, target ? target.id : null));
         return true;
       } catch (err) {
         dropPending(local);
@@ -638,7 +708,7 @@
         config.error.textContent = err.message;
       }
     }
-    return { state, render, sendNow, sendFile, refresh };
+    return { state, render, sendNow, sendFile, refresh, setReplyTo };
   }
 
   async function reactTo(engine, error, staleMsg, emoji, url) {
@@ -804,12 +874,12 @@
 
     const enc = encodeURIComponent(user.username);
     const engine = chatEngine({
-      list, error,
+      list, error, peerName: displayName(user),
       isOpen: () => !!dm && dm.pane === pane,
       eventText: (msg) => (msg.mine ? `You added ${displayName(user)}` : `${displayName(user)} added you`),
       react: (msg, emoji) => reactTo(engine, error, msg, emoji, `/dm/messages/${msg.id}/react`),
       fetchMessages: () => api(`/dm/${enc}`).then((d) => d.messages),
-      postMessage: (kind, content) => api(`/dm/${enc}`, { method: "POST", body: JSON.stringify({ kind, text: content }) }).then((d) => d.message),
+      postMessage: (kind, content, replyTo) => api(`/dm/${enc}`, { method: "POST", body: JSON.stringify({ kind, text: content, reply_to: replyTo || null }) }).then((d) => d.message),
       onFetched: (saved) => {
         if (!saved.length) return;
         msgCache[user.username] = saved.slice(-60);
@@ -825,11 +895,21 @@
       return ok;
     };
     const typing = attachTyping(parts.input, parts.composer, "dm", user.username);
-    const refreshHeader = () => paintHeader(user, avatarBox, handleEl);
+    attachReply(parts.composer, engine, parts.input);
+    const blockNote = el("div", { class: "soc-blocked-note", hidden: "" }, [
+      el("span", { text: "You blocked this person." }),
+    ]);
+    const unblockBtn = el("button", { type: "button", class: "soc-link", text: "Unblock" });
+    unblockBtn.addEventListener("click", () => {
+      api(`/blocks/${enc}`, { method: "DELETE" }).then(() => refreshInbox()).catch((err) => { error.textContent = err.message; });
+    });
+    blockNote.append(unblockBtn);
+    parts.composer.before(blockNote);
+    const refreshHeader = () => paintHeader(user, avatarBox, handleEl, parts.composer, blockNote);
     refreshHeader();
     const voice = wireComposer(parts, engine, error);
     back.addEventListener("click", closeDm);
-    menuBtn.addEventListener("click", () => editContact(user, (name) => { nameEl.textContent = name; }));
+    menuBtn.addEventListener("click", () => openChatOptions(user, (name) => { nameEl.textContent = name; }));
 
     dm = { user, pane, list, input: parts.input, error, timer: 0, stopRecording: voice.stop };
     // Show what we already have straight away; then keep it fresh.
@@ -1106,6 +1186,7 @@
       el("div", { class: "soc-convo-body" }, [
         el("div", { class: "soc-convo-top" }, [
           el("span", { class: "soc-convo-name", text: displayName(friend) }),
+          friend.blocked ? el("span", { class: "soc-blocked-tag", text: "Blocked" }) : null,
           el("span", { class: "soc-convo-time", text: last ? shortTime(last.at) : "" }),
         ]),
         el("div", { class: "soc-convo-line" }, [
@@ -1891,11 +1972,12 @@
       isOpen: () => !!gp && gp.id === id,
       react: (msg, emoji) => reactTo(engine, error, msg, emoji, `/groups/messages/${msg.id}/react`),
       fetchMessages: () => api(`/groups/${id}/messages`).then((d) => d.messages),
-      postMessage: (kind, content) => api(`/groups/${id}/messages`, { method: "POST", body: JSON.stringify({ kind, text: content }) }).then((d) => d.message),
+      postMessage: (kind, content, replyTo) => api(`/groups/${id}/messages`, { method: "POST", body: JSON.stringify({ kind, text: content, reply_to: replyTo || null }) }).then((d) => d.message),
     });
     const voice = wireComposer(parts, engine, error);
     gp.stopRecording = voice.stop;
     const typing = attachTyping(parts.input, parts.composer, "group", String(id));
+    attachReply(parts.composer, engine, parts.input);
     back.addEventListener("click", closeGroup);
     more.addEventListener("click", () => openGroupInfo(id));
 
@@ -2213,15 +2295,23 @@
   }
 
   // Keeps the chat header's dot and location line in step with the latest friends list.
-  function paintHeader(user, avatarBox, handleEl) {
+  function paintHeader(user, avatarBox, handleEl, composer, blockNote) {
     const fresh = convos.find((f) => f.username === user.username) || user;
     const dot = avatarBox.querySelector(".soc-dot");
     if (fresh.online && !dot) avatarBox.append(el("span", { class: "soc-dot", title: "Online" }));
     if (!fresh.online && dot) dot.remove();
     const place = placeLine(fresh);
-    handleEl.textContent = place ? `@${user.username} · ${place}` : "@" + user.username;
-    handleEl.classList.toggle("tappable", !!place);
-    handleEl.onclick = place ? () => openMap(user.username) : null;
+    if (fresh.blocked) {
+      handleEl.textContent = `Blocked · @${user.username}`;
+      handleEl.classList.remove("tappable");
+      handleEl.onclick = null;
+    } else {
+      handleEl.textContent = place ? `@${user.username} · ${place}` : "@" + user.username;
+      handleEl.classList.toggle("tappable", !!place);
+      handleEl.onclick = place ? () => openMap(user.username) : null;
+    }
+    if (composer) composer.style.display = fresh.blocked ? "none" : "";
+    if (blockNote) blockNote.hidden = !fresh.blocked;
   }
 
   function pingPresence() {
@@ -2330,6 +2420,36 @@
   }
 
   // The map of everyone sharing a location with you; focusUsername centres it on one person.
+  // The ⋮ menu of a chat: rename the contact, or block them.
+  function openChatOptions(user, onRename) {
+    const current = () => convos.find((f) => f.username === user.username) || user;
+    const body = el("div", { class: "soc-options" });
+    const paint = () => {
+      body.replaceChildren();
+      const rename = el("button", { type: "button", class: "soc-btn soc-ghost", text: "Edit contact name" });
+      rename.addEventListener("click", () => { closeScreen(); editContact(user, onRename); });
+      const blocked = !!current().blocked;
+      const block = el("button", { type: "button", class: "soc-btn " + (blocked ? "soc-ghost" : "soc-danger"), text: blocked ? `Unblock @${user.username}` : `Block @${user.username}` });
+      const note = el("p", { class: "soc-note", text: blocked
+        ? "Unblock to message each other again."
+        : "Blocked people cannot message you, and you cannot message them." });
+      block.addEventListener("click", async () => {
+        block.disabled = true;
+        try {
+          await api(`/blocks/${encodeURIComponent(user.username)}`, { method: blocked ? "DELETE" : "POST" });
+          await refreshInbox();
+          paint();
+        } catch (err) {
+          note.textContent = err.message;
+          block.disabled = false;
+        }
+      });
+      body.append(rename, block, note);
+    };
+    paint();
+    openScreen("Chat options", body);
+  }
+
   function openMap(focusUsername) {
     const wrap = el("div", { class: "soc-map-wrap" }, [el("p", { class: "soc-note", text: "Loading the map…" })]);
     openScreen("Map", wrap);
@@ -2378,6 +2498,23 @@
       engine.state.messages = engine.state.messages.filter((m) => m !== thinking);
       engine.refresh();
     }
+  }
+
+  // The bar above the composer that says what you are replying to.
+  function attachReply(composer, engine, input) {
+    const who = el("strong", { class: "soc-reply-name" });
+    const what = el("span", { class: "soc-reply-text" });
+    const close = el("button", { type: "button", class: "soc-reply-close", "aria-label": "Cancel reply", html: CLOSE_SVG });
+    const bar = el("div", { class: "soc-reply-bar", hidden: "" }, [el("div", { class: "soc-reply-meta" }, [who, what]), close]);
+    composer.before(bar);
+    engine.state.replyChanged = (msg) => {
+      bar.hidden = !msg;
+      if (!msg) return;
+      who.textContent = msg.mine ? "Replying to yourself" : `Replying to ${msg.sender || engine.state.peerName || "them"}`;
+      what.textContent = quoteText(msg);
+      input.focus();
+    };
+    close.addEventListener("click", () => engine.setReplyTo(null));
   }
 
   // "Ada is typing…" above the composer. Tells the others when you type, and shows when they do.
