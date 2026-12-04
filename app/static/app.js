@@ -169,6 +169,11 @@
     }
     if (values.header) style.setProperty("--header-text", readableOn(values.header));
     else style.removeProperty("--header-text");
+    // The text on each bubble follows its colour, so any colour stays readable.
+    if (values.bubbleOut) style.setProperty("--bubble-out-text", readableOn(values.bubbleOut));
+    else style.removeProperty("--bubble-out-text");
+    if (values.bubbleIn) style.setProperty("--bubble-in-text", readableOn(values.bubbleIn));
+    else style.removeProperty("--bubble-in-text");
   }
 
   // ---------- Elements ----------
@@ -794,12 +799,23 @@
         return values;
       };
 
+      // A sample bubble under "Your message colour" shows the colour and the text that goes with it.
+      const sampleOut = el("div", { class: "look-sample out", text: "Your message, in this colour" });
+      const paintSample = (hex) => {
+        sampleOut.style.background = hex;
+        sampleOut.style.color = readableOn(hex);
+      };
       for (const key of Object.keys(LOOK_LABELS)) {
         const input = el("input", { type: "color", value: current[key] });
         inputs[key] = input;
-        input.addEventListener("input", () => applyLook(collect()));
+        input.addEventListener("input", () => {
+          applyLook(collect());
+          if (key === "bubbleOut") paintSample(input.value);
+        });
         form.append(el("label", { class: "field" }, [el("span", { text: LOOK_LABELS[key] }), input]));
+        if (key === "bubbleOut") form.append(sampleOut);
       }
+      paintSample(current.bubbleOut);
 
       const allowanceInput = el("input", {
         type: "number",
@@ -821,6 +837,7 @@
       resetBtn.addEventListener("click", () => {
         for (const key of Object.keys(inputs)) inputs[key].value = DEFAULT_LOOK[key];
         applyLook({});
+        paintSample(DEFAULT_LOOK.bubbleOut);
       });
 
       form.addEventListener("submit", (e) => {

@@ -1321,52 +1321,10 @@
     });
   }
 
-  // ---------- Looks: WhatsApp iOS and other colour presets ----------
-  // Saved to the same look settings app.js uses, so they apply straight away after a reload.
-
-  const LOOKS = {
-    "WhatsApp iOS": { header: "#f0f2f5", bubbleOut: "#d9fdd3", bubbleIn: "#ffffff", accent: "#00a884", chatBg: "#efeae2" },
-    "WhatsApp green": { header: "#075e54", bubbleOut: "#dcf8c6", bubbleIn: "#ffffff", accent: "#00a884", chatBg: "#efeae2" },
-    "Telegram blue": { header: "#517da2", bubbleOut: "#effdde", bubbleIn: "#ffffff", accent: "#2481cc", chatBg: "#d6e2ea" },
-    "Midnight": { header: "#202c33", bubbleOut: "#005c4b", bubbleIn: "#202c33", accent: "#00a884", chatBg: "#0b141a" },
-    "Telegram dark": { header: "#17212b", bubbleOut: "#2b5278", bubbleIn: "#182533", accent: "#4fae4e", chatBg: "#0e1621" },
-    "Rose": { header: "#fce4ec", bubbleOut: "#f8bbd0", bubbleIn: "#ffffff", accent: "#d81b60", chatBg: "#fdf2f6" },
-  };
-
-  function applyLookPreset(name) {
-    try {
-      if (name === "Telegram dark") {
-        localStorage.setItem(TG_KEY, "1");
-      } else {
-        localStorage.removeItem(TG_KEY);
-        localStorage.setItem(LOOK_KEY, JSON.stringify(LOOKS[name]));
-      }
-    } catch (_) { /* storage blocked: nothing to save */ }
-    location.reload();
-  }
-
+  // The colour presets were removed. Clear any Telegram-dark choice a preset left behind.
   function applyTelegramClass() {
-    try {
-      document.documentElement.classList.toggle("tg-dark", localStorage.getItem(TG_KEY) === "1");
-    } catch (_) { /* ignore */ }
-  }
-
-  // Adds the presets to the Look section of Settings whenever Settings is opened.
-  function addLookPresets() {
-    const body = $("sheet-body");
-    if (!body || $("soc-looks")) return;
-    if (!/colou?r/i.test(body.textContent)) return;
-    const box = el("div", { class: "soc-looks", id: "soc-looks" }, [
-      el("p", { class: "soc-label", text: "Colour presets" }),
-      el("div", { class: "soc-look-grid" }, Object.entries(LOOKS).map(([name, values]) => {
-        const chip = el("button", { type: "button", class: "soc-look", "aria-label": name, title: name });
-        chip.style.background = `linear-gradient(135deg, ${values.header} 50%, ${values.bubbleOut} 50%)`;
-        chip.append(el("span", { text: name }));
-        chip.addEventListener("click", () => applyLookPreset(name));
-        return chip;
-      })),
-    ]);
-    body.prepend(box);
+    try { localStorage.removeItem(TG_KEY); } catch (_) { /* ignore */ }
+    document.documentElement.classList.remove("tg-dark");
   }
 
   // ---------- Updates: photos and videos that last 24 hours, with a green ring when someone has one ----------
@@ -2549,10 +2507,7 @@
     renderTabBar();
     loadMe().then(refreshMyAvatar);
     const sheetObserver = new MutationObserver(() => {
-      if (!$("sheet").hidden) {
-        addLookPresets();
-        addWallpaperSection();
-      }
+      if (!$("sheet").hidden) addWallpaperSection();
     });
     sheetObserver.observe($("sheet"), { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
     // Account changes (sign in, switch, log out) show up as a new session; refresh the picture then.
