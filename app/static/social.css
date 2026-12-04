@@ -741,3 +741,18 @@ body::before { display: none !important; }
 /* Voice note button uses a real icon */
 .soc-mic svg { width: 20px; height: 20px; }
 .soc-mic { font-size: 0; }
+
+/* ---------- Voice note bubble, Telegram style ---------- */
+.soc-voice { display: flex; align-items: center; gap: 10px; width: 236px; max-width: 100%; padding: 4px 2px 2px; box-sizing: border-box; }
+.soc-voice-play {
+  flex: 0 0 auto; width: 42px; height: 42px; border-radius: 50%; border: 0; cursor: pointer;
+  display: grid; place-items: center; background: #25d366; color: #fff;
+}
+.soc-voice.mine .soc-voice-play { background: #fff; color: #00a884; }
+.soc-voice-play svg { width: 20px; height: 20px; }
+.soc-voice-bars { flex: 1; min-width: 0; height: 30px; display: flex; align-items: center; gap: 2px; cursor: pointer; }
+.soc-voice-bar { flex: 1; min-height: 3px; border-radius: 2px; background: rgba(255,255,255,.38); height: 14%; transition: background .12s; }
+.soc-voice-bar.done { background: #25d366; }
+.soc-voice.mine .soc-voice-bar { background: rgba(255,255,255,.45); }
+.soc-voice.mine .soc-voice-bar.done { background: #fff; }
+.soc-voice-time { flex: 0 0 auto; min-width: 34px; text-align: right; font-size: 12px; opacity: .8; font-variant-numeric: tabular-nums; }

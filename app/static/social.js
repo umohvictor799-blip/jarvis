@@ -457,9 +457,16 @@
         const name = displayName(dm.user);
         return el("div", { class: "soc-event", text: msg.mine ? `You added ${name}` : `${name} added you` });
       }
-      const body = msg.kind === "voice"
-        ? el("audio", { class: "soc-audio", controls: "", preload: "metadata", src: msg.text })
-        : el("span", { class: "text", text: msg.text });
+      let body;
+      if (msg.kind === "voice") {
+        if (!voiceNodes.has(msg.id)) {
+          if (voiceNodes.size > 80) voiceNodes.delete(voiceNodes.keys().next().value);
+          voiceNodes.set(msg.id, voicePlayer(msg.text, msg.mine));
+        }
+        body = voiceNodes.get(msg.id);
+      } else {
+        body = el("span", { class: "text", text: msg.text });
+      }
       const ticks = msg.mine ? el("span", { class: msg.read ? "ticks read" : "ticks", text: msg.read ? "✓✓" : "✓" }) : null;
       return el("div", { class: "msg-row " + (msg.mine ? "out" : "in") }, [
         el("div", { class: "bubble" }, [
@@ -675,6 +682,172 @@
       const key = seenKey();
       if (key) localStorage.setItem(key, JSON.stringify(seen));
     } catch (_) { /* storage blocked: unread marks reset on reload */ }
+  }
+
+  // ---------- Voice note player, Telegram style: round play button, waveform, duration ----------
+  // The note is decoded with Web Audio, which gives an exact length and a real waveform, and plays
+  // even where the browser's <audio> element struggles with recordings that have no length header.
+  const PLAY_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>';
+  const PAUSE_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>';
+  const BAR_COUNT = 34;
+  const decodeCache = new Map();
+  let voiceCtx = null;
+  const voiceNodes = new Map(); // message id -> player, so polling does not rebuild a playing note
+
+  function dataUrlBytes(dataUrl) {
+    const raw = atob(dataUrl.slice(dataUrl.indexOf(",") + 1));
+    const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i);
+    return bytes.buffer;
+  }
+
+  function decodeCached(dataUrl) {
+    if (!decodeCache.has(dataUrl)) {
+      if (decodeCache.size > 60) decodeCache.delete(decodeCache.keys().next().value);
+      decodeCache.set(dataUrl, (async () => {
+        try {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          voiceCtx = voiceCtx || new AC();
+          const buffer = await voiceCtx.decodeAudioData(dataUrlBytes(dataUrl));
+          return { buffer, ctx: voiceCtx };
+        } catch (_) {
+          return null;
+        }
+      })());
+    }
+    return decodeCache.get(dataUrl);
+  }
+
+  function voicePlayer(dataUrl, mine) {
+    const playBtn = el("button", { class: "soc-voice-play", type: "button", "aria-label": "Play voice note", html: PLAY_SVG });
+    const barEls = Array.from({ length: BAR_COUNT }, () => el("span", { class: "soc-voice-bar" }));
+    const bars = el("div", { class: "soc-voice-bars" }, barEls);
+    const time = el("span", { class: "soc-voice-time", text: "0:00" });
+    const box = el("div", { class: "soc-voice" + (mine ? " mine" : "") }, [playBtn, bars, time]);
+
+    let buffer = null;
+    let ctx = null;
+    let fallback = null; // an <audio> element, used only if the browser cannot decode the note
+    let source = null;
+    let startedAt = 0;
+    let offset = 0;
+    let length = 0;
+    let playing = false;
+    let raf = 0;
+
+    const fmt = (secs) => `${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)).padStart(2, "0")}`;
+    const position = () => {
+      if (buffer) return playing ? Math.min(length, ctx.currentTime - startedAt) : offset;
+      return fallback ? fallback.currentTime : offset;
+    };
+    function paint(pos) {
+      const share = length ? pos / length : 0;
+      barEls.forEach((bar, i) => bar.classList.toggle("done", (i + 0.5) / BAR_COUNT <= share));
+      time.textContent = fmt(playing || offset > 0 ? pos : length);
+    }
+    function setIcon(on) {
+      playBtn.innerHTML = on ? PAUSE_SVG : PLAY_SVG;
+      playBtn.setAttribute("aria-label", on ? "Pause voice note" : "Play voice note");
+    }
+    function drawBars(data) {
+      const samples = data.getChannelData(0);
+      const block = Math.max(1, Math.floor(samples.length / BAR_COUNT));
+      const peaks = [];
+      for (let i = 0; i < BAR_COUNT; i += 1) {
+        let max = 0;
+        for (let j = i * block; j < Math.min(samples.length, (i + 1) * block); j += 8) max = Math.max(max, Math.abs(samples[j]));
+        peaks.push(max);
+      }
+      const top = Math.max(...peaks, 0.001);
+      barEls.forEach((bar, i) => { bar.style.height = `${Math.max(14, Math.round((peaks[i] / top) * 100))}%`; });
+    }
+    function tick() {
+      cancelAnimationFrame(raf);
+      const loop = () => {
+        if (!playing) return;
+        paint(position());
+        raf = requestAnimationFrame(loop);
+      };
+      loop();
+    }
+    function stopSource() {
+      if (source) {
+        source.onended = null;
+        try { source.stop(); } catch (_) { /* already stopped */ }
+        source = null;
+      }
+    }
+    function pause() {
+      offset = position();
+      playing = false;
+      stopSource();
+      if (fallback) fallback.pause();
+      cancelAnimationFrame(raf);
+      setIcon(false);
+      paint(offset);
+    }
+    function finish() {
+      playing = false;
+      offset = 0;
+      stopSource();
+      cancelAnimationFrame(raf);
+      setIcon(false);
+      paint(0);
+    }
+    function playFrom(pos) {
+      if (buffer) {
+        stopSource();
+        if (ctx.state === "suspended") ctx.resume();
+        const node = ctx.createBufferSource();
+        node.buffer = buffer;
+        node.connect(ctx.destination);
+        node.onended = () => { if (source === node) finish(); };
+        source = node;
+        startedAt = ctx.currentTime - pos;
+        node.start(0, pos);
+      } else if (fallback) {
+        fallback.currentTime = pos;
+        fallback.play().catch(finish);
+      }
+      playing = true;
+      setIcon(true);
+      tick();
+    }
+
+    const ready = decodeCached(dataUrl).then((decoded) => {
+      if (decoded) {
+        buffer = decoded.buffer;
+        ctx = decoded.ctx;
+        length = buffer.duration;
+        drawBars(buffer);
+      } else {
+        fallback = new Audio(dataUrl);
+        fallback.preload = "auto";
+        fallback.addEventListener("ended", finish);
+        fallback.addEventListener("loadedmetadata", () => {
+          if (Number.isFinite(fallback.duration)) length = fallback.duration;
+          paint(0);
+        });
+      }
+      paint(0);
+    });
+
+    playBtn.addEventListener("click", async (event) => {
+      event.stopPropagation();
+      await ready;
+      if (playing) return pause();
+      if (buffer && ctx.state === "suspended") await ctx.resume();
+      playFrom(offset >= length && length > 0 ? 0 : offset);
+    });
+    bars.addEventListener("click", async (event) => {
+      event.stopPropagation();
+      await ready;
+      const rect = bars.getBoundingClientRect();
+      offset = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)) * length;
+      if (playing) playFrom(offset);
+      else paint(offset);
+    });
+    return box;
   }
 
   function lineFor(friend, last) {
