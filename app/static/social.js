@@ -824,6 +824,7 @@
       if (ok && kind === "text" && JARVIS_CALL.test(content)) askJarvis(engine, error, user, content);
       return ok;
     };
+    const typing = attachTyping(parts.input, parts.composer, "dm", user.username);
     const refreshHeader = () => paintHeader(user, avatarBox, handleEl);
     refreshHeader();
     const voice = wireComposer(parts, engine, error);
@@ -838,7 +839,7 @@
       list.scrollTop = list.scrollHeight;
     }
     engine.refresh();
-    dm.timer = setInterval(() => { engine.refresh(); refreshHeader(); }, CHAT_POLL_MS);
+    dm.timer = setInterval(() => { engine.refresh(); refreshHeader(); typing.refresh(); }, CHAT_POLL_MS);
     parts.input.focus();
   }
 
@@ -1894,6 +1895,7 @@
     });
     const voice = wireComposer(parts, engine, error);
     gp.stopRecording = voice.stop;
+    const typing = attachTyping(parts.input, parts.composer, "group", String(id));
     back.addEventListener("click", closeGroup);
     more.addEventListener("click", () => openGroupInfo(id));
 
@@ -1912,7 +1914,7 @@
 
     loadHeader();
     engine.refresh();
-    gp.timer = setInterval(() => engine.refresh(), CHAT_POLL_MS);
+    gp.timer = setInterval(() => { engine.refresh(); typing.refresh(); }, CHAT_POLL_MS);
   }
 
   async function openGroupInfo(id) {
@@ -2376,6 +2378,31 @@
       engine.state.messages = engine.state.messages.filter((m) => m !== thinking);
       engine.refresh();
     }
+  }
+
+  // "Ada is typing…" above the composer. Tells the others when you type, and shows when they do.
+  function attachTyping(input, composer, scope, ref) {
+    const bar = el("p", { class: "soc-typing" });
+    composer.before(bar);
+    let lastSent = 0;
+    input.addEventListener("input", () => {
+      const now = Date.now();
+      if (!input.value.trim() || now - lastSent < 2500) return;
+      lastSent = now;
+      api("/typing", { method: "POST", body: JSON.stringify({ scope, ref }) }).catch(() => {});
+    });
+    let names = [];
+    const paint = () => {
+      if (!names.length) { bar.textContent = ""; return; }
+      bar.textContent = names.length === 1 ? `${names[0]} is typing…` : `${names.join(", ")} are typing…`;
+    };
+    return {
+      refresh() {
+        api(`/typing?scope=${encodeURIComponent(scope)}&ref=${encodeURIComponent(ref)}`)
+          .then((data) => { names = data.typing || []; paint(); })
+          .catch(() => {});
+      },
+    };
   }
 
   function init() {

@@ -455,3 +455,48 @@ def ask_jarvis(account_id: int, username: str, question: str) -> dict:
         ).fetchone()
     return {"id": row[0], "mine": True, "text": answer, "at": row[1].isoformat(), "kind": "bot",
             "read": False, "reactions": []}
+
+
+def _typing_key(conn, account_id: int, scope: str, ref: str) -> str:
+    """The chat a typing signal belongs to: one key per DM pair, one per group."""
+    if scope == "dm":
+        other = _account_id_for(conn, ref)
+        if not _are_friends(conn, account_id, other):
+            raise SocialError("You can message people once you are friends.")
+        low, high = sorted((account_id, other))
+        return f"dm:{low}:{high}"
+    if scope == "group":
+        try:
+            group_id = int(ref)
+        except ValueError:
+            raise SocialError("That group was not found.")
+        member = conn.execute(
+            "SELECT 1 FROM group_members WHERE group_id = %s AND account_id = %s", (group_id, account_id)
+        ).fetchone()
+        if not member:
+            raise SocialError("You are not a member of this group.")
+        return f"group:{group_id}"
+    raise SocialError("Unknown chat.")
+
+
+def set_typing(account_id: int, scope: str, ref: str) -> None:
+    with db.connect() as conn:
+        key = _typing_key(conn, account_id, scope, ref)
+        conn.execute(
+            "INSERT INTO typing (chat_key, account_id, updated_at) VALUES (%s, %s, now()) "
+            "ON CONFLICT (chat_key, account_id) DO UPDATE SET updated_at = now()",
+            (key, account_id),
+        )
+
+
+def who_typing(account_id: int, scope: str, ref: str) -> list[str]:
+    """Names of the other people typing in this chat in the last few seconds."""
+    with db.connect() as conn:
+        key = _typing_key(conn, account_id, scope, ref)
+        rows = conn.execute(
+            "SELECT COALESCE(NULLIF(a.name, ''), a.username) FROM typing t JOIN accounts a ON a.id = t.account_id "
+            "WHERE t.chat_key = %s AND t.account_id <> %s AND t.updated_at > now() - interval '4 seconds' "
+            "ORDER BY t.updated_at",
+            (key, account_id),
+        ).fetchall()
+    return [row[0] for row in rows]

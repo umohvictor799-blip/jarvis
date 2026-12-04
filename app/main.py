@@ -444,6 +444,11 @@ class ReactRequest(BaseModel):
     emoji: str = Field(max_length=16)
 
 
+class TypingRequest(BaseModel):
+    scope: str = Field(max_length=10)
+    ref: str = Field(max_length=60)
+
+
 class JarvisAsk(BaseModel):
     question: str = Field(max_length=1000)
 
@@ -505,6 +510,19 @@ def status_comments(status_id: int, authorization: str | None = Header(default=N
 def comment_status(status_id: int, request: CommentRequest, authorization: str | None = Header(default=None)) -> dict:
     account = _require_account(authorization)
     return {"comment": _social(lambda: engage.add_comment(account["id"], status_id, request.text))}
+
+
+@app.post("/typing")
+def typing_ping(request: TypingRequest, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    _social(lambda: social.set_typing(account["id"], request.scope, request.ref))
+    return {"ok": True}
+
+
+@app.get("/typing")
+def typing_who(scope: str, ref: str, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return {"typing": _social(lambda: social.who_typing(account["id"], scope, ref))}
 
 
 @app.post("/presence/ping")

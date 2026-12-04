@@ -225,3 +225,11 @@ def _create_tables(conn) -> None:
         " shared BOOLEAN NOT NULL DEFAULT true,"
         " updated_at TIMESTAMPTZ NOT NULL DEFAULT now())"
     )
+    # Who is typing in which chat right now (rows older than a few seconds are ignored).
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS typing ("
+        " chat_key TEXT NOT NULL,"
+        " account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,"
+        " updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),"
+        " PRIMARY KEY (chat_key, account_id))"
+    )
