@@ -424,6 +424,26 @@ def remove_status(status_id: int, authorization: str | None = Header(default=Non
     return {"ok": True}
 
 
+class MediaPart(BaseModel):
+    token: str = Field(min_length=1, max_length=64)
+    index: int = Field(ge=0, le=64)
+    mime: str = Field(max_length=100)
+    data: str = Field(max_length=3_000_000)
+
+
+class MediaFinish(BaseModel):
+    token: str = Field(min_length=1, max_length=64)
+    count: int = Field(ge=1, le=64)
+
+
+class CommentRequest(BaseModel):
+    text: str = Field(max_length=400)
+
+
+class ReactRequest(BaseModel):
+    emoji: str = Field(max_length=16)
+
+
 @app.post("/media/part")
 def media_part(request: MediaPart, authorization: str | None = Header(default=None)) -> dict:
     account = _require_account(authorization)
@@ -585,26 +605,6 @@ class GroupRole(BaseModel):
 class GroupText(BaseModel):
     text: str = Field(max_length=4000)
     kind: str = Field(default="text", max_length=10)
-
-
-class MediaPart(BaseModel):
-    token: str = Field(min_length=1, max_length=64)
-    index: int = Field(ge=0, le=64)
-    mime: str = Field(max_length=100)
-    data: str = Field(max_length=3_000_000)
-
-
-class MediaFinish(BaseModel):
-    token: str = Field(min_length=1, max_length=64)
-    count: int = Field(ge=1, le=64)
-
-
-class CommentRequest(BaseModel):
-    text: str = Field(max_length=400)
-
-
-class ReactRequest(BaseModel):
-    emoji: str = Field(max_length=16)
 
 
 @app.get("/groups")
