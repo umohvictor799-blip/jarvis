@@ -93,15 +93,23 @@ def request_friend(account_id: int, username: str) -> dict:
                 conn.execute("UPDATE friendships SET status = 'accepted' WHERE id = %s", (reverse[0],))
                 _added_event(conn, other, account_id)
             return {"status": "accepted"}
-        conn.execute(
+        done = conn.execute(
             "INSERT INTO friendships (requester_id, addressee_id, status) VALUES (%s, %s, 'pending') "
             "ON CONFLICT (requester_id, addressee_id) DO NOTHING",
             (account_id, other),
         )
+        sender = None
+        if done.rowcount:
+            sender = conn.execute(
+                "SELECT COALESCE(NULLIF(name, ''), username) FROM accounts WHERE id = %s", (account_id,)
+            ).fetchone()[0]
+    if sender:
+        push.notify(other, sender, "Sent you a friend request", url="/", tag=f"friend-{account_id}")
     return {"status": "pending"}
 
 
 def respond_friend(account_id: int, username: str, accept: bool) -> None:
+    accepter = None
     with db.connect() as conn:
         other = _account_id_for(conn, username)
         if accept:
@@ -112,11 +120,16 @@ def respond_friend(account_id: int, username: str, accept: bool) -> None:
             )
             if done.rowcount:
                 _added_event(conn, other, account_id)
+                accepter = conn.execute(
+                    "SELECT COALESCE(NULLIF(name, ''), username) FROM accounts WHERE id = %s", (account_id,)
+                ).fetchone()[0]
         else:
             conn.execute(
                 "DELETE FROM friendships WHERE requester_id = %s AND addressee_id = %s AND status = 'pending'",
                 (other, account_id),
             )
+    if accepter:
+        push.notify(other, accepter, "Accepted your friend request", url="/", tag=f"friend-{account_id}")
 
 
 def remove_friend(account_id: int, username: str) -> None:
@@ -507,6 +520,8 @@ def ask_jarvis(account_id: int, username: str, question: str) -> dict:
             "RETURNING id, created_at",
             (account_id, other, answer),
         ).fetchone()
+    # The other person hears about Jarvis's answer even when the app is closed.
+    push.notify(other, "Jarvis", answer[:140], url="/", tag=f"dm-{account_id}")
     return {"id": row[0], "mine": True, "text": answer, "at": row[1].isoformat(), "kind": "bot",
             "read": False, "reactions": []}
 

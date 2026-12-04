@@ -859,12 +859,20 @@
 
       body.append(form);
 
-      const themeBtn = el("button", { class: "secondary-btn", type: "button", text: themeLabel() });
-      themeBtn.addEventListener("click", () => {
-        applyTheme(currentTheme() === "dark" ? "light" : "dark");
-        themeBtn.textContent = themeLabel();
+      // Light, dark or the device's setting. The choice is remembered on this device.
+      const choiceBox = el("div", { class: "theme-choice", role: "group", "aria-label": "Appearance" });
+      const paintChoice = () => {
+        const now = themeChoice();
+        choiceBox.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.choice === now)));
+      };
+      [["light", "Light"], ["dark", "Dark"], ["system", "Device"]].forEach(([value, label]) => {
+        const b = el("button", { type: "button", class: "theme-choice-btn", text: label });
+        b.dataset.choice = value;
+        b.addEventListener("click", () => { applyTheme(value); paintChoice(); });
+        choiceBox.append(b);
       });
-      sectionBox("Appearance", body).append(themeBtn);
+      paintChoice();
+      sectionBox("Appearance", body).append(choiceBox);
 
       // Actions that used to be home-screen icons now live here.
       const chatsBox = sectionBox("Chats", body);
@@ -1370,12 +1378,28 @@
 
   // ---------- Theme ----------
 
-  function applyTheme(theme) {
-    document.documentElement.setAttribute("data-theme", theme);
+  // Three choices: "light", "dark" or "system" (follow the device). The page always carries
+  // data-theme set to light or dark, so every rule follows it. "system" re-checks when the device changes.
+  const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
+  function themeChoice() {
     try {
-      localStorage.setItem(THEME_KEY, theme);
+      const saved = localStorage.getItem(THEME_KEY);
+      return saved === "light" || saved === "dark" ? saved : "system";
+    } catch (_) {
+      return "system";
+    }
+  }
+  function applyTheme(choice) {
+    const resolved = choice === "light" || choice === "dark" ? choice : (darkQuery.matches ? "dark" : "light");
+    document.documentElement.setAttribute("data-theme", resolved);
+    document.documentElement.setAttribute("data-theme-choice", choice);
+    try {
+      localStorage.setItem(THEME_KEY, choice);
     } catch (_) { /* ignore */ }
   }
+  const onDeviceThemeChange = () => { if (themeChoice() === "system") applyTheme("system"); };
+  if (darkQuery.addEventListener) darkQuery.addEventListener("change", onDeviceThemeChange);
+  else if (darkQuery.addListener) darkQuery.addListener(onDeviceThemeChange);
 
   // ---------- Voice call ----------
   // Speech in and out uses the browser's built-in speech tools, so no extra key is needed.
@@ -1717,11 +1741,8 @@
     fitToViewport();
   }
 
-  // Initial theme: saved choice, otherwise the system preference.
-  applyTheme(
-    localStorage.getItem(THEME_KEY) ||
-      (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
-  );
+  // Initial theme: the saved choice (light, dark or device); device is the default.
+  applyTheme(themeChoice());
   applyLook(look);
 
   renderAll(true);

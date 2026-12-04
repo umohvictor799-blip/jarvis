@@ -2047,12 +2047,35 @@
   }
 
   // ---------- Notifications that reach the phone even when the app is closed ----------
+  // On as soon as the browser has permission. No separate switch: messages should always reach the phone.
   function notifyOn() {
     try {
-      return localStorage.getItem("jarvisbot.notify") === "on" && "Notification" in window && Notification.permission === "granted";
+      return "Notification" in window && Notification.permission === "granted";
     } catch (_) {
       return false;
     }
+  }
+
+  // Asks once, from a tap (browsers only show the permission prompt after a tap).
+  function showNotifyBanner() {
+    try {
+      if (!session() || !("Notification" in window) || !("PushManager" in window)) return;
+      if (Notification.permission !== "default") return;
+    } catch (_) { return; }
+    if ($("soc-notify-bar")) return;
+    const btn = el("button", { class: "soc-notify-btn", type: "button", text: "Turn on" });
+    const bar = el("div", { class: "soc-notify-bar", id: "soc-notify-bar", role: "status" }, [
+      el("span", { text: "Turn on notifications so new messages reach you when Jarvisbot is closed." }),
+      btn,
+    ]);
+    btn.addEventListener("click", async () => {
+      try {
+        const permission = await Notification.requestPermission();
+        if (permission === "granted") subscribeToPush();
+      } catch (_) { /* the browser refused: nothing else to do */ }
+      bar.remove();
+    });
+    document.body.append(bar);
   }
 
   function base64UrlToBytes(text) {
@@ -2526,8 +2549,10 @@
     refreshStatuses();
     refreshGroups();
     setInterval(() => { refreshStatuses(); refreshGroups(); }, 15000);
-    if (notifyOn()) subscribeToPush();
+    if (notifyOn()) subscribeToPush(); else showNotifyBanner();
     window.addEventListener("jarvisbot-notify-on", subscribeToPush);
+    // A device keeps one subscription; the server reassigns it to whoever is signed in now.
+    window.addEventListener("jarvisbot-account-changed", () => setTimeout(() => { if (notifyOn()) subscribeToPush(); else showNotifyBanner(); }, 400));
     wireSearch();
   }
 

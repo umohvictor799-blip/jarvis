@@ -447,23 +447,9 @@ html.tg-dark .soc-tab.active { color: #4fae4e; }
 }
 .sidebar-body .chat-list { flex: none; overflow: visible; }
 
-/* ===== Wallpaper and glass: dark, frosted layers so the text reads ===== */
-:root {
-  --glass: rgba(14, 22, 30, 0.50);
-  --glass-strong: rgba(18, 28, 38, 0.84);
-  --glass-line: rgba(255, 255, 255, 0.12);
-  --glass-shadow: 0 10px 40px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.10);
-  --text: #f1f5f8;
-  --muted: #b3c0c8;
-  --header-text: #f1f5f8;
-  --hover: rgba(255, 255, 255, 0.07);
-  --input: rgba(24, 34, 44, 0.85);
-  --menu: rgba(24, 34, 44, 0.95);
-  --bubble-in: rgba(30, 42, 52, 0.78);
-  --bubble-out: rgba(0, 110, 88, 0.85);
-}
+/* ===== Wallpaper and glass: colours come from the light or dark theme tokens in style.css ===== */
 body {
-  background: #0a1117 !important;
+  background: var(--body-bg);
   color: var(--text);
 }
 .app, .chat { background: transparent !important; }
@@ -498,12 +484,25 @@ body {
 .soc-row-user { border-radius: 16px; background: rgba(255,255,255,0.06); margin: 6px 0; padding: 10px 12px; }
 .soc-btn { border-radius: 14px !important; }
 
-/* Readability: a dark veil over the wallpaper, and bubbles that take the theme colours */
-body::before {
-  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
-  background: linear-gradient(180deg, rgba(6,12,18,0.72), rgba(6,12,18,0.86));
-  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+/* Readability: bubbles that take the theme colours */
+/* Banner asking once for notification permission */
+.soc-notify-bar {
+  position: fixed;
+  left: max(12px, env(safe-area-inset-left, 0px));
+  right: max(12px, env(safe-area-inset-right, 0px));
+  bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  z-index: 60;
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--bubble-in, #ffffff);
+  color: var(--text, #111b21);
+  box-shadow: 0 8px 24px rgba(0,0,0,0.25);
+  font-size: 14px;
 }
+.soc-notify-bar span { flex: 1; min-width: 0; }
+.soc-notify-btn { flex: none; border: 0; border-radius: 12px; padding: 8px 14px; background: var(--accent, #00a884); color: #fff; font-weight: 600; cursor: pointer; }
+
 /* Sample bubble in Settings, so you see the message colour without changing the whole screen */
 .look-sample { max-width: 80%; border-radius: 18px; padding: 10px 14px; margin: 6px 0 14px; font-size: 15px; box-shadow: 0 1px 2px rgba(0,0,0,0.15); }
 .look-sample.out { margin-left: auto; border-bottom-right-radius: 5px; }
@@ -517,17 +516,14 @@ body::before {
 /* Jarvis's greeting card: dark glass like the other bubbles */
 .welcome { background: var(--bubble-in) !important; color: var(--text) !important; border-radius: 20px; }
 .welcome * { color: inherit; }
-body::before { background: linear-gradient(180deg, rgba(6,12,18,0.90), rgba(6,12,18,0.95)) !important; }
-
-/* ===== Final look: classy dark backdrop, no screenshots behind the content ===== */
-body {
-  background:
-    radial-gradient(900px 600px at 15% -10%, rgba(40, 90, 110, 0.35), transparent 60%),
-    radial-gradient(800px 700px at 110% 110%, rgba(30, 50, 110, 0.30), transparent 55%),
-    #0a1117 !important;
-}
+/* ===== Final look: plain backdrop, no screenshots behind the content, in the current theme ===== */
 body::before { display: none !important; }
-.soc-screen { background: #0a1117 !important; }
+.soc-screen { background: var(--screen-bg) !important; }
+
+/* Light or dark choice for the Appearance setting */
+.theme-choice { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0 12px; }
+.theme-choice-btn { border: 1px solid var(--glass-line); background: var(--glass-strong); color: var(--text); border-radius: 12px; padding: 10px 8px; font-weight: 600; cursor: pointer; }
+.theme-choice-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #ffffff; }
 
 /* Floating navigation island, like Telegram's */
 .soc-tabs {
@@ -586,7 +582,7 @@ body::before { display: none !important; }
 .soc-convo.unseen .soc-convo-name { color: #ffffff; }
 
 /* Chat wallpaper: plain by default, or a suggested picture or gallery photo */
-:root { --chat-plain: #0c1319; --chat-wallpaper-image: none; }
+:root { --chat-wallpaper-image: none; }
 .messages {
   background-color: var(--chat-plain) !important;
   background-image: linear-gradient(rgba(6,12,18,0.18), rgba(6,12,18,0.18)), var(--chat-wallpaper-image) !important;

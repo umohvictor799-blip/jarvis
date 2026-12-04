@@ -21,6 +21,13 @@
   --hover: rgba(0, 0, 0, 0.05);
   --shadow: 0 8px 32px rgba(31, 60, 90, 0.18);
   --chat-bg: #efeae2; /* WhatsApp-style wallpaper colour behind the messages */
+  /* Light theme: the page, screens, chat background and frosted panels */
+  --body-bg: #eef2f6;
+  --screen-bg: #f4f6f8;
+  --chat-plain: #efeae2;
+  --glass-strong: rgba(255, 255, 255, 0.92);
+  --glass-shadow: 0 10px 30px rgba(31, 60, 90, 0.12);
+  --glass-line-soft: rgba(31, 60, 90, 0.10);
 }
 
 [data-theme="dark"] {
@@ -44,6 +51,25 @@
   --hover: rgba(255, 255, 255, 0.06);
   --shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
   --chat-bg: #0b141a;
+}
+/* Dark theme: the same tokens the frosted dark look always used, now applied only in dark mode */
+[data-theme="dark"] {
+  --body-bg: #0a1117;
+  --screen-bg: #0a1117;
+  --chat-plain: #0c1319;
+  --glass: rgba(14, 22, 30, 0.50);
+  --glass-strong: rgba(18, 28, 38, 0.84);
+  --glass-line: rgba(255, 255, 255, 0.12);
+  --glass-shadow: 0 10px 40px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  --glass-line-soft: rgba(255, 255, 255, 0.08);
+  --text: #f1f5f8;
+  --muted: #b3c0c8;
+  --header-text: #f1f5f8;
+  --hover: rgba(255, 255, 255, 0.07);
+  --input: rgba(24, 34, 44, 0.85);
+  --menu: rgba(24, 34, 44, 0.95);
+  --bubble-in: rgba(30, 42, 52, 0.78);
+  --bubble-out: rgba(0, 110, 88, 0.85);
 }
 
 * { box-sizing: border-box; }
