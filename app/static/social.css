@@ -973,3 +973,59 @@ html[data-theme="dark"] .soc-tabs .soc-tab.active { color: #ffffff !important; }
   .sidebar-header .title-large { font-size: 32px !important; line-height: 1.1 !important; margin: 0 !important; }
   .search-wrap { padding: 6px 14px 8px !important; }
 }
+
+/* ===== Glass on every button, back button, field and tab, sign-in and sign-up included ===== */
+:root {
+  --glass-btn: rgba(255, 255, 255, 0.2);
+  --glass-btn-line: rgba(255, 255, 255, 0.55);
+  --glass-btn-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 6px 18px rgba(10, 14, 30, 0.12);
+  --glass-primary: rgba(124, 92, 255, 0.66);
+  --glass-field: rgba(255, 255, 255, 0.22);
+}
+html[data-theme="dark"] {
+  --glass-btn: rgba(255, 255, 255, 0.1);
+  --glass-btn-line: rgba(255, 255, 255, 0.24);
+  --glass-btn-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 6px 18px rgba(0, 0, 0, 0.25);
+  --glass-primary: rgba(124, 92, 255, 0.72);
+  --glass-field: rgba(255, 255, 255, 0.08);
+}
+
+.icon-btn, .back-btn, .soc-screen-back, .soc-photo-close, .soc-attach, .soc-mic, .attach-btn, .send-btn,
+.secondary-btn, .soc-btn.soc-ghost, .theme-choice-btn, .soc-reply-close, .auth-tabs button, .auth-skip,
+.soc-wp-chip, .call-btn .round, .menu button, .sheet-head .icon-btn, .look-sample {
+  background: var(--glass-btn) !important;
+  border: 1px solid var(--glass-btn-line) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(185%) !important;
+  backdrop-filter: blur(18px) saturate(185%) !important;
+  box-shadow: var(--glass-btn-shadow) !important;
+  color: var(--text) !important;
+}
+.auth-skip, .auth-forgot { border-radius: 999px !important; width: 100%; }
+.auth-forgot { background: transparent !important; border: 0 !important; box-shadow: none !important; width: auto; margin: 10px auto 0; display: block; }
+.auth-tabs button.active, .theme-choice-btn[aria-pressed="true"] {
+  background: var(--glass-primary) !important;
+  border-color: rgba(255, 255, 255, 0.45) !important;
+  color: #ffffff !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 8px 22px rgba(106, 75, 240, 0.35) !important;
+}
+
+.primary-btn, .soc-btn, .soc-add, .auth-submit, .soc-notify-btn, .soc-fab, .soc-wp-gallery, .soc-preview-actions .soc-btn {
+  background: var(--glass-primary) !important;
+  border: 1px solid rgba(255, 255, 255, 0.45) !important;
+  color: #ffffff !important;
+  -webkit-backdrop-filter: blur(18px) saturate(185%) !important;
+  backdrop-filter: blur(18px) saturate(185%) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 8px 22px rgba(106, 75, 240, 0.35) !important;
+}
+.soc-fab { border-radius: 50% !important; }
+
+/* Fields: frosted glass too */
+.auth-card input, .auth-card select, .soc-profile input[type="text"], .soc-new-group-form input[type="text"],
+.soc-name-row input, .search-wrap input, .soc-search input, .composer textarea, #input, .field input,
+.settings input, .soc-screen input[type="text"], .sheet-body input {
+  background: var(--glass-field) !important;
+  border: 1px solid var(--glass-btn-line) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(170%) !important;
+  backdrop-filter: blur(16px) saturate(170%) !important;
+  color: var(--text) !important;
+}
