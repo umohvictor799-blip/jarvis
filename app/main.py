@@ -271,6 +271,51 @@ def sign_in_with_google(request: GoogleRequest, http: Request) -> dict:
     return {"account": account, "token": token}
 
 
+class ResetRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=120)
+
+
+class ResetConfirm(BaseModel):
+    email: str = Field(min_length=5, max_length=120)
+    code: str = Field(min_length=6, max_length=6)
+    password: str = Field(min_length=8, max_length=200)
+
+
+RESET_SENT = "If an account uses that Gmail address, a 6-digit code is on its way. It works for 10 minutes."
+
+
+@app.get("/auth/reset/config")
+def reset_config() -> dict:
+    return {"email_ready": accounts.email_ready()}
+
+
+@app.post("/auth/reset/request")
+def reset_request(request: ResetRequest) -> dict:
+    if not db.enabled():
+        raise HTTPException(status_code=503, detail="Accounts are not set up yet. The database is missing.")
+    try:
+        accounts.request_reset(request.email)
+    except accounts.AccountError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="The reset code could not be sent right now.") from exc
+    return {"ok": True, "message": RESET_SENT}
+
+
+@app.post("/auth/reset/confirm")
+def reset_confirm(request: ResetConfirm, http: Request) -> dict:
+    if not db.enabled():
+        raise HTTPException(status_code=503, detail="Accounts are not set up yet. The database is missing.")
+    try:
+        account, token = accounts.confirm_reset(request.email, request.code, request.password)
+    except accounts.AccountError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="The password could not be reset right now.") from exc
+    dom.record_session(token, http, "reset")
+    return {"account": account, "token": token}
+
+
 @app.get("/dom")
 def jarvis_dom_page() -> FileResponse:
     return FileResponse(STATIC_DIR / "dom.html")

@@ -58,7 +58,7 @@
   // An avatar is a data:image URL from the gallery, "preset:N" for a built-in one, or empty for initials.
 
   const PRESETS = [
-    ["#25d366", "🦊"], ["#00a884", "🐼"], ["#34b7f1", "🦁"], ["#7c5cff", "🐯"],
+    ["#a78bfa", "🦊"], ["#7c5cff", "🐼"], ["#60a5fa", "🦁"], ["#7c5cff", "🐯"],
     ["#ff8a65", "🐸"], ["#f06292", "🐵"], ["#4db6ac", "🐧"], ["#9575cd", "🦉"],
     ["#ffb74d", "🐙"], ["#4fc3f7", "🐬"], ["#aed581", "🦄"], ["#ef5350", "🐢"],
   ];
@@ -121,8 +121,8 @@
     }
   }
 
-  // Telegram-style bottom bar: Chats, Contacts, Settings, Profile, and a floating button to start a message.
-  // Line icons for the bottom bar (Telegram/WhatsApp style), drawn in SVG.
+  // App-style bottom bar: Chats, Contacts, Settings, Profile, and a floating button to start a message.
+  // Line icons for the bottom bar (line style), drawn in SVG.
   const svg = (body) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
   const ICON_CHATS = svg('<path d="M4 5.5h16a1 1 0 0 1 1 1V16a1 1 0 0 1-1 1H9.5L5 20.5V17H4a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1z"/>');
   const ICON_CONTACTS = svg('<circle cx="9" cy="8" r="3.6"/><path d="M2.6 20c.9-3.2 3.4-4.8 6.4-4.8s5.5 1.6 6.4 4.8"/><circle cx="17" cy="9" r="2.8"/><path d="M16.2 14.4c2.5.3 4.2 1.8 5 4.6"/>');
@@ -161,7 +161,73 @@
     const fab = el("button", { class: "soc-fab", type: "button", "aria-label": "New message", title: "New message", html: ICON_PENCIL });
     fab.addEventListener("click", openPeople);
     sidebar.append(tabs, fab);
+    setupLiquidTabs(tabs);
     refreshMyAvatar();
+  }
+
+  // ---------- Bottom bar: one liquid pill that stretches and flows to the tab you press ----------
+
+  let liquidLast = null;
+  const reduceMotion = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function selectTab(tab) {
+    tab.parentElement.querySelectorAll(".soc-tab").forEach((t) => t.classList.toggle("active", t === tab));
+  }
+
+  function moveLiquid(tabsEl, animate) {
+    const blob = tabsEl.querySelector(".soc-liquid-blob");
+    const active = tabsEl.querySelector(".soc-tab.active");
+    if (!blob || !active) return;
+    const to = { left: active.offsetLeft, width: active.offsetWidth };
+    const from = liquidLast || to;
+    liquidLast = to;
+    blob.style.left = to.left + "px";
+    blob.style.width = to.width + "px";
+    if (!animate || reduceMotion() || (from.left === to.left && from.width === to.width)) return;
+    // The pill first stretches across the gap, then gathers into the new tab, like liquid running over.
+    const left = Math.min(from.left, to.left);
+    const right = Math.max(from.left + from.width, to.left + to.width);
+    blob.animate(
+      [
+        { left: from.left + "px", width: from.width + "px" },
+        { left: left + "px", width: right - left + "px", offset: 0.42 },
+        { left: to.left + "px", width: to.width + "px" },
+      ],
+      { duration: 620, easing: "cubic-bezier(.2,.85,.25,1)" }
+    );
+  }
+
+  // Back on the chat list: the pill slides back to Chats.
+  function showChatsTab() {
+    const tabsEl = $("soc-tabs");
+    const chats = tabsEl && tabsEl.querySelector(".soc-tab[aria-label='Chats']");
+    if (chats && !chats.classList.contains("active")) {
+      selectTab(chats);
+      moveLiquid(tabsEl, true);
+    }
+  }
+
+  function setupLiquidTabs(tabsEl) {
+    const liquid = el("span", { class: "soc-liquid", "aria-hidden": "true" }, [el("span", { class: "soc-liquid-blob" })]);
+    tabsEl.prepend(liquid);
+    liquidLast = null;
+    moveLiquid(tabsEl, false);
+    tabsEl.addEventListener("click", (e) => {
+      const tab = e.target.closest(".soc-tab");
+      if (!tab || tab.classList.contains("active")) return;
+      selectTab(tab);
+      moveLiquid(tabsEl, true);
+      const icon = tab.querySelector(".soc-tab-icon");
+      if (icon && icon.animate && !reduceMotion()) {
+        icon.animate([{ transform: "scale(.8)" }, { transform: "scale(1.14)" }, { transform: "scale(1)" }], {
+          duration: 460,
+          easing: "ease-out",
+        });
+      }
+    });
+    const sheetClose = $("sheet-close");
+    if (sheetClose) sheetClose.addEventListener("click", showChatsTab);
+    if (window.ResizeObserver) new ResizeObserver(() => moveLiquid(tabsEl, false)).observe(tabsEl);
   }
 
   function refreshMyAvatar() {
@@ -312,7 +378,7 @@
       el("header", { class: "soc-screen-head" }, [back, el("h2", { class: "soc-screen-title", text: title })]),
       el("div", { class: "soc-screen-body" }, [body]),
     ]);
-    back.addEventListener("click", () => screen.remove());
+    back.addEventListener("click", () => { screen.remove(); showChatsTab(); });
     document.body.append(screen);
     return screen;
   }
@@ -993,7 +1059,7 @@
     } catch (_) { /* storage blocked: unread marks reset on reload */ }
   }
 
-  // ---------- Voice note player, Telegram style: round play button, waveform, duration ----------
+  // ---------- Voice note player, app style: round play button, waveform, duration ----------
   // The note is decoded with Web Audio, which gives an exact length and a real waveform, and plays
   // even where the browser's <audio> element struggles with recordings that have no length header.
   const PLAY_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>';
@@ -1201,7 +1267,7 @@
     return row;
   }
 
-  // Friends with a chat appear straight in the list, under Jarvis, like Telegram's chat list.
+  // Friends with a chat appear straight in the list, under Jarvis, like the app's chat list.
   function renderConvos() {
     const list = $("chat-list");
     if (!list) return;
@@ -1321,10 +1387,10 @@
     });
   }
 
-  // The colour presets were removed. Clear any Telegram-dark choice a preset left behind.
-  function applyTelegramClass() {
+  // The colour presets were removed. Clear any the app-dark choice a preset left behind.
+  function applyDarkClass() {
     try { localStorage.removeItem(TG_KEY); } catch (_) { /* ignore */ }
-    document.documentElement.classList.remove("tg-dark");
+    document.documentElement.classList.remove("jv-dark");
   }
 
   // ---------- Updates: photos and videos that last 24 hours, with a green ring when someone has one ----------
@@ -2525,7 +2591,7 @@
 
   function init() {
     applyDefaultLook();
-    applyTelegramClass();
+    applyDarkClass();
     applyWallpaper(savedWallpaper());
     renderTabBar();
     loadMe().then(refreshMyAvatar);

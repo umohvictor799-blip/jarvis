@@ -73,6 +73,16 @@ def _create_tables(conn) -> None:
         " account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,"
         " created_at TIMESTAMPTZ NOT NULL DEFAULT now())"
     )
+    # One live password-reset code per account. Only a salted hash of the code is stored.
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS password_resets ("
+        " account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,"
+        " salt TEXT NOT NULL,"
+        " code_hash TEXT NOT NULL,"
+        " expires_at TIMESTAMPTZ NOT NULL,"
+        " tries INTEGER NOT NULL DEFAULT 0,"
+        " sent_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+    )
     conn.execute(
         "CREATE TABLE IF NOT EXISTS memories ("
         " id SERIAL PRIMARY KEY,"

@@ -6,15 +6,26 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="theme-color" content="#075e54" />
+  <meta name="theme-color" content="#1e1b4b" />
   <title>Jarvisbot</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='46' fill='%23075e54'/><text x='50' y='64' font-size='46' text-anchor='middle' fill='white' font-family='Arial'>J</text></svg>" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='46' fill='%231e1b4b'/><text x='50' y='64' font-size='46' text-anchor='middle' fill='white' font-family='Arial'>J</text></svg>" />
   <link rel="manifest" href="/static/manifest.json" />
   <link rel="apple-touch-icon" href="/static/icon.svg" />
   <link rel="stylesheet" href="/static/style.css" />
   <link rel="stylesheet" href="/static/social.css" />
 </head>
 <body>
+  <!-- Filter for the liquid navigation indicator -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs>
+      <filter id="jv-goo" color-interpolation-filters="sRGB">
+        <feGaussianBlur in="SourceGraphic" stdDeviation="4" result="blur" />
+        <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -7" result="goo" />
+        <feComposite in="SourceGraphic" in2="goo" operator="atop" />
+      </filter>
+    </defs>
+  </svg>
+
   <!-- Loading screen: slides the name in, then fades away on its own -->
   <div class="splash" id="splash" aria-hidden="true">
     <div class="splash-word">
@@ -132,6 +143,28 @@
         </label>
         <p class="auth-error" id="auth-error" role="alert"></p>
         <button class="auth-submit" id="auth-submit" type="submit">Sign in</button>
+      </form>
+      <button class="auth-forgot" id="auth-forgot" type="button">Forgot password?</button>
+      <form id="reset-form" hidden>
+        <p class="auth-reset-note" id="reset-note">Enter the Gmail address your account was made with. We will email you a 6-digit code.</p>
+        <label>
+          <span>Gmail address</span>
+          <input id="reset-email" type="email" inputmode="email" autocapitalize="none" autocomplete="email" maxlength="120" required />
+        </label>
+        <div id="reset-step2" hidden>
+          <label>
+            <span>6-digit code</span>
+            <input id="reset-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" />
+          </label>
+          <label>
+            <span>New password</span>
+            <input id="reset-pass" type="password" minlength="8" maxlength="200" autocomplete="new-password" />
+          </label>
+        </div>
+        <p class="auth-error" id="reset-error" role="alert"></p>
+        <button class="auth-submit" id="reset-submit" type="submit">Send code</button>
+        <button class="auth-skip" id="reset-resend" type="button" hidden>Send a new code</button>
+        <button class="auth-skip" id="reset-back" type="button">Back to sign in</button>
       </form>
       <button class="auth-skip" id="auth-skip" type="button">Continue without an account</button>
     </div>

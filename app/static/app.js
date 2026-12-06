@@ -14,10 +14,10 @@
 
   // Colours the user can change in Settings, and the CSS variable each one sets.
   const DEFAULT_LOOK = {
-    header: "#075e54",
+    header: "#1e1b4b",
     bubbleOut: "#caf5be",
     bubbleIn: "#ffffff",
-    accent: "#00a884",
+    accent: "#7c5cff",
     chatBg: "#efeae2",
   };
   const LOOK_VARS = {
@@ -158,7 +158,7 @@
     const g = (n >> 8) & 255;
     const b = n & 255;
     const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-    return luminance > 0.6 ? "#111b21" : "#ffffff";
+    return luminance > 0.6 ? "#14121f" : "#ffffff";
   }
 
   function applyLook(values) {
@@ -1106,6 +1106,110 @@
     }
   }
 
+  // ---------- Forgotten password: a 6-digit code is emailed, then a new password is set ----------
+
+  const resetForm = $("reset-form");
+  const resetErr = $("reset-error");
+  const resetSubmit = $("reset-submit");
+  const RESET_EMAIL_NOTE = "Enter the Gmail address your account was made with. We will email you a 6-digit code.";
+  const RESET_CODE_NOTE = "Check your Gmail for the 6-digit code. It works for 10 minutes. Then choose a new password of at least 8 characters.";
+  let resetStage = "email";
+  let resetHidden = null;
+
+  function showResetStage(stage) {
+    resetStage = stage;
+    const codeStep = stage === "code";
+    $("reset-step2").hidden = !codeStep;
+    $("reset-code").required = codeStep;
+    $("reset-pass").required = codeStep;
+    $("reset-email").readOnly = codeStep;
+    $("reset-resend").hidden = !codeStep;
+    $("reset-note").textContent = codeStep ? RESET_CODE_NOTE : RESET_EMAIL_NOTE;
+    resetSubmit.textContent = codeStep ? "Reset password" : "Send code";
+    resetErr.textContent = "";
+  }
+
+  function openReset() {
+    const hideIds = ["auth-form", "auth-forgot", "auth-skip", "google-slot", "auth-or"];
+    resetHidden = hideIds.map((id) => [id, $(id).hidden]);
+    hideIds.forEach((id) => { $(id).hidden = true; });
+    document.querySelector(".auth-tabs").hidden = true;
+    resetForm.hidden = false;
+    $("reset-email").value = $("auth-user").value.trim();
+    showResetStage("email");
+    setTimeout(() => $("reset-email").focus(), 50);
+  }
+
+  function closeReset() {
+    if (resetHidden) resetHidden.forEach(([id, was]) => { $(id).hidden = was; });
+    resetHidden = null;
+    document.querySelector(".auth-tabs").hidden = false;
+    resetForm.hidden = true;
+    resetForm.reset();
+    showResetStage("email");
+  }
+
+  async function postReset(path, body) {
+    const response = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(typeof data.detail === "string" ? data.detail : "Something went wrong. Try again.");
+    }
+    return data;
+  }
+
+  async function submitReset(e) {
+    e.preventDefault();
+    resetErr.textContent = "";
+    resetSubmit.disabled = true;
+    try {
+      const email = $("reset-email").value.trim();
+      if (resetStage === "email") {
+        // Same reply whether or not the address has an account, so the form does not reveal who is registered.
+        await postReset("/auth/reset/request", { email });
+        showResetStage("code");
+        setTimeout(() => $("reset-code").focus(), 50);
+      } else {
+        const data = await postReset("/auth/reset/confirm", {
+          email,
+          code: $("reset-code").value.trim(),
+          password: $("reset-pass").value,
+        });
+        closeReset();
+        useAccount({
+          id: String(data.account.id),
+          username: data.account.username,
+          name: data.account.name,
+          token: data.token,
+        });
+        hideAuth();
+      }
+    } catch (err) {
+      resetErr.textContent = err.message || "Could not reach Jarvisbot. Check your connection.";
+    } finally {
+      resetSubmit.disabled = false;
+    }
+  }
+
+  async function resendReset() {
+    resetErr.textContent = "";
+    try {
+      await postReset("/auth/reset/request", { email: $("reset-email").value.trim() });
+      $("reset-note").textContent = "If that address has an account, a new code is on its way.";
+    } catch (err) {
+      resetErr.textContent = err.message;
+    }
+  }
+
+  $("auth-forgot").addEventListener("click", openReset);
+  $("reset-back").addEventListener("click", closeReset);
+  $("reset-resend").addEventListener("click", resendReset);
+  resetForm.addEventListener("submit", submitReset);
+
   // On load: check the saved account is still valid, or ask the user to sign in.
   async function startUp() {
     const account = currentAccount();
@@ -1395,7 +1499,7 @@
     document.documentElement.setAttribute("data-theme-choice", choice);
     // The phone's status bar takes the same colour as the theme.
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", resolved === "dark" ? "#0a1117" : "#075e54");
+    if (meta) meta.setAttribute("content", resolved === "dark" ? "#0a1117" : "#1e1b4b");
     try {
       localStorage.setItem(THEME_KEY, choice);
     } catch (_) { /* ignore */ }

@@ -1,4 +1,4 @@
-/* Jarvisbot: WhatsApp layout with iOS-style frosted glass panels. */
+/* Jarvisbot: the app layout with iOS-style frosted glass panels. */
 
 :root {
   --wall-a: #cfe3f5;
@@ -9,18 +9,18 @@
   --glass-line: rgba(255, 255, 255, 0.6);
   --header: rgba(7, 94, 84, 0.62);
   --header-text: #ffffff;
-  --text: #111b21;
+  --text: #14121f;
   --muted: #5f6f7a;
   --bubble-out: rgba(202, 245, 190, 0.85);
   --bubble-in: rgba(255, 255, 255, 0.82);
-  --accent: #00a884;
-  --tick-read: #34b7f1;
+  --accent: #7c5cff;
+  --tick-read: #60a5fa;
   --danger: #d93025;
   --input: rgba(255, 255, 255, 0.85);
   --menu: rgba(255, 255, 255, 0.92);
   --hover: rgba(0, 0, 0, 0.05);
   --shadow: 0 8px 32px rgba(31, 60, 90, 0.18);
-  --chat-bg: #efeae2; /* WhatsApp-style wallpaper colour behind the messages */
+  --chat-bg: #efeae2; /* the app-style wallpaper colour behind the messages */
   /* Light theme: the page, screens, chat background and frosted panels */
   --body-bg: #eef2f6;
   --screen-bg: #f4f6f8;
@@ -43,14 +43,14 @@
   --muted: #9aa8b0;
   --bubble-out: rgba(0, 92, 75, 0.85);
   --bubble-in: rgba(38, 46, 54, 0.85);
-  --accent: #00a884;
+  --accent: #7c5cff;
   --tick-read: #53bdeb;
   --danger: #f15c6d;
   --input: rgba(42, 52, 60, 0.85);
   --menu: rgba(35, 45, 52, 0.95);
   --hover: rgba(255, 255, 255, 0.06);
   --shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
-  --chat-bg: #0b141a;
+  --chat-bg: #0a1117;
 }
 /* Dark theme: the same tokens the frosted dark look always used, now applied only in dark mode */
 [data-theme="dark"] {
@@ -341,7 +341,7 @@ body::before {
   flex-direction: column;
   gap: 5px;
   background-color: var(--chat-bg);
-  /* WhatsApp-style doodle wallpaper, tiled. */
+  /* the app-style doodle wallpaper, tiled. */
   background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160' fill='none' stroke='%23000' stroke-opacity='0.07' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><circle cx='24' cy='28' r='6'/><path d='M70 18l4 9 10 1-7 7 2 10-9-5-9 5 2-10-7-7 10-1z'/><path d='M120 30c-8-10-22 0-12 10l12 10 12-10c10-10-4-20-12-10z'/><path d='M14 110q10-14 20 0t20 0'/><circle cx='110' cy='112' r='4'/><path d='M58 72l12-6M58 72l12 6'/><path d='M132 84l-6 10h12z'/><path d='M40 140l6-6 6 6-6 6z'/></svg>");
 }
 
@@ -510,7 +510,7 @@ body::before {
   font-size: 17px;
   cursor: pointer;
   flex-shrink: 0;
-  box-shadow: 0 2px 8px rgba(0, 168, 132, 0.4);
+  box-shadow: 0 2px 8px rgba(124, 92, 255, 0.4);
 }
 
 .send-btn:active { transform: scale(0.94); }
@@ -675,7 +675,7 @@ body::before {
   background:
     radial-gradient(60% 60% at 20% 15%, rgba(52, 211, 153, 0.35), transparent 70%),
     radial-gradient(55% 55% at 85% 90%, rgba(43, 61, 122, 0.6), transparent 70%),
-    linear-gradient(160deg, #0b4d44, #075e54 55%, #0b1714);
+    linear-gradient(160deg, #2e2470, #1e1b4b 55%, #0b1714);
   animation: splash-out 0.7s ease 2.4s forwards;
 }
 
@@ -1046,7 +1046,7 @@ body::before {
   overflow-y: auto;
   padding: max(20px, env(safe-area-inset-top, 0px)) max(20px, env(safe-area-inset-right, 0px)) max(20px, env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px));
   background:
-    radial-gradient(circle at 20% 15%, rgba(0, 168, 132, 0.35), transparent 45%),
+    radial-gradient(circle at 20% 15%, rgba(124, 92, 255, 0.35), transparent 45%),
     radial-gradient(circle at 85% 80%, rgba(120, 130, 255, 0.3), transparent 50%),
     var(--wall-a);
 }
@@ -1082,7 +1082,7 @@ body::before {
   color: #fff;
   font-size: 32px;
   font-weight: 700;
-  box-shadow: 0 8px 20px rgba(0, 168, 132, 0.35);
+  box-shadow: 0 8px 20px rgba(124, 92, 255, 0.35);
 }
 .auth-brand h1 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
 .auth-tag { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
