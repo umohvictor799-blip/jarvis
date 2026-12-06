@@ -247,6 +247,8 @@ def _create_tables(conn) -> None:
     for table in ("direct_messages", "group_messages"):
         conn.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS reply_name TEXT")
         conn.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS reply_text TEXT")
+    # A status comment also lands in the chat as a message that points at the status (shown with its photo or video).
+    conn.execute("ALTER TABLE direct_messages ADD COLUMN IF NOT EXISTS status_id INTEGER")
     # Blocks: a blocked person cannot message the blocker, and the blocker cannot message them.
     conn.execute(
         "CREATE TABLE IF NOT EXISTS user_blocks ("

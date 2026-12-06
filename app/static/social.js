@@ -58,9 +58,8 @@
   // An avatar is a data:image URL from the gallery, "preset:N" for a built-in one, or empty for initials.
 
   const PRESETS = [
-    ["#a78bfa", "🦊"], ["#7c5cff", "🐼"], ["#60a5fa", "🦁"], ["#7c5cff", "🐯"],
-    ["#ff8a65", "🐸"], ["#f06292", "🐵"], ["#4db6ac", "🐧"], ["#9575cd", "🦉"],
-    ["#ffb74d", "🐙"], ["#4fc3f7", "🐬"], ["#aed581", "🦄"], ["#ef5350", "🐢"],
+    ["#a78bfa", "🦊"], ["#60a5fa", "🦁"], ["#ff8a65", "🐸"],
+    ["#4db6ac", "🐧"], ["#ffb74d", "🐙"], ["#f06292", "🐵"],
   ];
 
   function avatarEl(avatar, name, size = 40) {
@@ -140,27 +139,22 @@
     const chatsTab = el("button", { class: "soc-tab active", type: "button", "aria-label": "Chats" }, [
       el("span", { class: "soc-tab-icon", html: ICON_CHATS }), el("span", { text: "Chats" }),
     ]);
-    const settingsTab = el("button", { class: "soc-tab", type: "button", "aria-label": "Settings" }, [
-      el("span", { class: "soc-tab-icon", html: ICON_SETTINGS }), el("span", { text: "Settings" }),
-    ]);
     const profileTab = el("button", { class: "soc-tab", type: "button", id: "profile-btn", "aria-label": "Profile" }, [
       el("span", { class: "soc-tab-icon", html: ICON_PROFILE }), el("span", { text: "Profile" }),
     ]);
     chatsTab.addEventListener("click", () => { closeDm(); document.querySelector(".app").classList.remove("show-chat"); window.scrollTo(0, 0); });
-    settingsTab.addEventListener("click", () => { const btn = $("settings-btn"); if (btn) btn.click(); });
-    profileTab.addEventListener("click", openProfile);
     const groupsTab = el("button", { class: "soc-tab", type: "button", "aria-label": "Groups" }, [
       el("span", { class: "soc-tab-icon", html: ICON_GROUPS }), el("span", { text: "Groups" }),
     ]);
-    groupsTab.addEventListener("click", openGroups);
     const updatesTab = el("button", { class: "soc-tab", type: "button", "aria-label": "Updates" }, [
       el("span", { class: "soc-tab-icon", html: ICON_UPDATES }), el("span", { text: "Updates" }),
     ]);
-    updatesTab.addEventListener("click", openUpdates);
-    const tabs = el("nav", { class: "soc-tabs", id: "soc-tabs", "aria-label": "Main" }, [chatsTab, groupsTab, updatesTab, settingsTab, profileTab]);
+    const tabs = el("nav", { class: "soc-tabs", id: "soc-tabs", "aria-label": "Main" }, [chatsTab, groupsTab, updatesTab, profileTab]);
     const fab = el("button", { class: "soc-fab", type: "button", "aria-label": "New message", title: "New message", html: ICON_PENCIL });
     fab.addEventListener("click", openPeople);
-    sidebar.append(tabs, fab);
+    // The bar sits on the page itself, so it stays visible above every screen and sheet.
+    sidebar.append(fab);
+    document.body.append(tabs);
     setupLiquidTabs(tabs);
     refreshMyAvatar();
   }
@@ -212,11 +206,64 @@
     tabsEl.prepend(liquid);
     liquidLast = null;
     moveLiquid(tabsEl, false);
+    const blob = () => tabsEl.querySelector(".soc-liquid-blob");
+    const tabsList = () => Array.from(tabsEl.querySelectorAll(".soc-tab"));
+    let drag = null;
+
+    // Press: the pill squashes like liquid under a finger. Drag: it follows the finger. Release: it flows to the nearest tab.
+    tabsEl.addEventListener("pointerdown", (e) => {
+      if (!e.target.closest(".soc-tab")) return;
+      const b = blob();
+      drag = { id: e.pointerId, moved: false };
+      try { tabsEl.setPointerCapture(e.pointerId); } catch (_) { /* not needed */ }
+      b.style.transition = "none";
+      b.classList.add("pressed");
+    });
+    tabsEl.addEventListener("pointermove", (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const b = blob();
+      const rect = tabsEl.getBoundingClientRect();
+      const width = b.offsetWidth;
+      const x = e.clientX - rect.left;
+      const left = Math.max(6, Math.min(rect.width - width - 6, x - width / 2));
+      drag.moved = true;
+      b.style.left = left + "px";
+    });
+    const finish = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const b = blob();
+      const wasMoved = drag.moved;
+      drag = null;
+      b.classList.remove("pressed");
+      b.style.transition = "";
+      if (!wasMoved) return; // a plain tap: the click handler below moves it
+      const center = b.offsetLeft + b.offsetWidth / 2;
+      let nearest = null;
+      let best = Infinity;
+      for (const t of tabsList()) {
+        const d = Math.abs(t.offsetLeft + t.offsetWidth / 2 - center);
+        if (d < best) { best = d; nearest = t; }
+      }
+      if (nearest && !nearest.classList.contains("active")) {
+        selectTab(nearest);
+        moveLiquid(tabsEl, true);
+        openTab(nearest);
+      } else {
+        moveLiquid(tabsEl, true);
+      }
+    };
+    tabsEl.addEventListener("pointerup", finish);
+    tabsEl.addEventListener("pointercancel", finish);
+
     tabsEl.addEventListener("click", (e) => {
       const tab = e.target.closest(".soc-tab");
       if (!tab || tab.classList.contains("active")) return;
       selectTab(tab);
       moveLiquid(tabsEl, true);
+      openTab(tab);
+    });
+    // Each tab's own action (open the list, the groups, the profile) runs whichever way it was chosen.
+    function openTab(tab) {
       const icon = tab.querySelector(".soc-tab-icon");
       if (icon && icon.animate && !reduceMotion()) {
         icon.animate([{ transform: "scale(.8)" }, { transform: "scale(1.14)" }, { transform: "scale(1)" }], {
@@ -224,9 +271,16 @@
           easing: "ease-out",
         });
       }
-    });
-    const sheetClose = $("sheet-close");
-    if (sheetClose) sheetClose.addEventListener("click", showChatsTab);
+      const label = tab.getAttribute("aria-label");
+      if (label === "Chats") {
+        document.querySelectorAll(".soc-screen").forEach((node) => node.remove());
+        const close = $("sheet-close");
+        if (close && !$("sheet").hidden) close.click();
+      }
+      else if (label === "Groups") openGroups();
+      else if (label === "Updates") openUpdates();
+      else if (label === "Profile") openProfile();
+    }
     if (window.ResizeObserver) new ResizeObserver(() => moveLiquid(tabsEl, false)).observe(tabsEl);
   }
 
@@ -254,7 +308,9 @@
 
   function openProfile() {
     if (!session()) {
-      openSheetWith("Your profile", signedOutNote());
+      const guestBody = el("div", { class: "soc-profile" }, [signedOutNote()]);
+      openSheetWith("Your profile", guestBody);
+      attachSettings(guestBody);
       return;
     }
     const body = el("div", { class: "soc-profile" });
@@ -336,6 +392,14 @@
     );
     paintPreview();
     openSheetWith("Your profile", body);
+    attachSettings(body);
+  }
+
+  // Settings live inside Profile: the same panel the app uses, drawn at the bottom of the profile.
+  function attachSettings(container) {
+    const box = el("div", { class: "soc-profile-settings" });
+    container.append(el("p", { class: "soc-label soc-center", text: "Settings" }), box);
+    window.dispatchEvent(new CustomEvent("jarvis:settings-into", { detail: box }));
   }
 
   // ---------- People: search, requests and friends ----------
@@ -664,6 +728,28 @@
     ]);
   }
 
+  // A status comment in the chat: the status it was made on (photo, video or words), then the comment.
+  function statusCard(msg) {
+    const st = msg.status || {};
+    const head = el("div", {
+      class: "soc-status-head",
+      text: st.gone ? "On a status that has passed" : msg.mine ? "You commented on their status" : "Commented on your status",
+    });
+    let thumb;
+    if (st.gone) {
+      thumb = el("div", { class: "soc-status-thumb soc-status-gone", text: "This status has gone" });
+    } else if (st.kind === "video") {
+      thumb = el("video", { class: "soc-status-thumb", src: st.content, muted: "", playsinline: "", preload: "metadata" });
+      thumb.addEventListener("click", () => openMediaView(st.content, "video"));
+    } else if (st.kind === "image") {
+      thumb = el("img", { class: "soc-status-thumb", src: st.content, alt: "Status photo", loading: "lazy" });
+      thumb.addEventListener("click", () => openMediaView(st.content, "image"));
+    } else {
+      thumb = el("div", { class: "soc-status-thumb soc-status-words", text: String(st.content || "").slice(0, 140) });
+    }
+    return el("div", { class: "soc-status-card" }, [head, thumb, el("div", { class: "soc-status-comment", text: msg.text })]);
+  }
+
   function messageRow(msg, opts) {
     if (msg.kind === "added") {
       return el("div", { class: "soc-event", text: opts.eventText ? opts.eventText(msg) : "" });
@@ -678,6 +764,8 @@
       body = voiceNodes.get(msg.id);
     } else if (msg.kind === "image" || msg.kind === "video") {
       body = mediaBubble(msg);
+    } else if (msg.kind === "status") {
+      body = statusCard(msg);
     } else {
       body = el("span", { class: "text", text: msg.text });
     }

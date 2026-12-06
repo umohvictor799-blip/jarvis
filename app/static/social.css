@@ -865,3 +865,104 @@ body::before { display: none !important; }
 #reset-form { margin-top: 6px; }
 #reset-form label { display: block; margin-bottom: 12px; }
 #reset-form input[readonly] { opacity: 0.7; }
+
+/* ===== A status comment in the chat: the status card, then the comment ===== */
+.soc-status-card { display: flex; flex-direction: column; gap: 6px; min-width: 200px; max-width: 280px; }
+.soc-status-head { font-size: 12px; font-weight: 600; opacity: 0.75; letter-spacing: 0.02em; }
+.soc-status-thumb {
+  display: block; width: 100%; max-height: 240px; object-fit: cover; border-radius: 14px;
+  background: rgba(127, 127, 127, 0.14); cursor: pointer; border: 0;
+}
+.soc-status-words {
+  min-height: 90px; display: flex; align-items: center; justify-content: center; text-align: center;
+  padding: 12px; font-size: 16px; font-weight: 600; background: linear-gradient(135deg, #7c5cff, #3b2f8f); color: #fff; cursor: default;
+}
+.soc-status-gone { min-height: 60px; display: flex; align-items: center; justify-content: center; font-size: 13px; opacity: 0.7; cursor: default; }
+.soc-status-comment { font-size: 15px; line-height: 1.4; word-break: break-word; }
+
+/* ===== Layout: everything sits in the middle of the screen ===== */
+.soc-screen-head { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; gap: 4px; }
+.soc-screen-title { text-align: center; font-size: 19px; }
+.soc-screen-body { display: flex; flex-direction: column; align-items: stretch; }
+.soc-screen-body > * { width: 100%; max-width: 520px; align-self: center; box-sizing: border-box; }
+.soc-profile { align-items: center; text-align: center; width: 100%; max-width: 520px; margin: 0 auto; }
+.soc-profile > * { max-width: 100%; box-sizing: border-box; }
+.soc-profile input[type="text"] { text-align: center; }
+.soc-profile .soc-row { justify-content: center; }
+.soc-profile .soc-btn { min-width: 150px; }
+.soc-presets { grid-template-columns: repeat(3, 56px); justify-content: center; gap: 12px; }
+.soc-preset { width: 56px; height: 56px; }
+.soc-label { text-align: center; width: 100%; }
+.soc-profile-settings { width: 100%; text-align: left; }
+.sheet-body { display: flex; flex-direction: column; align-items: center; }
+.sheet-body > * { width: 100%; max-width: 520px; box-sizing: border-box; }
+.soc-profile-settings .section-title { text-align: center; }
+
+/* ===== No blue flash when something is tapped or focused ===== */
+*, *::before, *::after { -webkit-tap-highlight-color: transparent !important; }
+button, a, input, textarea, select, [role="button"], [tabindex] { -webkit-tap-highlight-color: transparent !important; }
+button:focus, a:focus, [role="button"]:focus { outline: none !important; }
+button::-moz-focus-inner { border: 0; }
+::selection { background: rgba(124, 92, 255, 0.25); }
+
+/* ===== Navigation: clear liquid glass, above every screen and sheet, moves like liquid ===== */
+.soc-tabs {
+  position: fixed !important;
+  z-index: 75 !important;
+  left: 50% !important;
+  right: auto !important;
+  top: auto !important;
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px)) !important;
+  transform: translateX(-50%) !important;
+  width: calc(100% - 40px) !important;
+  max-width: 340px !important;
+  height: 62px !important;
+  padding: 6px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 4px;
+  border-radius: 999px !important;
+  border: 1px solid rgba(255, 255, 255, 0.45) !important;
+  background: rgba(255, 255, 255, 0.12) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(190%) !important;
+  backdrop-filter: blur(18px) saturate(190%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.12),
+    0 10px 30px rgba(10, 14, 30, 0.16) !important;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* Hidden while a chat thread is open on a phone, so it never covers the message box. */
+body:has(.app.show-chat) > .soc-tabs { display: none !important; }
+.soc-tabs .soc-tab { color: var(--muted, #6b7280) !important; background: transparent !important; }
+.soc-tabs .soc-tab.active { color: var(--text, #14121f) !important; background: transparent !important; }
+.soc-tabs .soc-tab-icon { transition: transform 0.25s ease; }
+.soc-liquid { filter: none !important; }
+.soc-liquid-blob {
+  top: 4px !important;
+  height: 54px !important;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.18)) !important;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  -webkit-backdrop-filter: blur(8px) saturate(200%);
+  backdrop-filter: blur(8px) saturate(200%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -10px 18px rgba(255, 255, 255, 0.1),
+    0 8px 22px rgba(10, 14, 30, 0.18) !important;
+  transition: left 0.5s cubic-bezier(.2, .85, .25, 1), width 0.5s cubic-bezier(.2, .85, .25, 1), transform 0.35s cubic-bezier(.2, .85, .25, 1);
+  transform-origin: center;
+}
+.soc-liquid-blob.pressed { transform: scale(1.1, 0.86); }
+html[data-theme="dark"] .soc-tabs { border-color: rgba(255, 255, 255, 0.18) !important; background: rgba(15, 20, 30, 0.22) !important; }
+html[data-theme="dark"] .soc-liquid-blob { background: linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.07)) !important; border-color: rgba(255, 255, 255, 0.3); }
+html[data-theme="dark"] .soc-tabs .soc-tab.active { color: #ffffff !important; }
+@media (prefers-reduced-motion: reduce) { .soc-liquid-blob { transition: none; } }
+
+/* Screens and sheets leave room for the floating bar */
+.soc-screen-body { padding-bottom: 110px !important; }
+.sidebar-body { padding-bottom: 110px !important; }
+.soc-screen-body > .soc-note, .soc-screen-body > p { text-align: center; margin-top: 24px; }

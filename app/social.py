@@ -194,9 +194,10 @@ def messages_with(account_id: int, username: str, limit: int = 100) -> list[dict
             (other, account_id),
         )
         rows = conn.execute(
-            "SELECT id, sender_id, content, created_at, kind, read_at, reply_name, reply_text FROM direct_messages "
-            "WHERE (sender_id = %s AND recipient_id = %s) OR (sender_id = %s AND recipient_id = %s) "
-            "ORDER BY id DESC LIMIT %s",
+            "SELECT m.id, m.sender_id, m.content, m.created_at, m.kind, m.read_at, m.reply_name, m.reply_text, "
+            "st.kind, st.content FROM direct_messages m LEFT JOIN statuses st ON st.id = m.status_id "
+            "WHERE (m.sender_id = %s AND m.recipient_id = %s) OR (m.sender_id = %s AND m.recipient_id = %s) "
+            "ORDER BY m.id DESC LIMIT %s",
             (account_id, other, other, account_id, limit),
         ).fetchall()
     messages = [_message(row, account_id) for row in reversed(rows)]
@@ -209,7 +210,7 @@ def messages_with(account_id: int, username: str, limit: int = 100) -> list[dict
 
 def _message(row, account_id: int) -> dict:
     reply = {"name": row[6], "text": row[7]} if len(row) > 7 and row[6] else None
-    return {
+    message = {
         "id": row[0],
         "mine": row[1] == account_id,
         "text": row[2],
@@ -219,6 +220,11 @@ def _message(row, account_id: int) -> dict:
         "reactions": [],
         "reply": reply,
     }
+    if row[4] == "status" and len(row) > 9:
+        # The status the comment was made on: its photo or video (or text) comes with the message.
+        # kind is None when the status has already passed its 24 hours.
+        message["status"] = {"kind": row[8], "content": row[9], "gone": row[8] is None}
+    return message
 
 
 def quote_text(kind: str, content: str) -> str:

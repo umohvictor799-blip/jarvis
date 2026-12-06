@@ -1,7 +1,7 @@
 """Likes and comments on statuses, and emoji reactions on chat messages."""
 
 from app import db, groups, push
-from app.social import SocialError, _are_friends, check_content, reactions_for
+from app.social import SocialError, _are_friends, _blocked_either, check_content, reactions_for
 
 REACTIONS = ("👍", "❤️", "😂", "😮", "😢", "🙏")
 MAX_COMMENT = 300
@@ -29,16 +29,22 @@ def _name(conn, account_id: int) -> str:
 
 def toggle_like(account_id: int, status_id: int) -> dict:
     with db.connect() as conn:
-        _status_owner(conn, account_id, status_id)
+        owner = _status_owner(conn, account_id, status_id)
         removed = conn.execute(
             "DELETE FROM status_likes WHERE status_id = %s AND account_id = %s", (status_id, account_id)
         ).rowcount
+        name = None
         if not removed:
-            conn.execute(
-                "INSERT INTO status_likes (status_id, account_id) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+            inserted = conn.execute(
+                "INSERT INTO status_likes (status_id, account_id) VALUES (%s, %s) ON CONFLICT DO NOTHING RETURNING 1",
                 (status_id, account_id),
-            )
+            ).rowcount
+            if inserted and owner != account_id:
+                name = _name(conn, account_id)
         count = conn.execute("SELECT count(*) FROM status_likes WHERE status_id = %s", (status_id,)).fetchone()[0]
+    # The owner gets a notification when someone likes their status (not when they unlike it).
+    if name:
+        push.notify(owner, name, "liked your status", url="/", tag=f"status-like-{status_id}")
     return {"liked": not removed, "likes": int(count)}
 
 
@@ -71,6 +77,13 @@ def add_comment(account_id: int, status_id: int, text: str) -> dict:
             (status_id, account_id, clean),
         ).fetchone()
         name = _name(conn, account_id)
+        # The comment also lands in the chat with the owner, shown with the photo or video it was made on.
+        if owner != account_id and not _blocked_either(conn, account_id, owner):
+            conn.execute(
+                "INSERT INTO direct_messages (sender_id, recipient_id, content, kind, status_id) "
+                "VALUES (%s, %s, %s, 'status', %s)",
+                (account_id, owner, clean, status_id),
+            )
     if owner != account_id:
         push.notify(owner, name, f"Commented on your status: {clean}", url="/", tag=f"status-{status_id}")
     return {"id": row[0], "mine": True, "name": name, "text": clean, "at": row[1].isoformat()}

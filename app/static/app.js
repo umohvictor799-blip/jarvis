@@ -782,8 +782,9 @@
     }
   }
 
-  function openSettings() {
-    openSheet("Settings", (body) => {
+  // The settings body. Profile shows the same settings, so this builds into any container.
+  function buildSettings(body) {
+    {
       // Usage numbers first, then colours and allowance, then theme and saved ideas.
       buildDashboard(sectionBox("Usage today", body));
 
@@ -898,8 +899,17 @@
       renderMemory(sectionBox("Memory", body));
       renderNotifications(sectionBox("Notifications", body));
       renderAccounts(sectionBox("Accounts", body));
-    });
+    }
   }
+
+  function openSettings() {
+    openSheet("Settings", buildSettings);
+  }
+
+  // Profile asks for the settings to be drawn inside its own sheet.
+  window.addEventListener("jarvis:settings-into", (event) => {
+    if (event.detail) buildSettings(event.detail);
+  });
 
   // ---------- Notifications ----------
   // A notification is shown when a reply arrives while the app is in the background.
