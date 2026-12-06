@@ -966,3 +966,10 @@ html[data-theme="dark"] .soc-tabs .soc-tab.active { color: #ffffff !important; }
 .soc-screen-body { padding-bottom: 110px !important; }
 .sidebar-body { padding-bottom: 110px !important; }
 .soc-screen-body > .soc-note, .soc-screen-body > p { text-align: center; margin-top: 24px; }
+
+/* ===== Phone: the Chats heading starts right under the status bar, with no empty band above it ===== */
+@media (max-width: 760px) {
+  .sidebar-header { padding: calc(env(safe-area-inset-top, 0px) + 4px) 16px 0 !important; min-height: 0 !important; }
+  .sidebar-header .title-large { font-size: 32px !important; line-height: 1.1 !important; margin: 0 !important; }
+  .search-wrap { padding: 6px 14px 8px !important; }
+}
