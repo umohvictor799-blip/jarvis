@@ -33,13 +33,30 @@ STATIC_DIR = Path(__file__).parent / "static"
 app = FastAPI(title="Jarvisbot", version="0.1.0")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
-# Open CORS for local development. Tighten `allow_origins` before deploying.
+# Only the app's own origins may call the API from a browser. Set ALLOWED_ORIGINS (comma-separated)
+# in the server environment to add more, for example http://localhost:8766 while developing.
+_DEFAULT_ORIGIN = "https://jarvisbot-umohvictor799-2492.vercel.app"
+_ALLOWED_ORIGINS = [o.strip() for o in os.environ.get("ALLOWED_ORIGINS", _DEFAULT_ORIGIN).split(",") if o.strip()]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=_ALLOWED_ORIGINS,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+    allow_headers=["Authorization", "Content-Type"],
+    max_age=600,
 )
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    """Headers that stop the app being framed, sniffed or leaking URLs, and limit device access."""
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    response.headers["Permissions-Policy"] = "camera=(self), microphone=(self), geolocation=(self), payment=(), usb=()"
+    response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+    return response
 
 
 class Message(BaseModel):

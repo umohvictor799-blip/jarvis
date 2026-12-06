@@ -1,0 +1,14 @@
+Copyright (c) 2026 Victor Sunday Umoh. All rights reserved.
+
+Jarvisbot, Jarvis DOM and all of their code, designs, text, graphics, names and logos are the
+property of the copyright holder. No licence is granted to copy, modify, merge, publish,
+distribute, sublicense, sell, host or otherwise use any part of this software except with the
+copyright holder's prior written permission.
+
+Third-party components remain under their own licences (for example FastAPI, psycopg, pywebpush
+and Chart.js). Their licence texts apply to those components only.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING
+BUT NOT LIMITED TO MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO
+EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM
+THE USE OF THE SOFTWARE.

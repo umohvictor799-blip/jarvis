@@ -1393,6 +1393,9 @@
     const resolved = choice === "light" || choice === "dark" ? choice : (darkQuery.matches ? "dark" : "light");
     document.documentElement.setAttribute("data-theme", resolved);
     document.documentElement.setAttribute("data-theme-choice", choice);
+    // The phone's status bar takes the same colour as the theme.
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", resolved === "dark" ? "#0a1117" : "#075e54");
     try {
       localStorage.setItem(THEME_KEY, choice);
     } catch (_) { /* ignore */ }
