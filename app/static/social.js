@@ -832,7 +832,7 @@
         return true;
       } catch (err) {
         dropPending(local);
-        config.error.textContent = err.message;
+        reportError(config.error, err);
         return false;
       }
     }
@@ -846,7 +846,7 @@
         replacePending(local, await config.postMessage(kind, url));
       } catch (err) {
         dropPending(local);
-        config.error.textContent = err.message;
+        reportError(config.error, err);
       }
     }
     async function refresh() {
@@ -859,10 +859,39 @@
         config.error.textContent = "";
         render();
       } catch (err) {
-        config.error.textContent = err.message;
+        reportError(config.error, err);
       }
     }
     return { state, render, sendNow, sendFile, refresh, setReplyTo };
+  }
+
+  // A lost connection shows one glass pop-up instead of red text above the composer.
+  const OFFLINE_TEXT = "Offline, please connect to internet";
+  let offlineTimer = null;
+  let offlineShownAt = 0;
+  function isOffline(err) {
+    const text = String((err && err.message) || "");
+    return navigator.onLine === false || /failed to fetch|networkerror|load failed/i.test(text);
+  }
+  function showOfflinePopup() {
+    const toast = $("toast");
+    if (!toast) return;
+    // Repeated polls while offline share one pop-up instead of stacking.
+    if (Date.now() - offlineShownAt < 8000 && toast.classList.contains("show")) return;
+    offlineShownAt = Date.now();
+    $("toast-text").textContent = OFFLINE_TEXT;
+    toast.dataset.dm = "";
+    toast.classList.add("show");
+    clearTimeout(offlineTimer);
+    offlineTimer = setTimeout(() => toast.classList.remove("show"), 4500);
+  }
+  function reportError(target, err) {
+    if (isOffline(err)) {
+      target.textContent = "";
+      showOfflinePopup();
+      return;
+    }
+    target.textContent = err.message;
   }
 
   async function reactTo(engine, error, staleMsg, emoji, url) {
