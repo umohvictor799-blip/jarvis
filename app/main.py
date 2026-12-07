@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app import accounts, chat_log, db, dom, engage, groq_client, groups, media, memory, presence, push, social, tts
+from app import accounts, chat_log, db, dom, engage, groq_client, groups, guard, media, memory, presence, push, social, tts
 from app.config import GOOGLE_CLIENT_ID, GROQ_API_KEY, GROQ_VISION_MODEL, OLLAMA_URL, SYSTEM_PROMPT
 from app.groq_client import GroqError
 from app.llm import LLMError, backend_name, generate
@@ -56,6 +56,25 @@ async def security_headers(request: Request, call_next):
     response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     response.headers["Permissions-Policy"] = "camera=(self), microphone=(self), geolocation=(self), payment=(), usb=()"
     response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+    path = request.url.path
+    # The Jarvis DOM page has its own inline script; every other page may run only the app's own scripts.
+    script_src = "'self' https://accounts.google.com https://maps.googleapis.com https://cdn.jsdelivr.net"
+    if path.startswith("/dom"):
+        script_src += " 'unsafe-inline'"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; "
+        f"script-src {script_src}; "
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+        "font-src 'self' https://fonts.gstatic.com data:; "
+        "img-src 'self' data: blob: https:; "
+        "media-src 'self' blob: data:; "
+        "connect-src 'self' https://accounts.google.com https://*.googleapis.com; "
+        "frame-src https://accounts.google.com; "
+        "worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; "
+        "form-action 'self'; frame-ancestors 'none'"
+    )
+    if not path.startswith("/static"):
+        response.headers["Cache-Control"] = "no-store"  # signed-in data must not be kept by shared caches
     return response
 
 
@@ -223,6 +242,7 @@ def chat_endpoint(request: ChatRequest, authorization: str | None = Header(defau
 def sign_up(request: AuthRequest, http: Request) -> dict:
     if not db.enabled():
         raise HTTPException(status_code=503, detail="Accounts are not set up yet. The database is missing.")
+    guard.attempt(counted=[(f"signup:{guard.client_ip(http)}", 15, 60)])
     try:
         account, token = accounts.sign_up(request.username, request.password, request.name)
     except accounts.AccountError as exc:
@@ -237,9 +257,15 @@ def sign_up(request: AuthRequest, http: Request) -> dict:
 def sign_in(request: AuthRequest, http: Request) -> dict:
     if not db.enabled():
         raise HTTPException(status_code=503, detail="Accounts are not set up yet. The database is missing.")
+    username = request.username.strip().lower()
+    guard.attempt(
+        counted=[(f"signin:{guard.client_ip(http)}", 30, 15)],
+        watched=[(f"fail:{username}", 8, 15)],
+    )
     try:
         account, token = accounts.sign_in(request.username, request.password)
     except accounts.AccountError as exc:
+        guard.failure(f"fail:{username}")
         raise HTTPException(status_code=401, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Sign-in is not available right now.") from exc
@@ -261,6 +287,7 @@ def auth_config() -> dict:
 def sign_in_with_google(request: GoogleRequest, http: Request) -> dict:
     if not db.enabled():
         raise HTTPException(status_code=503, detail="Accounts are not set up yet. The database is missing.")
+    guard.attempt(counted=[(f"google:{guard.client_ip(http)}", 30, 15)])
     try:
         account, token = accounts.sign_in_google(request.credential, GOOGLE_CLIENT_ID)
     except accounts.AccountError as exc:
@@ -290,9 +317,15 @@ def reset_config() -> dict:
 
 
 @app.post("/auth/reset/request")
-def reset_request(request: ResetRequest) -> dict:
+def reset_request(request: ResetRequest, http: Request) -> dict:
     if not db.enabled():
         raise HTTPException(status_code=503, detail="Accounts are not set up yet. The database is missing.")
+    address = request.email.strip().lower()
+    # Each reset email costs money to send, so limit both the sender and the address being targeted.
+    guard.attempt(counted=[
+        (f"reset:{guard.client_ip(http)}", 10, 15),
+        (f"reset-addr:{address}", 3, 60),
+    ])
     try:
         accounts.request_reset(request.email)
     except accounts.AccountError as exc:
@@ -306,14 +339,25 @@ def reset_request(request: ResetRequest) -> dict:
 def reset_confirm(request: ResetConfirm, http: Request) -> dict:
     if not db.enabled():
         raise HTTPException(status_code=503, detail="Accounts are not set up yet. The database is missing.")
+    address = request.email.strip().lower()
+    guard.attempt(
+        counted=[(f"reset-try:{guard.client_ip(http)}", 30, 15)],
+        watched=[(f"fail-reset:{address}", 8, 15)],
+    )
     try:
         account, token = accounts.confirm_reset(request.email, request.code, request.password)
     except accounts.AccountError as exc:
+        guard.failure(f"fail-reset:{address}")
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=503, detail="The password could not be reset right now.") from exc
     dom.record_session(token, http, "reset")
     return {"account": account, "token": token}
+
+
+@app.get("/privacy", include_in_schema=False)
+def privacy_page() -> FileResponse:
+    return FileResponse(STATIC_DIR / "privacy.html")
 
 
 @app.get("/dom")
@@ -342,6 +386,23 @@ def sign_out(authorization: str | None = Header(default=None)) -> dict:
             accounts.sign_out(authorization[7:].strip())
         except Exception:
             pass
+    return {"ok": True}
+
+
+class DeleteAccountRequest(BaseModel):
+    confirm: str = Field(max_length=20)
+
+
+@app.delete("/me")
+def delete_my_account(request: DeleteAccountRequest, authorization: str | None = Header(default=None)) -> dict:
+    """Deletes the signed-in account and its data. The person must type DELETE to confirm."""
+    account = _require_account(authorization)
+    if request.confirm.strip() != "DELETE":
+        raise HTTPException(status_code=400, detail="Type DELETE to confirm.")
+    try:
+        accounts.delete_account(account["id"])
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Your account could not be deleted right now. Try again.") from exc
     return {"ok": True}
 
 

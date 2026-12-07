@@ -354,7 +354,7 @@ td.num { text-align: right; font-family: var(--mono); }
   // ---------- Lock ----------
   function lock(message) {
     key = "";
-    try { localStorage.removeItem(KEY_STORE); } catch (_) {}
+    try { sessionStorage.removeItem(KEY_STORE); } catch (_) {}
     clearInterval(timer);
     $("app").classList.add("hidden");
     $("lock").classList.remove("hidden");
@@ -369,7 +369,7 @@ td.num { text-align: right; font-family: var(--mono); }
     try {
       await load();
       // Remembered on this browser, so the key is only asked for again after a log out or a wrong key.
-      try { localStorage.setItem(KEY_STORE, key); } catch (_) {}
+      try { sessionStorage.setItem(KEY_STORE, key); } catch (_) {}
       $("lock").classList.add("hidden");
       $("app").classList.remove("hidden");
       timer = setInterval(() => load().catch(() => {}), 15000);
@@ -812,7 +812,7 @@ td.num { text-align: right; font-family: var(--mono); }
   show((location.hash || "#overview").slice(1) in TITLES ? location.hash.slice(1) : "overview");
   // Open straight away when this browser already has the key. A wrong key sends you back to the lock screen (api() does that).
   let saved = "";
-  try { saved = localStorage.getItem(KEY_STORE) || ""; } catch (_) {}
+  try { saved = sessionStorage.getItem(KEY_STORE) || ""; } catch (_) {}
   if (saved) {
     key = saved;
     $("lock").classList.add("hidden");

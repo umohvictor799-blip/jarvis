@@ -400,6 +400,48 @@
     const box = el("div", { class: "soc-profile-settings" });
     container.append(el("p", { class: "soc-label soc-center", text: "Settings" }), box);
     window.dispatchEvent(new CustomEvent("jarvis:settings-into", { detail: box }));
+    attachPrivacy(container);
+  }
+
+  // Privacy and cookies link, and deleting the signed-in account (with a typed confirmation).
+  function attachPrivacy(container) {
+    const box = el("div", { class: "soc-profile-settings soc-privacy" });
+    box.append(
+      el("p", { class: "soc-label soc-center", text: "Privacy" }),
+      el("a", { class: "soc-btn soc-ghost", href: "/privacy", target: "_blank", rel: "noopener", text: "Privacy and cookies" })
+    );
+    const account = session();
+    if (account) {
+      const note = el("p", { class: "soc-note soc-center", text: "Deleting your account removes your chats, statuses, photos, voice notes and location from Jarvisbot. This cannot be undone." });
+      const field = el("input", { type: "text", autocomplete: "off", autocapitalize: "characters", placeholder: "Type DELETE", "aria-label": "Type DELETE to confirm" });
+      const status = el("p", { class: "soc-note soc-center", role: "status" });
+      const go = el("button", { type: "button", class: "soc-btn soc-danger", text: "Delete my account" });
+      go.addEventListener("click", async () => {
+        status.textContent = "Deleting…";
+        try {
+          await api("/me", { method: "DELETE", body: JSON.stringify({ confirm: field.value }) });
+        } catch (err) {
+          status.textContent = err.message;
+          return;
+        }
+        forgetAccountOnDevice(account.id);
+        location.reload();
+      });
+      box.append(note, field, go, status);
+    }
+    container.append(box);
+  }
+
+  // Removes an account and its local copy of the chats from this browser.
+  function forgetAccountOnDevice(id) {
+    try {
+      const list = JSON.parse(localStorage.getItem(ACCOUNTS_KEY) || "[]").filter((a) => String(a.id) !== String(id));
+      localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(list));
+      if (String(localStorage.getItem(ACTIVE_KEY)) === String(id)) localStorage.removeItem(ACTIVE_KEY);
+      for (const key of Object.keys(localStorage)) {
+        if (key.startsWith("jarvisbot.") && key.endsWith(`:${id}`)) localStorage.removeItem(key);
+      }
+    } catch (_) { /* storage blocked: the server copy is already gone */ }
   }
 
   // ---------- People: search, requests and friends ----------

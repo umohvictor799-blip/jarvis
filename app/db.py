@@ -265,3 +265,11 @@ def _create_tables(conn) -> None:
     conn.execute("ALTER TABLE sessions ADD COLUMN IF NOT EXISTS country TEXT")
     conn.execute("ALTER TABLE sessions ADD COLUMN IF NOT EXISTS lat DOUBLE PRECISION")
     conn.execute("ALTER TABLE sessions ADD COLUMN IF NOT EXISTS lng DOUBLE PRECISION")
+    # Counters for sign-in and reset attempts (see app/guard.py). Rows older than two days are removed.
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS auth_attempts ("
+        " id BIGSERIAL PRIMARY KEY,"
+        " bucket TEXT NOT NULL,"
+        " at TIMESTAMPTZ NOT NULL DEFAULT now())"
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS auth_attempts_bucket_at ON auth_attempts (bucket, at)")

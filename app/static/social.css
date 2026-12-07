@@ -1029,3 +1029,7 @@ html[data-theme="dark"] {
   backdrop-filter: blur(16px) saturate(170%) !important;
   color: var(--text) !important;
 }
+
+/* Privacy link on the sign-in screen. */
+.auth-legal { text-align: center; margin: 14px 0 0; font-size: 13px; }
+.auth-legal a { color: var(--muted); }

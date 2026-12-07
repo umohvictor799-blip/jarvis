@@ -88,13 +88,16 @@ def sign_in(username: str, password: str) -> tuple[dict, str]:
     return _public(row[0], username, row[1]), token
 
 
+SESSION_DAYS = 90  # a session stops working this many days after it was made; sign in again after that
+
+
 def for_token(token: str) -> dict | None:
-    """The account a session token belongs to, or None when the token is unknown."""
+    """The account a session token belongs to, or None when the token is unknown or has expired."""
     with db.connect() as conn:
         row = conn.execute(
             "SELECT a.id, a.username, a.name FROM sessions s JOIN accounts a ON a.id = s.account_id "
-            "WHERE s.token_hash = %s",
-            (_token_hash(token),),
+            "WHERE s.token_hash = %s AND s.created_at > now() - make_interval(days => %s)",
+            (_token_hash(token), SESSION_DAYS),
         ).fetchone()
     return _public(row[0], row[1], row[2]) if row else None
 
@@ -102,6 +105,18 @@ def for_token(token: str) -> dict | None:
 def sign_out(token: str) -> None:
     with db.connect() as conn:
         conn.execute("DELETE FROM sessions WHERE token_hash = %s", (_token_hash(token),))
+
+
+def delete_account(account_id: int) -> None:
+    """Removes the account and everything it owns: sessions, chats, statuses, photos and voice notes,
+    locations, push subscriptions and friendships. Direct messages with friends are removed for both
+    people. Messages the account posted in shared groups stay, without its name (see the privacy notice)."""
+    with db.connect() as conn:
+        conn.execute(
+            "DELETE FROM media_parts WHERE token IN (SELECT token FROM media WHERE account_id = %s)",
+            (account_id,),
+        )
+        conn.execute("DELETE FROM accounts WHERE id = %s", (account_id,))
 
 
 GOOGLE_ISSUERS = ("accounts.google.com", "https://accounts.google.com")
