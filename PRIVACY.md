@@ -6,6 +6,6 @@ Summary:
 
 - Jarvisbot sets no cookies. It keeps the sign-in token and your preferences in the browser's local storage.
 - Passwords and session tokens are stored only as hashes. Sign-in and reset attempts are rate limited.
-- Sessions end after 90 days. Reset codes expire after 10 minutes.
+- Sessions stay signed in until you sign out, delete your account, or reset your password. Reset codes expire after 10 minutes.
 - You can delete your account in Profile → Settings → Delete my account. It removes your data as described in the notice.
 - Contact for privacy requests: umohvictor799@gmail.com (change this address in `privacy.html` and here if it should be different).

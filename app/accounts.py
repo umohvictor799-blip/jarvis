@@ -88,16 +88,13 @@ def sign_in(username: str, password: str) -> tuple[dict, str]:
     return _public(row[0], username, row[1]), token
 
 
-SESSION_DAYS = 90  # a session stops working this many days after it was made; sign in again after that
-
-
 def for_token(token: str) -> dict | None:
-    """The account a session token belongs to, or None when the token is unknown or has expired."""
+    """The account a session token belongs to, or None when the token is unknown (signed out or deleted)."""
     with db.connect() as conn:
         row = conn.execute(
             "SELECT a.id, a.username, a.name FROM sessions s JOIN accounts a ON a.id = s.account_id "
-            "WHERE s.token_hash = %s AND s.created_at > now() - make_interval(days => %s)",
-            (_token_hash(token), SESSION_DAYS),
+            "WHERE s.token_hash = %s",
+            (_token_hash(token),),
         ).fetchone()
     return _public(row[0], row[1], row[2]) if row else None
 
