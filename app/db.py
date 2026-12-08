@@ -58,6 +58,10 @@ def connect():
 
 
 def _create_tables(conn) -> None:
+    # Several server instances can start at once. Only one may run this setup at a time: the ALTER TABLE
+    # statements take exclusive locks, and two instances taking them in different orders deadlock.
+    # The lock is released when the setup transaction commits.
+    conn.execute("SELECT pg_advisory_xact_lock(424242)")
     conn.execute(
         "CREATE TABLE IF NOT EXISTS accounts ("
         " id SERIAL PRIMARY KEY,"
