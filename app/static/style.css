@@ -1126,6 +1126,7 @@ body::before {
 
 .auth-tabs {
   display: flex;
+  gap: 8px;
   padding: 4px;
   margin-bottom: 14px;
   border-radius: 14px;
