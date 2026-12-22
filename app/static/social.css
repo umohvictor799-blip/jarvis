@@ -1033,3 +1033,57 @@ html[data-theme="dark"] {
 /* Privacy link on the sign-in screen. */
 .auth-legal { text-align: center; margin: 14px 0 0; font-size: 13px; }
 .auth-legal a { color: var(--muted); }
+
+/* ===== Chats list: plain, like WhatsApp. The bottom liquid navigation keeps its glass. ===== */
+.sidebar {
+  background: var(--body-bg) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+}
+.search-wrap { padding: 2px 16px 6px !important; }
+.search-wrap input, .soc-search input {
+  background: rgba(127, 127, 127, 0.14) !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  border-radius: 12px !important;
+}
+.sidebar-body { padding-top: 0 !important; }
+.sidebar-body .chat-list, .soc-convos { margin-top: 0 !important; padding: 0 !important; }
+.chat-item, .soc-convo {
+  background: transparent !important;
+  border: 0 !important;
+  border-bottom: 1px solid rgba(127, 127, 127, 0.18) !important;
+  border-radius: 0 !important;
+  margin: 0 !important;
+  padding: 10px 16px !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.chat-item.active, .chat-item:hover, .soc-convo.active, .soc-convo:hover {
+  background: rgba(127, 127, 127, 0.10) !important;
+}
+
+/* Same flat rows, with selectors specific enough to beat the older chat-list rules above. */
+.sidebar-body .chat-list .chat-item,
+.sidebar-body .soc-convos .soc-convo {
+  background: transparent !important;
+  border: 0 !important;
+  border-bottom: 1px solid rgba(127, 127, 127, 0.18) !important;
+  border-radius: 0 !important;
+  margin: 0 !important;
+  padding: 10px 16px !important;
+  box-shadow: none !important;
+}
+.sidebar-body .chat-list .chat-item:hover,
+.sidebar-body .chat-list .chat-item:active,
+.sidebar-body .soc-convos .soc-convo:hover {
+  background: rgba(127, 127, 127, 0.08) !important;
+}
+.sidebar-body .chat-list .chat-item:last-child,
+.sidebar-body .soc-convos .soc-convo:last-child { margin-bottom: 0 !important; }
