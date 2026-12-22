@@ -37,7 +37,7 @@
   // ---------- Elements ----------
 
   // The standard back arrow (same as Android and iOS system icons).
-  const BACK_SVG = '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20z"/></svg>';
+  const BACK_SVG = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
 
   function el(tag, attrs = {}, children = []) {
     const node = document.createElement(tag);
@@ -1144,7 +1144,7 @@
       list.scrollTop = list.scrollHeight;
     }
     engine.refresh();
-    dm.timer = setInterval(() => { engine.refresh(); refreshHeader(); typing.refresh(); }, CHAT_POLL_MS);
+    dm.timer = setInterval(() => { if (document.hidden) return; engine.refresh(); refreshHeader(); typing.refresh(); }, CHAT_POLL_MS);
     parts.input.focus();
   }
 
@@ -1527,6 +1527,18 @@
     if (!input || input.dataset.socWired) return;
     input.dataset.socWired = "1";
     input.placeholder = "Search Chats";
+    // The search field stays hidden until the search icon in the header is tapped.
+    const sidebar = $("sidebar");
+    const toggle = $("search-btn");
+    if (toggle && sidebar && !toggle.dataset.socWired) {
+      toggle.dataset.socWired = "1";
+      toggle.addEventListener("click", () => {
+        const open = !sidebar.classList.contains("search-open");
+        sidebar.classList.toggle("search-open", open);
+        toggle.setAttribute("aria-expanded", String(open));
+        if (open) input.focus(); else { input.value = ""; input.dispatchEvent(new Event("input")); }
+      });
+    }
     input.addEventListener("input", () => {
       const q = input.value.trim().toLowerCase();
       for (const row of document.querySelectorAll(".soc-convo")) {
@@ -1537,7 +1549,7 @@
 
   function startInbox() {
     refreshInbox();
-    setInterval(refreshInbox, 4000);
+    setInterval(() => { if (!document.hidden) refreshInbox(); }, 4000);
     const toast = $("toast");
     toast.addEventListener("click", () => {
       const friend = convos.find((f) => f.username === toast.dataset.dm);
@@ -2179,7 +2191,7 @@
 
     loadHeader();
     engine.refresh();
-    gp.timer = setInterval(() => { engine.refresh(); typing.refresh(); }, CHAT_POLL_MS);
+    gp.timer = setInterval(() => { if (document.hidden) return; engine.refresh(); typing.refresh(); }, CHAT_POLL_MS);
   }
 
   async function openGroupInfo(id) {
@@ -2766,14 +2778,14 @@
     window.addEventListener("zynk-account-changed", resetForAccount);
     startInbox();
     pingPresence();
-    setInterval(pingPresence, PING_MS);
+    setInterval(() => { if (!document.hidden) pingPresence(); }, PING_MS);
     window.addEventListener("focus", pingPresence);
     loadSharing();
     setInterval(refreshMyLocation, 120000);
     window.addEventListener("zynk-account-changed", () => { sharingNow = false; myLabel = ""; setTimeout(loadSharing, 0); });
     refreshStatuses();
     refreshGroups();
-    setInterval(() => { refreshStatuses(); refreshGroups(); }, 15000);
+    setInterval(() => { if (!document.hidden) { refreshStatuses(); refreshGroups(); } }, 15000);
     if (notifyOn()) subscribeToPush(); else showNotifyBanner();
     window.addEventListener("zynk-notify-on", subscribeToPush);
     // A device keeps one subscription; the server reassigns it to whoever is signed in now.
