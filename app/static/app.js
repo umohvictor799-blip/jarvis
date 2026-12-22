@@ -1220,12 +1220,29 @@
   $("reset-resend").addEventListener("click", resendReset);
   resetForm.addEventListener("submit", submitReset);
 
+  // Loading screen: the bar fills as startup steps finish. It stays up for at least 1.8 seconds
+  // so the name animation can play, then fades out.
+  const splash = document.getElementById("splash");
+  const splashShownAt = Date.now();
+  function splashProgress(fraction) {
+    try { if (splash) splash.style.setProperty("--p", String(fraction)); } catch (_) { /* ignore */ }
+  }
+  function hideSplash() {
+    if (!splash) return;
+    const wait = Math.max(0, 1800 - (Date.now() - splashShownAt));
+    setTimeout(() => {
+      splash.classList.add("splash-done");
+      splash.addEventListener("animationend", () => splash.remove(), { once: true });
+    }, wait);
+  }
+
   // On load: check the saved account is still valid, or ask the user to sign in.
   async function startUp() {
+    splashProgress(0.3);
     const account = currentAccount();
     if (account) {
       try {
-        const response = await fetch("/auth/me", { headers: authHeaders() });
+        const response = await fetch("/auth/me", { headers: authHeaders(), signal: AbortSignal.timeout(8000) });
         if (response.status === 401) {
           forgetAccountHere(account.id);
         } else if (response.ok) {
@@ -1235,6 +1252,7 @@
         }
       } catch (_) { /* offline: keep the account and carry on */ }
     }
+    splashProgress(0.7);
     if (!currentAccount()) {
       let guest = false;
       try { guest = localStorage.getItem(GUEST_KEY) === "1"; } catch (_) { /* storage blocked */ }
@@ -1824,7 +1842,10 @@
   $("auth-skip").addEventListener("click", skipAuth);
   setUpGoogle();
   $("accounts-btn").addEventListener("click", () => openSheet("Accounts", (body) => renderAccounts(body)));
-  startUp();
+  startUp().finally(() => {
+    splashProgress(1);
+    hideSplash();
+  });
   muteBtn.addEventListener("click", toggleMute);
   $("back-btn").addEventListener("click", () => app.classList.remove("show-chat"));
 
