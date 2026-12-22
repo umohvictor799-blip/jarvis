@@ -1,14 +1,26 @@
+/* Storage moved from the old name to Zynk. Copy each saved value across once, so nobody is signed out
+   and no chats are lost. This runs before social.js reads any key. */
+(function migrateStorage() {
+  try {
+    const old = Object.keys(localStorage).filter((k) => k.startsWith("jarvisbot."));
+    for (const key of old) {
+      const fresh = "zynk." + key.slice("jarvisbot.".length);
+      if (localStorage.getItem(fresh) === null) localStorage.setItem(fresh, localStorage.getItem(key));
+      localStorage.removeItem(key);
+    }
+  } catch (_) { /* storage blocked: nothing to move */ }
+})();
 /* Zynk chat front end. Chats, ideas, usage, look settings and photos are stored in this browser (localStorage). */
 
 (() => {
-  const STORAGE_KEY = "jarvisbot.state.v1";
-  const THEME_KEY = "jarvisbot.theme";
-  const LOOK_KEY = "jarvisbot.look.v1";
-  const BOT_NAME = "Zynk"; // the chat is named after the bot, not after the conversation
+  const STORAGE_KEY = "zynk.state.v1";
+  const THEME_KEY = "zynk.theme";
+  const LOOK_KEY = "zynk.look.v1";
+  const BOT_NAME = "zynk_ai"; // the chat is named after the bot, not after the conversation
   const API_CHAT = "/chat";
-  const ACCOUNTS_KEY = "jarvisbot.accounts"; // accounts signed in on this device: [{id, username, name, token}]
-  const ACTIVE_KEY = "jarvisbot.active";     // id of the account in use ("" when none)
-  const GUEST_KEY = "jarvisbot.guest";       // set when the user chose to continue without an account
+  const ACCOUNTS_KEY = "zynk.accounts"; // accounts signed in on this device: [{id, username, name, token}]
+  const ACTIVE_KEY = "zynk.active";     // id of the account in use ("" when none)
+  const GUEST_KEY = "zynk.guest";       // set when the user chose to continue without an account
   const MAX_HISTORY = 40; // messages sent to the server per request
   const MAX_TEXT = 8000;  // the server accepts at most this many characters per message
 
@@ -30,7 +42,7 @@
   const LOOK_LABELS = {
     header: "Header colour",
     bubbleOut: "Your message colour",
-    bubbleIn: "Zynk message colour",
+    bubbleIn: "zynk_ai message colour",
     accent: "Buttons and accent",
     chatBg: "Chat wallpaper colour",
   };
@@ -418,7 +430,7 @@
       state.ideas.unshift({
         id: uid(),
         text: msg.content,
-        from: isUser ? "You" : "Zynk",
+        from: isUser ? "You" : "zynk_ai",
         chat: chat.title,
         time: Date.now(),
       });
@@ -547,7 +559,7 @@
       chat.messages
         .filter((m) => !m.error && m.content)
         .slice(-4)
-        .forEach((m) => lines.push(`- ${m.role === "user" ? "User" : "Zynk"}: ${m.content.slice(0, 200)}`));
+        .forEach((m) => lines.push(`- ${m.role === "user" ? "User" : "zynk_ai"}: ${m.content.slice(0, 200)}`));
     }
     return lines.join("\n").slice(0, 3500) || null;
   }
@@ -907,13 +919,13 @@
   }
 
   // Profile asks for the settings to be drawn inside its own sheet.
-  window.addEventListener("jarvis:settings-into", (event) => {
+  window.addEventListener("zynk:settings-into", (event) => {
     if (event.detail) buildSettings(event.detail);
   });
 
   // ---------- Notifications ----------
   // A notification is shown when a reply arrives while the app is in the background.
-  const NOTIFY_KEY = "jarvisbot.notify";
+  const NOTIFY_KEY = "zynk.notify";
 
   function notificationsOn() {
     try {
@@ -960,7 +972,7 @@
       await reg.showNotification("Zynk", {
         body: text.slice(0, 140),
         icon: "/static/icon.svg",
-        tag: "jarvisbot-reply",
+        tag: "zynk-reply",
       });
     } catch (_) { /* notifications blocked or unsupported: the reply is still in the chat */ }
   }
@@ -997,7 +1009,7 @@
             : await Notification.requestPermission();
           if (permission === "granted") {
             localStorage.setItem(NOTIFY_KEY, "on");
-            window.dispatchEvent(new Event("jarvisbot-notify-on"));
+            window.dispatchEvent(new Event("zynk-notify-on"));
           }
         }
       } catch (_) { /* storage or permission unavailable */ }
@@ -1063,7 +1075,7 @@
     app.classList.remove("show-chat");
     greetIfEmpty(activeChat());
     renderAll(true);
-    window.dispatchEvent(new Event("jarvisbot-account-changed"));
+    window.dispatchEvent(new Event("zynk-account-changed"));
   }
 
   // Drops an account from this device. Its chats stay in storage, and the server keeps the account.
@@ -1072,7 +1084,7 @@
     writeAccounts(readAccounts().filter((a) => a.id !== id));
     if (activeAccountId() === id) setActiveAccountId("");
     state = loadState();
-    window.dispatchEvent(new Event("jarvisbot-account-changed"));
+    window.dispatchEvent(new Event("zynk-account-changed"));
   }
 
   function skipAuth() {
@@ -1229,7 +1241,7 @@
   }
   function hideSplash() {
     if (!splash) return;
-    const wait = Math.max(0, 1800 - (Date.now() - splashShownAt));
+    const wait = Math.max(0, 2600 - (Date.now() - splashShownAt));
     setTimeout(() => {
       splash.classList.add("splash-done");
       splash.addEventListener("animationend", () => splash.remove(), { once: true });
@@ -1494,7 +1506,7 @@
       app.classList.remove("show-chat");
     } else if (action === "export") {
       const lines = chat.messages.map((m) =>
-        `[${new Date(m.time).toLocaleString()}] ${m.role === "user" ? "You" : "Zynk"}: ${m.content || "[photo]"}`
+        `[${new Date(m.time).toLocaleString()}] ${m.role === "user" ? "You" : "zynk_ai"}: ${m.content || "[photo]"}`
       );
       const blob = new Blob([lines.join("\n")], { type: "text/plain" });
       const a = el("a", { href: URL.createObjectURL(blob), download: `${chat.title}.txt` });

@@ -185,7 +185,7 @@ def chat_endpoint(request: ChatRequest, authorization: str | None = Header(defau
         except Exception:  # history is a bonus; fall back to the excerpts the phone sent
             server_history = []
     if server_history:
-        lines = [f"{'User' if role == 'user' else 'Zynk'}: {text[:200]}" for role, text in server_history]
+        lines = [f"{'User' if role == 'user' else 'zynk_ai'}: {text[:200]}" for role, text in server_history]
         system += (
             "\n\nRecent messages from the user's other chats, for context. Use them when the user "
             "refers back to something, and do not repeat them unprompted:\n" + "\n".join(lines)

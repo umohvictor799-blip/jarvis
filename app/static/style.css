@@ -665,7 +665,7 @@ body::before {
 .splash {
   position: fixed;
   inset: 0;
-  z-index: 100;
+  z-index: 200; /* above the sign-in screen (150) while the app starts */
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -690,13 +690,29 @@ body::before {
   letter-spacing: -0.02em;
 }
 
-/* Each letter slides in from the left, one after another. */
+/* The bubble pops in, its three dots bounce, then each letter of the name drops in after it. */
+.splash-icon {
+  width: 96px;
+  height: 96px;
+  filter: drop-shadow(0 12px 28px rgba(0, 0, 0, 0.28));
+  animation: splash-pop 0.8s cubic-bezier(0.2, 0.9, 0.25, 1.25) both;
+}
+
+.splash-icon svg { display: block; width: 100%; height: 100%; overflow: visible; }
+
+.splash-dot {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: splash-bob 1.2s ease-in-out infinite;
+  animation-delay: calc(0.9s + var(--d) * 0.15s);
+}
+
 .splash-word span {
   display: inline-block;
   opacity: 0;
-  transform: translateX(-80px);
-  animation: slide-in 0.75s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
-  animation-delay: calc(0.2s + var(--i) * 0.09s);
+  transform: translateY(22px) scale(0.5);
+  animation: letter-drop 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.2) forwards;
+  animation-delay: calc(1.05s + var(--i) * 0.14s);
 }
 
 .splash-tag {
@@ -724,6 +740,20 @@ body::before {
   transform-origin: left center;
   transform: scaleX(var(--p, 0.1));
   transition: transform 0.45s ease;
+}
+
+@keyframes splash-pop {
+  from { opacity: 0; transform: scale(0.4) rotate(-12deg); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes splash-bob {
+  0%, 60%, 100% { transform: translateY(0); }
+  30% { transform: translateY(-7px); }
+}
+
+@keyframes letter-drop {
+  to { opacity: 1; transform: none; }
 }
 
 @keyframes slide-in {

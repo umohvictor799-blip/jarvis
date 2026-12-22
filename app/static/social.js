@@ -2,10 +2,10 @@
    Runs after app.js and reuses its sheet. Signed-in accounts only. */
 
 (() => {
-  const ACCOUNTS_KEY = "jarvisbot.accounts";
-  const ACTIVE_KEY = "jarvisbot.active";
-  const LOOK_KEY = "jarvisbot.look.v1";
-  const TG_KEY = "jarvisbot.tgdark";
+  const ACCOUNTS_KEY = "zynk.accounts";
+  const ACTIVE_KEY = "zynk.active";
+  const LOOK_KEY = "zynk.look.v1";
+  const TG_KEY = "zynk.tgdark";
   const POLL_MS = 3000;
 
   const $ = (id) => document.getElementById(id);
@@ -367,7 +367,7 @@
           );
           localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(list));
         }
-        status.textContent = "Saved. Zynk will use this name.";
+        status.textContent = "Saved. zynk_ai will use this name.";
       } catch (err) {
         status.textContent = err.message;
       }
@@ -399,7 +399,7 @@
   function attachSettings(container) {
     const box = el("div", { class: "soc-profile-settings" });
     container.append(el("p", { class: "soc-label soc-center", text: "Settings" }), box);
-    window.dispatchEvent(new CustomEvent("jarvis:settings-into", { detail: box }));
+    window.dispatchEvent(new CustomEvent("zynk:settings-into", { detail: box }));
     attachPrivacy(container);
   }
 
@@ -439,7 +439,7 @@
       localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(list));
       if (String(localStorage.getItem(ACTIVE_KEY)) === String(id)) localStorage.removeItem(ACTIVE_KEY);
       for (const key of Object.keys(localStorage)) {
-        if (key.startsWith("jarvisbot.") && key.endsWith(`:${id}`)) localStorage.removeItem(key);
+        if (key.startsWith("zynk.") && key.endsWith(`:${id}`)) localStorage.removeItem(key);
       }
     } catch (_) { /* storage blocked: the server copy is already gone */ }
   }
@@ -817,7 +817,7 @@
       ? el("span", { class: msg.pending ? "ticks pending" : msg.read ? "ticks read" : "ticks", text: msg.pending ? "✓" : msg.read ? "✓✓" : "✓" })
       : null;
     const bubble = el("div", { class: "bubble" }, [
-      msg.kind === "bot" ? el("div", { class: "soc-sender", text: "Zynk" })
+      msg.kind === "bot" ? el("div", { class: "soc-sender", text: "zynk_ai" })
         : opts.showSender && !mine ? el("div", { class: "soc-sender", text: msg.sender }) : null,
       msg.reply ? quoteBlock(msg.reply) : null,
       body,
@@ -1197,7 +1197,7 @@
 
   function seenKey() {
     const account = session();
-    return account ? `jarvisbot.dmseen.${account.id}` : null;
+    return account ? `zynk.dmseen.${account.id}` : null;
   }
 
   function loadSeen() {
@@ -1387,7 +1387,7 @@
   function lineFor(friend, last) {
     const name = displayName(friend);
     if (last.kind === "added") return last.mine ? `You added ${name}` : `${name} added you`;
-    if (last.kind === "bot") return "Zynk: " + last.text;
+    if (last.kind === "bot") return "zynk_ai: " + last.text;
     if (last.kind === "voice") return (last.mine ? "You: " : "") + "Voice note";
     if (last.kind === "image") return (last.mine ? "You: " : "") + "Photo";
     if (last.kind === "video") return (last.mine ? "You: " : "") + "Video";
@@ -1457,10 +1457,10 @@
   // A phone notification when the app is in the background and notifications are switched on.
   async function systemNotify(title, body) {
     try {
-      if (!document.hidden || localStorage.getItem("jarvisbot.notify") !== "on") return;
+      if (!document.hidden || localStorage.getItem("zynk.notify") !== "on") return;
       if (!("Notification" in window) || Notification.permission !== "granted") return;
       const reg = await navigator.serviceWorker.ready;
-      await reg.showNotification(title, { body: body.slice(0, 140), icon: "/static/icon.svg", tag: "jarvisbot-friend" });
+      await reg.showNotification(title, { body: body.slice(0, 140), icon: "/static/icon.svg", tag: "zynk-friend" });
     } catch (_) { /* blocked or unsupported: the chat list still shows it */ }
   }
 
@@ -2340,7 +2340,7 @@
   }
 
   // ---------- Chat wallpaper: plain by default, or a suggested picture, or one from the gallery ----------
-  const WALLPAPER_KEY = "jarvisbot.wallpaper";
+  const WALLPAPER_KEY = "zynk.wallpaper";
   const WALLPAPERS = [
     { name: "Plain", value: "" },
     { name: "Aurora", value: "radial-gradient(900px 600px at 15% 10%, rgba(31,111,107,0.85), transparent 60%), radial-gradient(800px 700px at 95% 95%, rgba(43,47,122,0.8), transparent 55%), linear-gradient(#0d1b22, #0d1b22)" },
@@ -2691,7 +2691,7 @@
   async function askJarvis(engine, error, user, content) {
     const question = content.replace(/@(zynk|jarvis)\b/gi, "").replace(/\s+/g, " ").trim();
     const thinking = {
-      id: "tmp-jarvis-" + Date.now(), mine: false, kind: "bot", text: "Zynk is thinking…",
+      id: "tmp-jarvis-" + Date.now(), mine: false, kind: "bot", text: "zynk_ai is thinking…",
       at: new Date().toISOString(), read: false, reactions: [], pending: true,
     };
     engine.state.messages.push(thinking);
@@ -2763,21 +2763,21 @@
     window.addEventListener("pointercancel", () => { if (storyRelease) storyRelease(); });
     // Storage events come from other tabs; the same tab announces switches itself.
     window.addEventListener("storage", resetForAccount);
-    window.addEventListener("jarvisbot-account-changed", resetForAccount);
+    window.addEventListener("zynk-account-changed", resetForAccount);
     startInbox();
     pingPresence();
     setInterval(pingPresence, PING_MS);
     window.addEventListener("focus", pingPresence);
     loadSharing();
     setInterval(refreshMyLocation, 120000);
-    window.addEventListener("jarvisbot-account-changed", () => { sharingNow = false; myLabel = ""; setTimeout(loadSharing, 0); });
+    window.addEventListener("zynk-account-changed", () => { sharingNow = false; myLabel = ""; setTimeout(loadSharing, 0); });
     refreshStatuses();
     refreshGroups();
     setInterval(() => { refreshStatuses(); refreshGroups(); }, 15000);
     if (notifyOn()) subscribeToPush(); else showNotifyBanner();
-    window.addEventListener("jarvisbot-notify-on", subscribeToPush);
+    window.addEventListener("zynk-notify-on", subscribeToPush);
     // A device keeps one subscription; the server reassigns it to whoever is signed in now.
-    window.addEventListener("jarvisbot-account-changed", () => setTimeout(() => { if (notifyOn()) subscribeToPush(); else showNotifyBanner(); }, 400));
+    window.addEventListener("zynk-account-changed", () => setTimeout(() => { if (notifyOn()) subscribeToPush(); else showNotifyBanner(); }, 400));
     wireSearch();
   }
 

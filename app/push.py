@@ -23,7 +23,7 @@ def remove_subscription(account_id: int, endpoint: str) -> None:
         conn.execute("DELETE FROM push_subscriptions WHERE account_id = %s AND endpoint = %s", (account_id, endpoint))
 
 
-def notify(account_id: int, title: str, body: str, url: str = "/", tag: str = "jarvisbot") -> None:
+def notify(account_id: int, title: str, body: str, url: str = "/", tag: str = "zynk") -> None:
     """Sends to every device this account has turned notifications on for. Never raises."""
     try:
         private_key = os.environ.get("VAPID_PRIVATE_KEY")

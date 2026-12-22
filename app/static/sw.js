@@ -13,7 +13,7 @@ self.addEventListener("push", (event) => {
     body: data.body || "",
     icon: "/static/icon.svg",
     badge: "/static/icon.svg",
-    tag: data.tag || "jarvisbot",
+    tag: data.tag || "zynk",
     renotify: true,
     data: { url: data.url || "/" },
   }));

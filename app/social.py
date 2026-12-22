@@ -493,7 +493,7 @@ def delete_status(account_id: int, status_id: int) -> None:
 
 
 JARVIS_CHAT_PROMPT = (
-    "You are Zynk, a friendly and clear assistant. You are answering inside a chat between two friends, "
+    "You are zynk_ai, a friendly and clear assistant. You are answering inside a chat between two friends, "
     "so keep it short: a few sentences at most. If the question asks what a word means, give its meaning, "
     "its part of speech and one short example. Use plain text, no markdown."
 )
@@ -518,7 +518,7 @@ def ask_jarvis(account_id: int, username: str, question: str) -> dict:
             {"role": "user", "content": clean},
         ])
     except Exception as exc:
-        raise SocialError("Zynk could not answer just now. Try again.") from exc
+        raise SocialError("zynk_ai could not answer just now. Try again.") from exc
     answer = (answer or "").strip()[:1500] or "I have no answer for that yet."
     with db.connect() as conn:
         row = conn.execute(
@@ -527,7 +527,7 @@ def ask_jarvis(account_id: int, username: str, question: str) -> dict:
             (account_id, other, answer),
         ).fetchone()
     # The other person hears about Zynk's answer even when the app is closed.
-    push.notify(other, "Zynk", answer[:140], url="/", tag=f"dm-{account_id}")
+    push.notify(other, "zynk_ai", answer[:140], url="/", tag=f"dm-{account_id}")
     return {"id": row[0], "mine": True, "text": answer, "at": row[1].isoformat(), "kind": "bot",
             "read": False, "reactions": []}
 
