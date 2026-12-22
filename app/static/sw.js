@@ -1,4 +1,4 @@
-// Jarvisbot service worker: shows reply notifications and brings the app back when they are tapped.
+// Zynk service worker: shows reply notifications and brings the app back when they are tapped.
 // It does not cache pages; the app always loads fresh from the server.
 
 self.addEventListener("install", () => self.skipWaiting());
@@ -8,7 +8,7 @@ self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim(
 self.addEventListener("push", (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch (_) { data = { body: event.data ? event.data.text() : "" }; }
-  const title = data.title || "Jarvisbot";
+  const title = data.title || "Zynk";
   event.waitUntil(self.registration.showNotification(title, {
     body: data.body || "",
     icon: "/static/icon.svg",

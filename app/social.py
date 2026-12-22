@@ -66,7 +66,7 @@ def search(account_id: int, query: str) -> list[dict]:
 def _account_id_for(conn, username: str) -> int:
     row = conn.execute("SELECT id FROM accounts WHERE username = %s", (username.strip().lower(),)).fetchone()
     if not row:
-        raise SocialError("No Jarvisbot account has that username.")
+        raise SocialError("No Zynk account has that username.")
     return row[0]
 
 
@@ -493,19 +493,19 @@ def delete_status(account_id: int, status_id: int) -> None:
 
 
 JARVIS_CHAT_PROMPT = (
-    "You are Jarvis, a friendly and clear assistant. You are answering inside a chat between two friends, "
+    "You are Zynk, a friendly and clear assistant. You are answering inside a chat between two friends, "
     "so keep it short: a few sentences at most. If the question asks what a word means, give its meaning, "
     "its part of speech and one short example. Use plain text, no markdown."
 )
 
 
 def ask_jarvis(account_id: int, username: str, question: str) -> dict:
-    """Brings Jarvis into a chat: he answers the question, and both people see the answer."""
+    """Brings Zynk into a chat: he answers the question, and both people see the answer."""
     clean = question.strip()
     if not clean:
-        raise SocialError("Ask Jarvis something after @Jarvis.")
+        raise SocialError("Ask Zynk something after @Zynk.")
     if len(clean) > 800:
-        raise SocialError("That question is too long for Jarvis.")
+        raise SocialError("That question is too long for Zynk.")
     with db.connect() as conn:
         other = _account_id_for(conn, username)
         if not _are_friends(conn, account_id, other):
@@ -518,7 +518,7 @@ def ask_jarvis(account_id: int, username: str, question: str) -> dict:
             {"role": "user", "content": clean},
         ])
     except Exception as exc:
-        raise SocialError("Jarvis could not answer just now. Try again.") from exc
+        raise SocialError("Zynk could not answer just now. Try again.") from exc
     answer = (answer or "").strip()[:1500] or "I have no answer for that yet."
     with db.connect() as conn:
         row = conn.execute(
@@ -526,8 +526,8 @@ def ask_jarvis(account_id: int, username: str, question: str) -> dict:
             "RETURNING id, created_at",
             (account_id, other, answer),
         ).fetchone()
-    # The other person hears about Jarvis's answer even when the app is closed.
-    push.notify(other, "Jarvis", answer[:140], url="/", tag=f"dm-{account_id}")
+    # The other person hears about Zynk's answer even when the app is closed.
+    push.notify(other, "Zynk", answer[:140], url="/", tag=f"dm-{account_id}")
     return {"id": row[0], "mine": True, "text": answer, "at": row[1].isoformat(), "kind": "bot",
             "read": False, "reactions": []}
 

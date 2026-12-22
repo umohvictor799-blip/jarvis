@@ -6,10 +6,10 @@
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#4f46e5">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Jarvis DOM">
+<meta name="apple-mobile-web-app-title" content="Zynk DOM">
 <link rel="manifest" href="/static/dom-manifest.json">
 <link rel="apple-touch-icon" href="/static/dom-icon.svg">
-<title>Jarvis DOM</title>
+<title>Zynk DOM</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -160,8 +160,8 @@ td.num { text-align: right; font-family: var(--mono); }
 
 <section id="lock">
   <form class="lock-card" id="lock-form" autocomplete="off">
-    <h1>Jarvis DOM</h1>
-    <p>The admin database view of Jarvisbot. Enter the DOM key to open it.</p>
+    <h1>Zynk DOM</h1>
+    <p>The admin database view of Zynk. Enter the DOM key to open it.</p>
     <div class="field"><label for="key">DOM key</label><input id="key" type="password" required autofocus></div>
     <div class="error" id="lock-error"></div>
     <button class="btn primary" type="submit" style="width:100%">Unlock</button>
@@ -170,7 +170,7 @@ td.num { text-align: right; font-family: var(--mono); }
 
 <div id="app" class="hidden">
   <aside>
-    <div class="brand"><span class="brand-mark">DOM</span> Jarvis DOM</div>
+    <div class="brand"><span class="brand-mark">DOM</span> Zynk DOM</div>
     <nav class="nav" id="nav">
       <button data-view="overview" class="on">Overview <span class="count" id="n-overview"></span></button>
       <button data-view="users">Users <span class="count" id="n-users"></span></button>
@@ -696,7 +696,7 @@ td.num { text-align: right; font-family: var(--mono); }
     const cols = ["username", "name", "joined", "last_login", "last_seen", "logins", "messages", "statuses", "friends", "groups", "blocks", "devices", "place"];
     const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const csv = [cols.join(",")].concat(data.users.map((u) => cols.map((c) => esc(u[c])).join(","))).join("\n");
-    const a = h("a", { href: URL.createObjectURL(new Blob([csv], { type: "text/csv" })), download: "jarvis-dom-people.csv" });
+    const a = h("a", { href: URL.createObjectURL(new Blob([csv], { type: "text/csv" })), download: "zynk-dom-people.csv" });
     document.body.append(a); a.click(); a.remove();
   });
 

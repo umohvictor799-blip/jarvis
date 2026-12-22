@@ -1,10 +1,10 @@
-/* Jarvisbot chat front end. Chats, ideas, usage, look settings and photos are stored in this browser (localStorage). */
+/* Zynk chat front end. Chats, ideas, usage, look settings and photos are stored in this browser (localStorage). */
 
 (() => {
   const STORAGE_KEY = "jarvisbot.state.v1";
   const THEME_KEY = "jarvisbot.theme";
   const LOOK_KEY = "jarvisbot.look.v1";
-  const BOT_NAME = "Jarvis bot"; // the chat is named after the bot, not after the conversation
+  const BOT_NAME = "Zynk"; // the chat is named after the bot, not after the conversation
   const API_CHAT = "/chat";
   const ACCOUNTS_KEY = "jarvisbot.accounts"; // accounts signed in on this device: [{id, username, name, token}]
   const ACTIVE_KEY = "jarvisbot.active";     // id of the account in use ("" when none)
@@ -30,7 +30,7 @@
   const LOOK_LABELS = {
     header: "Header colour",
     bubbleOut: "Your message colour",
-    bubbleIn: "Jarvisbot message colour",
+    bubbleIn: "Zynk message colour",
     accent: "Buttons and accent",
     chatBg: "Chat wallpaper colour",
   };
@@ -267,7 +267,7 @@
       };
       img.onerror = () => {
         URL.revokeObjectURL(url);
-        reject(new Error("That file is not a picture Jarvisbot can read."));
+        reject(new Error("That file is not a picture Zynk can read."));
       };
       img.src = url;
     });
@@ -335,7 +335,7 @@
     if (!chat.messages.length) {
       messagesEl.append(el("div", {
         class: "welcome",
-        text: "Messages with Jarvisbot are saved in this browser. Say hello, send a photo with +, or ask for a picture.",
+        text: "Messages with Zynk are saved in this browser. Say hello, send a photo with +, or ask for a picture.",
       }));
     }
 
@@ -418,7 +418,7 @@
       state.ideas.unshift({
         id: uid(),
         text: msg.content,
-        from: isUser ? "You" : "Jarvisbot",
+        from: isUser ? "You" : "Zynk",
         chat: chat.title,
         time: Date.now(),
       });
@@ -456,7 +456,7 @@
 
   // ---------- Greetings ----------
 
-  // Jarvisbot addresses people by their account name.
+  // Zynk addresses people by their account name.
   function displayName(account) {
     return account && account.name ? account.name : "";
   }
@@ -547,7 +547,7 @@
       chat.messages
         .filter((m) => !m.error && m.content)
         .slice(-4)
-        .forEach((m) => lines.push(`- ${m.role === "user" ? "User" : "Jarvisbot"}: ${m.content.slice(0, 200)}`));
+        .forEach((m) => lines.push(`- ${m.role === "user" ? "User" : "Zynk"}: ${m.content.slice(0, 200)}`));
     }
     return lines.join("\n").slice(0, 3500) || null;
   }
@@ -745,7 +745,7 @@
 
     body.append(el("p", {
       class: "muted small",
-      text: "Groq does not tell Jarvisbot how much credit you have left, so these numbers count what " +
+      text: "Groq does not tell Zynk how much credit you have left, so these numbers count what " +
         "this browser has used. Set your daily allowance from your Groq plan below, and check " +
         "your real balance at console.groq.com.",
     }));
@@ -886,7 +886,7 @@
       if (currentAccount()) {
         const forgetHistory = el("button", { class: "secondary-btn", type: "button", text: "Forget chat history" });
         forgetHistory.addEventListener("click", async () => {
-          if (!confirm("Forget what Jarvisbot remembers from your chats on every device?")) return;
+          if (!confirm("Forget what Zynk remembers from your chats on every device?")) return;
           try {
             await fetch("/history", { method: "DELETE", headers: authHeaders() });
             forgetHistory.textContent = "Forgotten";
@@ -957,7 +957,7 @@
     if (!notificationsOn()) return;
     try {
       const reg = await navigator.serviceWorker.ready;
-      await reg.showNotification("Jarvisbot", {
+      await reg.showNotification("Zynk", {
         body: text.slice(0, 140),
         icon: "/static/icon.svg",
         tag: "jarvisbot-reply",
@@ -969,7 +969,7 @@
     const supported = "Notification" in window && "serviceWorker" in navigator;
     container.append(el("p", {
       class: "muted small",
-      text: "On iPhone, first add Jarvisbot to your Home Screen (Share, then Add to Home Screen). " +
+      text: "On iPhone, first add Zynk to your Home Screen (Share, then Add to Home Screen). " +
         "Then turn this on. You'll get a notification when a reply arrives while the app is in the background.",
     }));
     const btn = el("button", { class: "secondary-btn", type: "button" });
@@ -984,7 +984,7 @@
         btn.textContent = "Turn notifications on";
       }
       note.textContent = supported && Notification.permission === "denied"
-        ? "Notifications are blocked. Allow them in your phone's settings for Jarvisbot."
+        ? "Notifications are blocked. Allow them in your phone's settings for Zynk."
         : "";
     };
     btn.addEventListener("click", async () => {
@@ -1110,7 +1110,7 @@
       authForm.reset();
       hideAuth();
     } catch (err) {
-      authErr.textContent = err.message || "Could not reach Jarvisbot. Check your connection.";
+      authErr.textContent = err.message || "Could not reach Zynk. Check your connection.";
     } finally {
       authSubmit.disabled = false;
     }
@@ -1199,7 +1199,7 @@
         hideAuth();
       }
     } catch (err) {
-      resetErr.textContent = err.message || "Could not reach Jarvisbot. Check your connection.";
+      resetErr.textContent = err.message || "Could not reach Zynk. Check your connection.";
     } finally {
       resetSubmit.disabled = false;
     }
@@ -1373,10 +1373,10 @@
     }
   }
 
-  // Facts Jarvisbot remembers about you, from the server. Each one can be forgotten.
+  // Facts Zynk remembers about you, from the server. Each one can be forgotten.
   async function renderMemory(container) {
     if (!currentAccount()) {
-      container.append(el("p", { class: "muted small", text: "Sign in and Jarvisbot will remember things about you." }));
+      container.append(el("p", { class: "muted small", text: "Sign in and Zynk will remember things about you." }));
       return;
     }
     const note = el("p", { class: "muted small", text: "Loading…" });
@@ -1396,7 +1396,7 @@
       return;
     }
     if (!data.facts.length) {
-      container.append(el("p", { class: "muted small", text: "Nothing yet. Tell Jarvisbot about yourself and it will remember." }));
+      container.append(el("p", { class: "muted small", text: "Nothing yet. Tell Zynk about yourself and it will remember." }));
       return;
     }
     const list = el("ul", { class: "memory-list" });
@@ -1414,7 +1414,7 @@
     container.append(list);
     const clearAll = el("button", { class: "secondary-btn", type: "button", text: "Forget everything" });
     clearAll.addEventListener("click", async () => {
-      if (!confirm("Forget everything Jarvisbot remembers about you?")) return;
+      if (!confirm("Forget everything Zynk remembers about you?")) return;
       try {
         await fetch("/memory", { method: "DELETE", headers: authHeaders() });
         list.remove();
@@ -1494,7 +1494,7 @@
       app.classList.remove("show-chat");
     } else if (action === "export") {
       const lines = chat.messages.map((m) =>
-        `[${new Date(m.time).toLocaleString()}] ${m.role === "user" ? "You" : "Jarvisbot"}: ${m.content || "[photo]"}`
+        `[${new Date(m.time).toLocaleString()}] ${m.role === "user" ? "You" : "Zynk"}: ${m.content || "[photo]"}`
       );
       const blob = new Blob([lines.join("\n")], { type: "text/plain" });
       const a = el("a", { href: URL.createObjectURL(blob), download: `${chat.title}.txt` });
@@ -1626,7 +1626,7 @@
       };
 
       recognizer.onend = () => {
-        // Keep listening after silence, but never while Jarvisbot is thinking or speaking.
+        // Keep listening after silence, but never while Zynk is thinking or speaking.
         if (call.phase === "listening" && call.active && !call.muted) {
           setTimeout(startListening, 300);
         }
@@ -1780,7 +1780,7 @@
     saveState();
   }
 
-  // Tapping the avatar while Jarvisbot is speaking stops it and listens again.
+  // Tapping the avatar while Zynk is speaking stops it and listens again.
   function interruptSpeech() {
     if (!call.active || call.phase !== "speaking") return;
     call.speakId++;

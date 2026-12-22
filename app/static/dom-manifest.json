@@ -1,7 +1,7 @@
 {
-  "name": "Jarvis DOM",
-  "short_name": "Jarvis DOM",
-  "description": "Private admin view of Jarvisbot: people, sign-ins, places and activity.",
+  "name": "Zynk DOM",
+  "short_name": "Zynk DOM",
+  "description": "Private admin view of Zynk: people, sign-ins, places and activity.",
   "start_url": "/dom",
   "scope": "/dom",
   "display": "standalone",

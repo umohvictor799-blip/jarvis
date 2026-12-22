@@ -1,4 +1,4 @@
-"""Jarvisbot FastAPI service: the phone or browser calls /chat, this calls the model."""
+"""Zynk FastAPI service: the phone or browser calls /chat, this calls the model."""
 
 import json
 import os
@@ -30,7 +30,7 @@ EXTRACT_PROMPT = (
 
 STATIC_DIR = Path(__file__).parent / "static"
 
-app = FastAPI(title="Jarvisbot", version="0.1.0")
+app = FastAPI(title="Zynk", version="0.1.0")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 # Only the app's own origins may call the API from a browser. Set ALLOWED_ORIGINS (comma-separated)
@@ -57,7 +57,7 @@ async def security_headers(request: Request, call_next):
     response.headers["Permissions-Policy"] = "camera=(self), microphone=(self), geolocation=(self), payment=(), usb=()"
     response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
     path = request.url.path
-    # The Jarvis DOM page has its own inline script; every other page may run only the app's own scripts.
+    # The Zynk DOM page has its own inline script; every other page may run only the app's own scripts.
     script_src = "'self' https://accounts.google.com https://maps.googleapis.com https://cdn.jsdelivr.net"
     if path.startswith("/dom"):
         script_src += " 'unsafe-inline'"
@@ -185,7 +185,7 @@ def chat_endpoint(request: ChatRequest, authorization: str | None = Header(defau
         except Exception:  # history is a bonus; fall back to the excerpts the phone sent
             server_history = []
     if server_history:
-        lines = [f"{'User' if role == 'user' else 'Jarvisbot'}: {text[:200]}" for role, text in server_history]
+        lines = [f"{'User' if role == 'user' else 'Zynk'}: {text[:200]}" for role, text in server_history]
         system += (
             "\n\nRecent messages from the user's other chats, for context. Use them when the user "
             "refers back to something, and do not repeat them unprompted:\n" + "\n".join(lines)
@@ -371,7 +371,7 @@ def jarvis_dom_snapshot(x_dom_key: str | None = Header(default=None)) -> dict:
     try:
         return dom.snapshot()
     except Exception as exc:
-        raise HTTPException(status_code=503, detail="Jarvis DOM could not read the database right now.") from exc
+        raise HTTPException(status_code=503, detail="Zynk DOM could not read the database right now.") from exc
 
 
 @app.get("/auth/me")

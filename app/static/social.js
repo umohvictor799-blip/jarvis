@@ -367,7 +367,7 @@
           );
           localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(list));
         }
-        status.textContent = "Saved. Jarvis will use this name.";
+        status.textContent = "Saved. Zynk will use this name.";
       } catch (err) {
         status.textContent = err.message;
       }
@@ -412,7 +412,7 @@
     );
     const account = session();
     if (account) {
-      const note = el("p", { class: "soc-note soc-center", text: "Deleting your account removes your chats, statuses, photos, voice notes and location from Jarvisbot. This cannot be undone." });
+      const note = el("p", { class: "soc-note soc-center", text: "Deleting your account removes your chats, statuses, photos, voice notes and location from Zynk. This cannot be undone." });
       const field = el("input", { type: "text", autocomplete: "off", autocapitalize: "characters", placeholder: "Type DELETE", "aria-label": "Type DELETE to confirm" });
       const status = el("p", { class: "soc-note soc-center", role: "status" });
       const go = el("button", { type: "button", class: "soc-btn soc-danger", text: "Delete my account" });
@@ -580,8 +580,8 @@
     ]);
   }
 
-  // ---------- Direct messages with a friend: the same layout as Jarvis's chat ----------
-  // The chat opens in the chat panel, with Jarvis's header, bubbles and composer.
+  // ---------- Direct messages with a friend: the same layout as Zynk's chat ----------
+  // The chat opens in the chat panel, with Zynk's header, bubbles and composer.
 
   let dm = null; // the open conversation: {user, pane, list, input, error, timer, stopRecording}
   const msgCache = {}; // username -> the last messages loaded, so a chat opens instantly
@@ -817,7 +817,7 @@
       ? el("span", { class: msg.pending ? "ticks pending" : msg.read ? "ticks read" : "ticks", text: msg.pending ? "✓" : msg.read ? "✓✓" : "✓" })
       : null;
     const bubble = el("div", { class: "bubble" }, [
-      msg.kind === "bot" ? el("div", { class: "soc-sender", text: "Jarvis" })
+      msg.kind === "bot" ? el("div", { class: "soc-sender", text: "Zynk" })
         : opts.showSender && !mine ? el("div", { class: "soc-sender", text: msg.sender }) : null,
       msg.reply ? quoteBlock(msg.reply) : null,
       body,
@@ -1177,7 +1177,7 @@
       save.disabled = false;
     });
     openSheetWith("Edit contact name", el("div", { class: "soc-profile" }, [
-      el("p", { class: "soc-note", text: `Only you see this name. They are @${user.username} on Jarvisbot.` }),
+      el("p", { class: "soc-note", text: `Only you see this name. They are @${user.username} on Zynk.` }),
       el("p", { class: "soc-label", text: "Contact name" }),
       input,
       save,
@@ -1186,7 +1186,7 @@
   }
 
   // ---------- Friends in the chat list, with new-activity alerts ----------
-  // Each friend gets a row above your Jarvis chats. Adds and new messages show there, and a banner
+  // Each friend gets a row above your Zynk chats. Adds and new messages show there, and a banner
   // (plus a phone notification when the app is in the background) tells the other person.
 
   let convos = [];
@@ -1387,7 +1387,7 @@
   function lineFor(friend, last) {
     const name = displayName(friend);
     if (last.kind === "added") return last.mine ? `You added ${name}` : `${name} added you`;
-    if (last.kind === "bot") return "Jarvis: " + last.text;
+    if (last.kind === "bot") return "Zynk: " + last.text;
     if (last.kind === "voice") return (last.mine ? "You: " : "") + "Voice note";
     if (last.kind === "image") return (last.mine ? "You: " : "") + "Photo";
     if (last.kind === "video") return (last.mine ? "You: " : "") + "Video";
@@ -1426,14 +1426,14 @@
     return row;
   }
 
-  // Friends with a chat appear straight in the list, under Jarvis, like the app's chat list.
+  // Friends with a chat appear straight in the list, under Zynk, like the app's chat list.
   function renderConvos() {
     const list = $("chat-list");
     if (!list) return;
     let box = $("soc-convos");
     if (!box) {
       box = el("section", { class: "soc-convos", id: "soc-convos" });
-      list.after(box); // friends come after Jarvis's own chats
+      list.after(box); // friends come after Zynk's own chats
     }
     box.hidden = !session() || (convos.length === 0 && groupsData.length === 0);
     box.replaceChildren(...groupsData.map(groupRow), ...convos.map(convoRow));
@@ -1507,7 +1507,7 @@
         : last.kind === "voice" ? `${name} sent a voice note`
         : `${name}: ${last.text}`;
       showFriendBanner(friend, text);
-      systemNotify("Jarvisbot", text);
+      systemNotify("Zynk", text);
     }
     renderConvos();
   }
@@ -2290,7 +2290,7 @@
     if ($("soc-notify-bar")) return;
     const btn = el("button", { class: "soc-notify-btn", type: "button", text: "Turn on" });
     const bar = el("div", { class: "soc-notify-bar", id: "soc-notify-bar", role: "status" }, [
-      el("span", { text: "Turn on notifications so new messages reach you when Jarvisbot is closed." }),
+      el("span", { text: "Turn on notifications so new messages reach you when Zynk is closed." }),
       btn,
     ]);
     btn.addEventListener("click", async () => {
@@ -2480,9 +2480,9 @@
     refreshGroups();
   }
 
-  // ---------- Online dot, shared locations, the map and @Jarvis in a chat ----------
+  // ---------- Online dot, shared locations, the map and @Zynk in a chat ----------
   const PING_MS = 45000;
-  const JARVIS_CALL = /@jarvis\b/i;
+  const JARVIS_CALL = /@(zynk|jarvis)\b/i;
   let mapsPromise = null;
   let sharingNow = false; // am I sharing my location right now
   let myLabel = "";
@@ -2687,11 +2687,11 @@
     }).catch((err) => wrap.replaceChildren(el("p", { class: "error-text", text: err.message })));
   }
 
-  // "@Jarvis <question>" in a chat: Jarvis answers in the same chat, visible to both people.
+  // "@Zynk <question>" in a chat: Zynk answers in the same chat, visible to both people.
   async function askJarvis(engine, error, user, content) {
-    const question = content.replace(/@jarvis\b/gi, "").replace(/\s+/g, " ").trim();
+    const question = content.replace(/@(zynk|jarvis)\b/gi, "").replace(/\s+/g, " ").trim();
     const thinking = {
-      id: "tmp-jarvis-" + Date.now(), mine: false, kind: "bot", text: "Jarvis is thinking…",
+      id: "tmp-jarvis-" + Date.now(), mine: false, kind: "bot", text: "Zynk is thinking…",
       at: new Date().toISOString(), read: false, reactions: [], pending: true,
     };
     engine.state.messages.push(thinking);

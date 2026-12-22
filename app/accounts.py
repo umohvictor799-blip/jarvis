@@ -130,7 +130,7 @@ def sign_in_google(credential: str, client_id: str) -> tuple[dict, str]:
     except Exception as exc:
         raise AccountError("Google sign-in could not be checked. Try again.") from exc
     if info.get("aud") != client_id or info.get("iss") not in GOOGLE_ISSUERS:
-        raise AccountError("That Google sign-in is not for Jarvisbot.")
+        raise AccountError("That Google sign-in is not for Zynk.")
     if info.get("email_verified") not in (True, "true"):
         raise AccountError("Verify your Google email first.")
 
@@ -169,11 +169,11 @@ def _send_code(to_address: str, code: str) -> None:
     sender = os.environ["GMAIL_USER"].strip()
     app_password = os.environ["GMAIL_APP_PASSWORD"].replace(" ", "").strip()
     message = EmailMessage()
-    message["Subject"] = f"{code} is your Jarvisbot code"
-    message["From"] = f"Jarvisbot <{sender}>"
+    message["Subject"] = f"{code} is your Zynk code"
+    message["From"] = f"Zynk <{sender}>"
     message["To"] = to_address
     message.set_content(
-        f"Your Jarvisbot reset code is {code}.\n\n"
+        f"Your Zynk reset code is {code}.\n\n"
         f"It works for {RESET_MINUTES} minutes. If you did not ask to reset your password, ignore this email. "
         "Your account stays as it is.\n"
     )

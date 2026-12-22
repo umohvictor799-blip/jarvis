@@ -30,7 +30,7 @@ def chat(messages: list[dict], model: str | None = None) -> tuple[str, int | Non
             "Content-Type": "application/json",
             "Authorization": f"Bearer {GROQ_API_KEY}",
             # Groq sits behind Cloudflare, which rejects requests with no browser-like agent.
-            "User-Agent": "Jarvisbot/0.1",
+            "User-Agent": "Zynk/0.1",
         },
         method="POST",
     )

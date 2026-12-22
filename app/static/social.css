@@ -141,7 +141,7 @@
 .soc-dm-composer textarea:focus { outline: none; box-shadow: 0 0 0 2px var(--accent); }
 .soc-dm-composer .send-btn { flex: none; }
 
-/* Friends above your Jarvis chats in the chat list */
+/* Friends above your Zynk chats in the chat list */
 .soc-convos { padding: 0 8px 4px; }
 .soc-convos .soc-label { margin: 6px 6px 2px; }
 .soc-convo {
@@ -231,7 +231,7 @@
 }
 .soc-empty { margin: 4px 14px 10px; font-size: 13px; }
 
-/* The friend chat takes the chat panel, exactly where Jarvis's chat is */
+/* The friend chat takes the chat panel, exactly where Zynk's chat is */
 .app.soc-open > #chat { display: none; }
 .soc-pane { z-index: 1; }
 
@@ -301,7 +301,7 @@
 }
 .soc-empty { margin: 8px 16px 12px; }
 
-/* Jarvis chats use the same row size */
+/* Zynk chats use the same row size */
 .chat-item { padding: 9px 16px; gap: 14px; }
 .chat-item .avatar { width: 56px; height: 56px; font-size: 20px; }
 .chat-item .title { font-size: 17px; }
@@ -438,7 +438,7 @@ html.jv-dark .soc-tab.active { color: #a78bfa; }
 /* ===== Top bar: settings and account buttons moved to the bottom bar ===== */
 .header-actions { display: none !important; }
 
-/* ===== One scrolling body: Jarvis chats first, then friends ===== */
+/* ===== One scrolling body: Zynk chats first, then friends ===== */
 .sidebar { padding-bottom: 0; }
 .sidebar-body {
   flex: 1 1 auto; min-height: 0;
@@ -513,7 +513,7 @@ body {
 .msg-row .bubble .footer { color: var(--muted); }
 .soc-convo-line, .soc-convo-time, .preview, .time { color: var(--muted); }
 
-/* Jarvis's greeting card: dark glass like the other bubbles */
+/* Zynk's greeting card: dark glass like the other bubbles */
 .welcome { background: var(--bubble-in) !important; color: var(--text) !important; border-radius: 20px; }
 .welcome * { color: inherit; }
 /* ===== Final look: plain backdrop, no screenshots behind the content, in the current theme ===== */
@@ -564,7 +564,7 @@ body::before { display: none !important; }
 .sidebar-body { padding-bottom: 96px !important; }
 .soc-fab { bottom: 92px !important; right: 18px !important; }
 
-/* Every chat row is a glass card, like the Jarvis chat */
+/* Every chat row is a glass card, like the Zynk chat */
 .chat-item, .soc-convo {
   background: rgba(255, 255, 255, 0.05) !important;
   border: 1px solid rgba(255, 255, 255, 0.07) !important;
@@ -799,7 +799,7 @@ body::before { display: none !important; }
 }
 .soc-react-opt:active { transform: scale(1.3); }
 
-/* Online dot, location line, map and the Jarvis reply */
+/* Online dot, location line, map and the Zynk reply */
 .soc-presence { position: relative; display: inline-block; flex: none; line-height: 0; }
 .soc-dot {
   position: absolute; right: 1px; bottom: 1px; width: 12px; height: 12px; border-radius: 50%;

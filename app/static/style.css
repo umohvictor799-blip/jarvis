@@ -1,4 +1,4 @@
-/* Jarvisbot: the app layout with iOS-style frosted glass panels. */
+/* Zynk: the app layout with iOS-style frosted glass panels. */
 
 :root {
   --wall-a: #cfe3f5;
@@ -795,7 +795,7 @@ body::before {
 }
 
 .call-avatar {
-  cursor: pointer; /* tap to stop Jarvisbot while it is speaking */
+  cursor: pointer; /* tap to stop Zynk while it is speaking */
   position: relative;
   width: 150px;
   height: 150px;
@@ -808,7 +808,7 @@ body::before {
   background: linear-gradient(135deg, #34d399, #0a9c7b);
 }
 
-/* A ring pulses out from the avatar while Jarvisbot is speaking. */
+/* A ring pulses out from the avatar while Zynk is speaking. */
 .call-avatar::before {
   content: "";
   position: absolute;

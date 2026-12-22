@@ -1,4 +1,4 @@
-"""Chat history kept per account in Postgres, so Jarvisbot can remember conversations on any device.
+"""Chat history kept per account in Postgres, so Zynk can remember conversations on any device.
 
 Only signed-in accounts have history. Guests keep their chats on the device alone.
 """

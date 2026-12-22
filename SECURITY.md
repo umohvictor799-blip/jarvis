@@ -1,6 +1,6 @@
 # Security
 
-To report a vulnerability, email umohvictor799@gmail.com with the subject "Jarvisbot security". Please include steps to reproduce. Do not test against other people's accounts or data.
+To report a vulnerability, email umohvictor799@gmail.com with the subject "Zynk security". Please include steps to reproduce. Do not test against other people's accounts or data.
 
 Measures in place:
 

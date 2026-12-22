@@ -1,4 +1,4 @@
-# Jarvisbot
+# Zynk
 
 Step 1 of the personal assistant: a text chat brain. Ollama runs the model, and a FastAPI service exposes it to your phone or browser.
 
@@ -34,7 +34,7 @@ Step 1 of the personal assistant: a text chat brain. Ollama runs the model, and 
 | `OLLAMA_URL` | `http://localhost:11434` | Ollama server address |
 | `JARVISBOT_MODEL` | `llama3.2` | Model to answer with |
 | `OLLAMA_TIMEOUT` | `120` | Seconds to wait for Ollama |
-| `JARVISBOT_SYSTEM_PROMPT` | Jarvisbot persona | Overrides the system prompt |
+| `JARVISBOT_SYSTEM_PROMPT` | Zynk persona | Overrides the system prompt |
 
 ## API
 
@@ -42,7 +42,7 @@ Step 1 of the personal assistant: a text chat brain. Ollama runs the model, and 
 - `POST /chat`: send the conversation so far.
 
   ```json
-  {"messages": [{"role": "user", "content": "Hello Jarvisbot"}]}
+  {"messages": [{"role": "user", "content": "Hello Zynk"}]}
   ```
 
   Response:

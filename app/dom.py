@@ -1,4 +1,4 @@
-"""Jarvis DOM: the admin view of the app. Counts, logins, activity and places.
+"""Zynk DOM: the admin view of the app. Counts, logins, activity and places.
 
 It never reads message text, status content or comments. Only counts, names, usernames,
 times, devices and places are shown. Access is by the DOM_KEY environment variable."""
@@ -33,7 +33,7 @@ ACTIVE_NOW = "interval '2 minutes'"
 def check_key(given: str | None) -> None:
     expected = os.environ.get("DOM_KEY", "")
     if not expected:
-        raise HTTPException(status_code=503, detail="Jarvis DOM is not set up. Add DOM_KEY in the server environment.")
+        raise HTTPException(status_code=503, detail="Zynk DOM is not set up. Add DOM_KEY in the server environment.")
     if not given or not hmac.compare_digest(given.encode("utf-8"), expected.encode("utf-8")):
         raise HTTPException(status_code=401, detail="Wrong key.")
 

@@ -4,7 +4,7 @@ The full notice is served by the app at `/privacy` (source: `app/static/privacy.
 
 Summary:
 
-- Jarvisbot sets no cookies. It keeps the sign-in token and your preferences in the browser's local storage.
+- Zynk sets no cookies. It keeps the sign-in token and your preferences in the browser's local storage.
 - Passwords and session tokens are stored only as hashes. Sign-in and reset attempts are rate limited.
 - Sessions stay signed in until you sign out, delete your account, or reset your password. Reset codes expire after 10 minutes.
 - You can delete your account in Profile → Settings → Delete my account. It removes your data as described in the notice.
