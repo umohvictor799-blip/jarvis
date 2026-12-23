@@ -1470,7 +1470,7 @@
   }
   // The only colour users can change: the colour of their own chat bubbles. Each option sets its own text colour.
   const CHAT_COLOURS = [
-    { name: "Indigo", value: "#6366f1", text: "#ffffff" },
+    { name: "Navy", value: "#2f4bc4", text: "#ffffff" },
     { name: "Teal", value: "#0d9488", text: "#ffffff" },
     { name: "Rose", value: "#e11d48", text: "#ffffff" },
     { name: "Amber", value: "#f59e0b", text: "#1f1300" },
@@ -1478,7 +1478,7 @@
   ];
   const CHAT_COLOUR_KEY = "zynk.chatColour";
   function chatColour() {
-    try { return localStorage.getItem(CHAT_COLOUR_KEY) || "Indigo"; } catch (_) { return "Indigo"; }
+    try { return localStorage.getItem(CHAT_COLOUR_KEY) || "Navy"; } catch (_) { return "Navy"; }
   }
   function setChatColour(name) {
     const option = CHAT_COLOURS.find((c) => c.name === name) || CHAT_COLOURS[0];
@@ -1501,7 +1501,7 @@
     document.documentElement.setAttribute("data-theme-choice", choice);
     // The phone's status bar takes the same colour as the theme.
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", "#6366f1");
+    if (meta) meta.setAttribute("content", "#0b1230");
     try {
       localStorage.setItem(THEME_KEY, choice);
     } catch (_) { /* ignore */ }
