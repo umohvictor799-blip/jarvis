@@ -1150,8 +1150,8 @@
   $("reset-resend").addEventListener("click", resendReset);
   resetForm.addEventListener("submit", submitReset);
 
-  // Loading screen: the bar fills as startup steps finish. It stays up for at least 1.8 seconds
-  // so the name animation can play, then fades out.
+  // Loading screen: it stays up for at least 5 seconds so the name animation can play, then fades out.
+  const SPLASH_MIN_MS = 5000;
   const splash = document.getElementById("splash");
   const splashShownAt = Date.now();
   function splashProgress(fraction) {
@@ -1159,7 +1159,7 @@
   }
   function hideSplash() {
     if (!splash) return;
-    const wait = Math.max(0, 900 - (Date.now() - splashShownAt));
+    const wait = Math.max(0, SPLASH_MIN_MS - (Date.now() - splashShownAt));
     setTimeout(() => {
       splash.classList.add("splash-done");
       splash.addEventListener("animationend", () => splash.remove(), { once: true });
@@ -1812,7 +1812,7 @@
   $("accounts-btn").addEventListener("click", () => openSheet("Accounts", (body) => renderAccounts(body)));
   // The splash closes as soon as the screen is ready, even if the sign-in check is still running.
   const checked = startUp().catch(() => { /* carry on */ });
-  Promise.race([checked, new Promise((done) => setTimeout(done, 900))]).then(() => {
+  Promise.race([checked, new Promise((done) => setTimeout(done, SPLASH_MIN_MS))]).then(() => {
     splashProgress(1);
     hideSplash();
   });
