@@ -1756,7 +1756,8 @@
   $("attach-btn").addEventListener("click", openAddSheet);
   fileCamera.addEventListener("change", (e) => onPhotoChosen(e.target.files[0]));
   fileGallery.addEventListener("change", (e) => onPhotoChosen(e.target.files[0]));
-  $("attach-clear").addEventListener("click", () => {
+  // Tapping the photo bar removes the photo (no X button).
+  $("attach-bar").addEventListener("click", () => {
     pendingPhoto = null;
     renderAttachBar();
   });
@@ -1796,7 +1797,6 @@
   document.addEventListener("click", () => toggleMenu(false));
 
   $("settings-btn").addEventListener("click", openSettings);
-  $("sheet-close").addEventListener("click", closeSheet);
   sheet.addEventListener("click", (e) => {
     if (e.target === sheet) closeSheet();
   });

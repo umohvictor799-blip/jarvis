@@ -274,11 +274,8 @@
         });
       }
       const label = tab.getAttribute("aria-label");
-      if (label === "Chats") {
-        document.querySelectorAll(".soc-screen").forEach((node) => node.remove());
-        const close = $("sheet-close");
-        if (close && !$("sheet").hidden) close.click();
-      }
+      closeOverlays();
+      if (label === "Chats") { /* the chat list is already in view */ }
       else if (label === "Groups") openGroups();
       else if (label === "Updates") openUpdates();
       else if (label === "Profile") openProfile();
@@ -453,6 +450,30 @@
     document.querySelectorAll(".soc-screen").forEach((node) => node.remove());
   }
 
+  // Everything opened over the app (screens, sheet, photos, status, comments) closes when a tab is pressed.
+  let activeStoryClose = null;
+  function closeOverlays() {
+    closeScreen();
+    document.querySelectorAll(".soc-photo").forEach((node) => node.remove());
+    if (activeStoryClose) activeStoryClose();
+    const sheetEl = $("sheet");
+    if (sheetEl && !sheetEl.hidden) { sheetEl.hidden = true; $("sheet-body").innerHTML = ""; }
+  }
+
+  // Drag down to close a full-screen layer, the way a sheet is closed on a phone.
+  function swipeDownToClose(node, onClose) {
+    let startY = null;
+    let startX = 0;
+    node.addEventListener("pointerdown", (e) => { startY = e.clientY; startX = e.clientX; });
+    node.addEventListener("pointerup", (e) => {
+      if (startY === null) return;
+      const dy = e.clientY - startY;
+      const dx = Math.abs(e.clientX - startX);
+      startY = null;
+      if (dy > 110 && dx < 70) onClose();
+    });
+  }
+
   // Tapping someone's picture: their update if they have one, otherwise the photo full size.
   function tapToView(box, user) {
     box.style.cursor = "pointer";
@@ -468,25 +489,21 @@
   function openPhoto(user) {
     document.querySelectorAll(".soc-photo").forEach((node) => node.remove());
     const name = displayName(user);
-    const close = el("button", { type: "button", class: "soc-photo-close", "aria-label": "Close", html: CLOSE_SVG });
     const frame = el("div", { class: "soc-photo-frame" }, [avatarEl(user.avatar, name, Math.min(320, window.innerWidth - 48))]);
     const overlay = el("div", { class: "soc-photo", role: "dialog", "aria-label": name }, [
-      close, frame, el("p", { class: "soc-photo-name", text: name }), el("p", { class: "soc-photo-handle", text: "@" + user.username }),
+      frame, el("p", { class: "soc-photo-name", text: name }), el("p", { class: "soc-photo-handle", text: "@" + user.username }),
     ]);
     const shut = () => overlay.remove();
-    close.addEventListener("click", shut);
     overlay.addEventListener("click", (event) => { if (event.target === overlay) shut(); });
     document.body.append(overlay);
   }
 
   function openScreen(title, body) {
     document.querySelectorAll(".soc-screen").forEach((node) => node.remove());
-    const back = el("button", { type: "button", class: "soc-screen-back", html: BACK_SVG, "aria-label": "Back" });
     const screen = el("section", { class: "soc-screen", role: "dialog", "aria-label": title }, [
-      el("header", { class: "soc-screen-head" }, [back, el("h2", { class: "soc-screen-title", text: title })]),
+      el("header", { class: "soc-screen-head" }, [el("h2", { class: "soc-screen-title", text: title })]),
       el("div", { class: "soc-screen-body" }, [body]),
     ]);
-    back.addEventListener("click", () => { screen.remove(); showChatsTab(); });
     document.body.append(screen);
     return screen;
   }
@@ -738,13 +755,11 @@
   }
 
   function openMediaView(src, kind) {
-    const close = el("button", { type: "button", class: "soc-photo-close", "aria-label": "Close", html: CLOSE_SVG });
     const media = kind === "video"
       ? el("video", { src, controls: "", playsinline: "", autoplay: "" })
       : el("img", { src, alt: "" });
-    const overlay = el("div", { class: "soc-photo soc-photo-media", role: "dialog", "aria-label": "Photo or video" }, [close, media]);
+    const overlay = el("div", { class: "soc-photo soc-photo-media", role: "dialog", "aria-label": "Photo or video" }, [media]);
     const shut = () => overlay.remove();
-    close.addEventListener("click", shut);
     overlay.addEventListener("click", (event) => { if (event.target === overlay) shut(); });
     document.body.append(overlay);
   }
@@ -1856,14 +1871,12 @@
     const isFrozen = () => reasons.size > 0;
 
     const bars = el("div", { class: "soc-story-bars" }, items.map(() => el("div", { class: "soc-story-bar" }, [el("span")])));
-    const closeBtn = el("button", { type: "button", class: "soc-story-close", "aria-label": "Close", text: "×" });
     const head = el("div", { class: "soc-story-head" }, [
       avatarEl(owner && owner.avatar, owner ? (owner.name || owner.username) : "", 36),
       el("div", { class: "soc-story-meta" }, [
         el("div", { class: "soc-story-name", text: isMine ? "My update" : (owner.name || owner.username) }),
         el("div", { class: "soc-story-time" }),
       ]),
-      closeBtn,
     ]);
     const stage = el("div", { class: "soc-story-stage" });
     const foot = el("div", { class: "soc-story-foot" });
@@ -1871,8 +1884,9 @@
     const right = el("button", { type: "button", class: "soc-story-zone right", "aria-label": "Next" });
     const node = el("div", { class: "soc-story", role: "dialog", "aria-label": "Update" }, [stage, bars, head, left, right, foot]);
     storyNode = node;
+    activeStoryClose = () => closeStory();
+    swipeDownToClose(node, () => closeStory());
     document.body.append(node);
-    closeBtn.addEventListener("click", closeStory);
     left.addEventListener("click", () => { if (suppressClick) { suppressClick = false; return; } show(index - 1); });
     right.addEventListener("click", () => { if (suppressClick) { suppressClick = false; return; } show(index + 1); });
 
@@ -2002,16 +2016,15 @@
       const list = el("div", { class: "soc-comment-list" }, [el("p", { class: "soc-note", text: "Loading…" })]);
       const input = el("input", { type: "text", maxlength: "300", placeholder: "Write a comment", "aria-label": "Write a comment" });
       const send = el("button", { type: "submit", class: "soc-btn", text: "Send" });
-      const close = el("button", { type: "button", class: "soc-story-close", "aria-label": "Close comments", text: "×" });
       const note = el("p", { class: "soc-note" });
       const form = el("form", { class: "soc-comments-form" }, [input, send]);
       const sheet = el("div", { class: "soc-comments", role: "dialog", "aria-label": "Comments" }, [
-        el("div", { class: "soc-comments-head" }, [el("span", { text: "Comments" }), close]),
+        el("div", { class: "soc-comments-head" }, [el("span", { text: "Comments" })]),
         list, note, form,
       ]);
       node.append(sheet);
       const shut = () => { sheet.remove(); removeReason("sheet"); };
-      close.addEventListener("click", (event) => { event.stopPropagation(); shut(); });
+      swipeDownToClose(sheet, shut);
       const row = (c) => el("div", { class: "soc-comment" + (c.mine ? " mine" : "") }, [
         el("div", { class: "soc-comment-name", text: c.name }),
         el("div", { class: "soc-comment-text", text: c.text }),
@@ -2769,8 +2782,7 @@
   function attachReply(composer, engine, input) {
     const who = el("strong", { class: "soc-reply-name" });
     const what = el("span", { class: "soc-reply-text" });
-    const close = el("button", { type: "button", class: "soc-reply-close", "aria-label": "Cancel reply", html: CLOSE_SVG });
-    const bar = el("div", { class: "soc-reply-bar", hidden: "" }, [el("div", { class: "soc-reply-meta" }, [who, what]), close]);
+    const bar = el("div", { class: "soc-reply-bar", hidden: "" }, [el("div", { class: "soc-reply-meta" }, [who, what])]);
     composer.before(bar);
     engine.state.replyChanged = (msg) => {
       bar.hidden = !msg;
@@ -2779,7 +2791,7 @@
       what.textContent = quoteText(msg);
       input.focus();
     };
-    close.addEventListener("click", () => engine.setReplyTo(null));
+    bar.addEventListener("click", () => engine.setReplyTo(null));
   }
 
   // "Ada is typing…" above the composer. Tells the others when you type, and shows when they do.
