@@ -123,6 +123,7 @@
   // App-style bottom bar: Chats, Contacts, Settings, Profile, and a floating button to start a message.
   // Line icons for the bottom bar (line style), drawn in SVG.
   const svg = (body) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+  const ICON_PLUS = svg('<path d="M12 5v14M5 12h14"/>');
   const ICON_NEW_MESSAGE = svg('<path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 3.5V16h-1A2.5 2.5 0 0 1 4 13.5z"/><path d="M12 7v5M9.5 9.5h5"/>');
   const ICON_CHATS = svg('<path d="M4 5.5h16a1 1 0 0 1 1 1V16a1 1 0 0 1-1 1H9.5L5 20.5V17H4a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1z"/>');
   const ICON_CONTACTS = svg('<circle cx="9" cy="8" r="3.6"/><path d="M2.6 20c.9-3.2 3.4-4.8 6.4-4.8s5.5 1.6 6.4 4.8"/><circle cx="17" cy="9" r="2.8"/><path d="M16.2 14.4c2.5.3 4.2 1.8 5 4.6"/>');
@@ -150,12 +151,11 @@
     const updatesTab = el("button", { class: "soc-tab", type: "button", "aria-label": "Updates" }, [
       el("span", { class: "soc-tab-icon", html: ICON_UPDATES }), el("span", { text: "Updates" }),
     ]);
-    const tabs = el("nav", { class: "soc-tabs", id: "soc-tabs", "aria-label": "Main" }, [chatsTab, groupsTab, updatesTab, profileTab]);
-    const fab = el("button", { class: "soc-fab", type: "button", "aria-label": "New message", title: "New message", html: ICON_NEW_MESSAGE });
-    fab.addEventListener("click", openPeople);
-    // In the header row beside search, so both icons sit on one line.
-    const headerActions = document.querySelector(".sidebar-header .header-actions");
-    if (headerActions) headerActions.insertBefore(fab, $("search-btn") || null); else sidebar.append(fab);
+    // The big plus in the middle of the bar starts a new message. It is not a tab, so the pill never moves to it.
+    const plusBtn = el("button", { class: "soc-plus", type: "button", "aria-label": "New message", title: "New message", html: ICON_PLUS });
+    plusBtn.addEventListener("click", (e) => { e.stopPropagation(); openPeople(); });
+    const plusSlot = el("span", { class: "soc-plus-slot" }, [plusBtn]);
+    const tabs = el("nav", { class: "soc-tabs", id: "soc-tabs", "aria-label": "Main" }, [chatsTab, groupsTab, plusSlot, updatesTab, profileTab]);
     document.body.append(tabs);
     setupLiquidTabs(tabs);
     refreshMyAvatar();

@@ -481,8 +481,7 @@ body {
   -webkit-backdrop-filter: blur(30px) !important;
   backdrop-filter: blur(30px) !important;
 }
-.soc-fab { background: linear-gradient(180deg, #8b6bff, #6a4bf0) !important; box-shadow: 0 8px 22px rgba(106, 75, 240,0.45) !important; }
-.soc-screen { background: #0a1117 !important; }
+.soc-screen { background: var(--screen-bg) !important; }
 .soc-row-user { border-radius: 16px; background: rgba(255,255,255,0.06); margin: 6px 0; padding: 10px 12px; }
 .soc-btn { border-radius: 14px !important; }
 
@@ -604,7 +603,7 @@ body::before { display: none !important; }
 .soc-wp-chip.selected { border-color: #c4b5fd; box-shadow: 0 0 0 3px rgba(196, 181, 253,0.25); }
 .soc-wp-gallery {
   width: 100%; padding: 12px; border-radius: 14px; border: 0; cursor: pointer;
-  background: linear-gradient(180deg, #8b6bff, #6a4bf0); color: #fff; font-weight: 700;
+  background: #6366f1; color: #fff; font-weight: 700;
 }
 .soc-wallpapers .soc-note { margin: 8px 0 0; }
 
@@ -1155,7 +1154,7 @@ input[type="range"] { accent-color: #6366f1; }
 .swatch[aria-pressed="true"] { border-color: #ffffff; box-shadow: 0 0 0 2px #6366f1; }
 
 /* ===== Layers that cover the app are solid: nothing shows through them ===== */
-.soc-screen, .soc-screen-head, .sheet-card, .sheet-head, .sheet { background-color: var(--sheet-solid, #1a1838) !important; opacity: 1 !important; }
+.soc-screen, .soc-screen-head, .sheet-card, .sheet-head, .sheet { background-color: var(--sheet-solid) !important; opacity: 1 !important; }
 .soc-screen { background-image: none !important; }
 .soc-screen { background-color: var(--screen-bg) !important; }
 .soc-screen-head { background-color: var(--screen-bg) !important; }
@@ -1363,3 +1362,22 @@ input[type="range"]::-moz-range-thumb {
 }
 .msg-row ::selection, .soc-react-pop ::selection { background: transparent !important; }
 .msg-row .bubble .text { -webkit-user-select: none !important; user-select: none !important; }
+
+/* ===== Bottom bar: a big round plus in the middle, inside a glass bubble, in the icon indigo ===== */
+.soc-tabs { overflow: visible !important; }
+.soc-plus-slot { flex: 0 0 84px; position: relative; display: flex; justify-content: center; align-items: flex-start; }
+.soc-plus {
+  position: absolute; top: -26px; left: 50%; transform: translateX(-50%);
+  width: 68px; height: 68px; border-radius: 50%; border: 0; cursor: pointer; isolation: isolate;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: #6366f1; color: #ffffff;
+  box-shadow: 0 10px 28px rgba(99, 102, 241, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  transition: transform 0.15s ease;
+}
+.soc-plus::before {
+  content: ""; position: absolute; inset: -9px; border-radius: 50%; z-index: -1;
+  background: rgba(255, 255, 255, 0.16); border: 1px solid rgba(255, 255, 255, 0.34);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+}
+.soc-plus:active { transform: translateX(-50%) scale(0.94); }
+.soc-plus svg { width: 32px; height: 32px; stroke-width: 2.6; }
