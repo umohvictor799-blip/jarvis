@@ -153,8 +153,9 @@
     const tabs = el("nav", { class: "soc-tabs", id: "soc-tabs", "aria-label": "Main" }, [chatsTab, groupsTab, updatesTab, profileTab]);
     const fab = el("button", { class: "soc-fab", type: "button", "aria-label": "New message", title: "New message", html: ICON_NEW_MESSAGE });
     fab.addEventListener("click", openPeople);
-    // The bar sits on the page itself, so it stays visible above every screen and sheet.
-    sidebar.append(fab);
+    // In the header row beside search, so both icons sit on one line.
+    const headerActions = document.querySelector(".sidebar-header .header-actions");
+    if (headerActions) headerActions.insertBefore(fab, $("search-btn") || null); else sidebar.append(fab);
     document.body.append(tabs);
     setupLiquidTabs(tabs);
     refreshMyAvatar();

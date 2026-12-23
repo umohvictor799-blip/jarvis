@@ -1105,3 +1105,32 @@ html[data-theme="dark"] {
 }
 .back-btn svg { display: block; }
 .back-btn:active { transform: scale(0.94); }
+
+/* ===== Layout and smoothness ===== */
+/* Header icons: plain glyphs on one line, same size, no circles */
+.sidebar-header .header-actions { display: flex !important; align-items: center; gap: 4px; }
+.sidebar-header .soc-fab,
+.sidebar-header #search-btn {
+  position: static !important; bottom: auto !important; right: auto !important;
+  width: 40px !important; height: 40px !important; min-width: 40px; border-radius: 50% !important;
+  background: transparent !important; border: 0 !important; box-shadow: none !important;
+  backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  color: var(--text) !important; display: inline-flex !important; align-items: center; justify-content: center;
+  padding: 0 !important; margin: 0 !important;
+}
+.sidebar-header .soc-fab svg, .sidebar-header #search-btn svg { width: 24px !important; height: 24px !important; }
+.sidebar-header .soc-fab:active, .sidebar-header #search-btn:active { opacity: 0.6; }
+
+/* Header and rows breathe: clear of the status bar, space between rows, last row clear of the nav */
+.sidebar-header { padding-top: calc(env(safe-area-inset-top, 0px) + 14px) !important; padding-bottom: 6px !important; }
+.sidebar-body { padding-bottom: calc(110px + env(safe-area-inset-bottom, 0px)) !important; }
+.sidebar-body .chat-list .chat-item, .sidebar-body .soc-convos .soc-convo { padding: 14px 16px !important; }
+
+/* Smoothness: large layers are solid (no live blur over scrolling content); blur stays on small controls and the nav */
+.sheet, .sheet-card, .soc-screen, .soc-screen-head, .soc-photo, .sidebar, .chat-header, .composer, .soc-dm-composer,
+.toast, .soc-convos, .soc-screen-body, .soc-profile {
+  backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+}
+.sheet-card, .soc-screen, .soc-screen-head, .sheet { background-color: var(--menu) !important; }
+.sidebar, .chat-header, .composer, .soc-dm-composer { background-color: var(--body-bg) !important; }
+.messages, .soc-screen-body, .sidebar-body { contain: content; }
