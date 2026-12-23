@@ -298,17 +298,23 @@
     }
 
     for (const chat of visible) {
+      const typing = pending.has(chat.id);
+      const unread = chat.unread || 0;
+      const side = el("div", { class: "chat-side" }, [
+        el("span", { class: "time", text: formatTime(lastActivity(chat)) }),
+        ...(unread > 0 ? [el("span", { class: "soc-badge", text: unread > 99 ? "99+" : String(unread) })] : []),
+      ]);
+      const preview = typing
+        ? el("div", { class: "preview" }, [el("span", { class: "typing-bubble soc-row-typing", "aria-label": "Typing" }, [el("i"), el("i"), el("i")])])
+        : el("div", { class: "preview", text: previewOf(chat) });
       const item = el("li", {
         class: "chat-item" + (chat.id === state.activeId ? " active" : ""),
         "data-id": chat.id,
       }, [
         el("div", { class: "avatar avatar-bot", text: "J" }),
         el("div", { class: "meta" }, [
-          el("div", { class: "row" }, [
-            el("span", { class: "title", text: BOT_NAME }),
-            el("span", { class: "time", text: formatTime(lastActivity(chat)) }),
-          ]),
-          el("div", { class: "preview", text: previewOf(chat) }),
+          el("div", { class: "row" }, [el("span", { class: "title", text: BOT_NAME }), side]),
+          preview,
         ]),
       ]);
       item.addEventListener("click", () => openChat(chat.id));
@@ -504,6 +510,8 @@
 
   function openChat(id) {
     state.activeId = id;
+    const opened = state.chats.find((c) => c.id === id);
+    if (opened) opened.unread = 0; // the replies are read now
     saveState();
     app.classList.add("show-chat");
     greetIfEmpty(activeChat());
@@ -627,6 +635,7 @@
 
       userMsg.status = "read";
       chat.messages.push({ id: uid(), role: "assistant", content: data.reply, time: Date.now() });
+      if (chat.id !== state.activeId || document.hidden) chat.unread = (chat.unread || 0) + 1;
       respond(data.reply);
       notifyIfAway(data.reply);
 

@@ -94,10 +94,19 @@ def list_groups(account_id: int) -> list[dict]:
             "WHERE gm.account_id = %s ORDER BY 7 DESC NULLS LAST, g.id DESC",
             (account_id,),
         ).fetchall()
+    keys = [f"group:{r[0]}" for r in rows]
+    with db.connect() as conn:
+        typing_rows = conn.execute(
+            "SELECT DISTINCT chat_key FROM typing WHERE chat_key = ANY(%s) AND account_id <> %s "
+            "AND updated_at > now() - interval '4 seconds'",
+            (keys, account_id),
+        ).fetchall() if keys else []
+    typing_now = {row[0] for row in typing_rows}
     return [
         {"id": r[0], "name": r[1], "my_role": r[2], "members": int(r[3]),
          "last": {"image": "Photo", "video": "Video", "voice": "Voice note", "event": ""}.get(r[5], r[4]),
-         "at": r[6].isoformat() if r[6] else None}
+         "at": r[6].isoformat() if r[6] else None,
+         "typing": f"group:{r[0]}" in typing_now}
         for r in rows
     ]
 

@@ -282,6 +282,24 @@ def check_content(conn, account_id: int, kind: str, text: str, max_text: int = M
     raise SocialError("Unknown message type.")
 
 
+def _pair_key(a: int, b: int) -> str:
+    low, high = sorted((a, b))
+    return f"dm:{low}:{high}"
+
+
+def who_typing_in(account_id: int, keys: list[str]) -> set[str]:
+    """Chat keys where someone else is typing right now (the last few seconds)."""
+    if not keys:
+        return set()
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT DISTINCT chat_key FROM typing WHERE chat_key = ANY(%s) AND account_id <> %s "
+            "AND updated_at > now() - interval '4 seconds'",
+            (keys, account_id),
+        ).fetchall()
+    return {row[0] for row in rows}
+
+
 def inbox(account_id: int) -> list[dict]:
     """Every friend with the latest line from your conversation with them, newest first."""
     data = friends(account_id)["friends"]
@@ -307,10 +325,13 @@ def inbox(account_id: int) -> list[dict]:
         names = dict(conn.execute(
             "SELECT friend_id, nickname FROM contact_names WHERE owner_id = %s", (account_id,)
         ).fetchall())
+    keys = {friend["id"]: _pair_key(account_id, friend["id"]) for friend in data}
+    typing_now = who_typing_in(account_id, list(keys.values()))
     out = []
     for friend in data:
         item = dict(friend)
         item["last"] = last.get(friend["id"])
+        item["typing"] = keys[friend["id"]] in typing_now
         item["unread"] = int(unread.get(friend["id"], 0))
         item["nickname"] = names.get(friend["id"], "")
         out.append(item)

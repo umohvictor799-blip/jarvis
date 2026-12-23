@@ -1453,20 +1453,22 @@
     const last = friend.last;
     const unread = friend.unread || 0;
     const badge = unread > 0 ? el("span", { class: "soc-badge", text: unread > 99 ? "99+" : String(unread) }) : null;
+    const line = friend.typing ? typingDots()
+      : last && last.kind === "voice"
+        ? el("span", { html: (last.mine ? "You: " : "") + MIC_INLINE + " Voice note" })
+        : el("span", { text: last ? lineFor(friend, last) : "Say hello" });
     const row = el("button", { class: "soc-convo" + (unread > 0 ? " unseen" : ""), type: "button", "data-search": `${displayName(friend)} ${friend.username}`.toLowerCase() }, [
       presenceAvatar(tapToView(ringAvatar(avatarEl(friend.avatar, displayName(friend), 56), friend.username), friend), friend),
       el("div", { class: "soc-convo-body" }, [
         el("div", { class: "soc-convo-top" }, [
           el("span", { class: "soc-convo-name", text: displayName(friend) }),
           friend.blocked ? el("span", { class: "soc-blocked-tag", text: "Blocked" }) : null,
-          el("span", { class: "soc-convo-time", text: last ? shortTime(last.at) : "" }),
         ]),
-        el("div", { class: "soc-convo-line" }, [
-          last && last.kind === "voice"
-            ? el("span", { html: (last.mine ? "You: " : "") + MIC_INLINE + " Voice note" })
-            : el("span", { text: last ? lineFor(friend, last) : "Say hello" }),
-          badge,
-        ]),
+        el("div", { class: "soc-convo-line" }, [line]),
+      ]),
+      el("div", { class: "soc-convo-side" }, [
+        el("span", { class: "soc-convo-time", text: last ? shortTime(last.at) : "" }),
+        badge,
       ]),
     ]);
     row.addEventListener("click", () => openFriend(friend));
@@ -2104,17 +2106,21 @@
     if (screen) paintGroups(screen.querySelector(".soc-screen-body"));
   }
 
+  // Three moving dots, shown in place of the last message while someone is typing.
+  function typingDots() {
+    return el("span", { class: "typing-bubble soc-row-typing", role: "status", "aria-label": "Typing" }, [el("i"), el("i"), el("i")]);
+  }
+
   function groupRow(group) {
+    const line = group.typing ? typingDots() : el("span", { text: group.last || `${group.members} members` });
     const row = el("button", { class: "soc-convo soc-group-row", type: "button" }, [
       avatarEl(null, group.name, 56),
       el("div", { class: "soc-convo-body" }, [
-        el("div", { class: "soc-convo-top" }, [
-          el("span", { class: "soc-convo-name", text: group.name }),
-          el("span", { class: "soc-convo-time", text: group.at ? shortTime(group.at) : "" }),
-        ]),
-        el("div", { class: "soc-convo-line" }, [
-          el("span", { text: group.last || `${group.members} members` }),
-        ]),
+        el("div", { class: "soc-convo-top" }, [el("span", { class: "soc-convo-name", text: group.name })]),
+        el("div", { class: "soc-convo-line" }, [line]),
+      ]),
+      el("div", { class: "soc-convo-side" }, [
+        el("span", { class: "soc-convo-time", text: group.at ? shortTime(group.at) : "" }),
       ]),
     ]);
     row.addEventListener("click", () => openGroup(group.id));
