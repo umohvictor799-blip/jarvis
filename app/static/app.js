@@ -804,6 +804,22 @@
     paintLayout();
     layoutBox.append(layoutRow);
 
+    const colourBox = sectionBox("Bubble colour", body);
+    const swatches = el("div", { class: "swatch-row", role: "group", "aria-label": "Bubble colour" });
+    const paintSwatches = () => {
+      const now = chatColour();
+      swatches.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.choice === now)));
+    };
+    CHAT_COLOURS.forEach((option) => {
+      const b = el("button", { type: "button", class: "swatch", "aria-label": option.name, title: option.name });
+      b.dataset.choice = option.name;
+      b.style.background = option.value;
+      b.addEventListener("click", () => { setChatColour(option.name); paintSwatches(); });
+      swatches.append(b);
+    });
+    paintSwatches();
+    colourBox.append(swatches);
+
     const fontBox = sectionBox("Font size", body);
     const readout = el("p", { class: "soc-note", text: `${chatFontSize()} px` });
     const range = el("input", { type: "range", min: "14", max: "20", step: "1", value: String(chatFontSize()), "aria-label": "Font size" });
@@ -1445,6 +1461,25 @@
     document.documentElement.setAttribute("data-chat-layout", value);
     try { localStorage.setItem(LAYOUT_KEY, value); } catch (_) { /* storage blocked */ }
   }
+  // The only colour users can change: the colour of their own chat bubbles. Each option sets its own text colour.
+  const CHAT_COLOURS = [
+    { name: "Indigo", value: "#6366f1", text: "#ffffff" },
+    { name: "Teal", value: "#0d9488", text: "#ffffff" },
+    { name: "Rose", value: "#e11d48", text: "#ffffff" },
+    { name: "Amber", value: "#f59e0b", text: "#1f1300" },
+    { name: "Slate", value: "#475569", text: "#ffffff" },
+  ];
+  const CHAT_COLOUR_KEY = "zynk.chatColour";
+  function chatColour() {
+    try { return localStorage.getItem(CHAT_COLOUR_KEY) || "Indigo"; } catch (_) { return "Indigo"; }
+  }
+  function setChatColour(name) {
+    const option = CHAT_COLOURS.find((c) => c.name === name) || CHAT_COLOURS[0];
+    const style = document.documentElement.style;
+    style.setProperty("--bubble-out", option.value);
+    style.setProperty("--bubble-out-text", option.text);
+    try { localStorage.setItem(CHAT_COLOUR_KEY, option.name); } catch (_) { /* storage blocked */ }
+  }
   function chatFontSize() {
     try { const n = Number(localStorage.getItem(FONT_KEY)); return n >= 14 && n <= 20 ? n : 16; } catch (_) { return 16; }
   }
@@ -1818,6 +1853,7 @@
   applyLook();
   setChatLayout(chatLayout());
   setChatFontSize(chatFontSize());
+  setChatColour(chatColour());
 
   renderAll(true);
 })();
