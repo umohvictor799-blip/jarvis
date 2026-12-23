@@ -198,6 +198,7 @@
   const attachBar = $("attach-bar");
   const attachThumb = $("attach-thumb");
   const fileCamera = $("file-camera");
+  const attachBtn = $("attach-btn");
   const fileGallery = $("file-gallery");
 
   // ---------- Helpers ----------
@@ -655,6 +656,7 @@
   // Called when the camera or gallery picker returns a file.
   async function onPhotoChosen(file) {
     if (!file) return;
+    attachBtn.classList.add("busy"); // the camera button pulses while the photo is prepared
     try {
       const full = await compressImage(file, 1024, 0.8);
       const thumb = await compressImage(file, 360, 0.7);
@@ -663,6 +665,7 @@
     } catch (err) {
       alert(err.message);
     } finally {
+      attachBtn.classList.remove("busy");
       fileCamera.value = "";
       fileGallery.value = "";
     }
@@ -1329,7 +1332,7 @@
 
   // The "+" button: take a photo, choose one, or create a picture.
   function openAddSheet() {
-    openSheet("Add", (body) => {
+    openSheet("Camera", (body) => {
       const option = (label, icon, onClick) => {
         const button = el("button", { class: "option-btn", type: "button" }, [
           el("span", { class: "option-icon", text: icon }),
