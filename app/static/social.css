@@ -1141,3 +1141,10 @@ html[data-theme="dark"] {
 .msg-row.out .bubble, .msg-row.out .bubble .text { color: #ffffff !important; }
 [data-chat-layout="compact"] .msg-row { margin-top: 1px !important; margin-bottom: 1px !important; }
 [data-chat-layout="compact"] .msg-row .bubble { padding: 5px 10px !important; }
+
+/* Scrolling layers stop above the bottom navigation, so the last items can always be reached */
+.sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto !important; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding-bottom: calc(132px + env(safe-area-inset-bottom, 0px)) !important; }
+.soc-screen-body { padding-bottom: calc(132px + env(safe-area-inset-bottom, 0px)) !important; }
+.sidebar-body { overscroll-behavior: contain; }
+/* Sliders use the app's indigo, from the icon */
+input[type="range"] { accent-color: #6366f1; }

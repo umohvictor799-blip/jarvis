@@ -2486,7 +2486,7 @@
 
     for (const item of WALLPAPERS) {
       const chip = el("button", { type: "button", class: "soc-wp-chip", "data-name": item.name, "aria-label": item.name, title: item.name });
-      chip.style.backgroundImage = item.value || "none";
+      chip.style.setProperty("background-image", item.value || "none", "important");
       chip.style.backgroundColor = "#0c1319";
       chip.append(el("span", { text: item.name }));
       chip.addEventListener("click", () => choose(item.name === "Plain" ? "" : `${item.name}`));
