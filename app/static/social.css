@@ -1355,3 +1355,11 @@ input[type="range"]::-moz-range-thumb {
 .chat-item { padding: 13px 18px !important; }
 .soc-convo { padding: 13px 16px !important; }
 .soc-convo-line, .soc-convo-top { margin-bottom: 3px; }
+
+/* ===== No highlight on a long press: message text can't be selected, and taps don't flash blue ===== */
+.msg-row, .msg-row *, .soc-react-pop, .soc-react-pop * {
+  -webkit-user-select: none !important; user-select: none !important;
+  -webkit-touch-callout: none !important; -webkit-tap-highlight-color: transparent !important;
+}
+.msg-row ::selection, .soc-react-pop ::selection { background: transparent !important; }
+.msg-row .bubble .text { -webkit-user-select: none !important; user-select: none !important; }

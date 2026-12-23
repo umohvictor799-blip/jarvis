@@ -708,8 +708,8 @@
     place();
   }
 
-  // One gesture layer per message row: hold for 3 seconds for reactions and reply,
-  // or slide the message left to reply to it.
+  // One gesture layer per message row: hold for 2 seconds for reactions,
+  // or swipe the message to the right to reply to it.
   function holdToReact(row, bubble, msg, pick, reply) {
     let timer = 0;
     let down = null; // {x, y, dx} while a finger is on the row
@@ -724,7 +724,7 @@
         lastHoldAt = Date.now();
         showReactPop(bubble, msg, pick, reply);
         if (navigator.vibrate) navigator.vibrate(15);
-      }, 3000);
+      }, 2000);
     });
     row.addEventListener("pointermove", (event) => {
       if (!down) return;
@@ -732,8 +732,8 @@
       const dy = event.clientY - down.y;
       if (Math.abs(dx) > 10 || Math.abs(dy) > 10) cancel(); // moving means it is not a hold
       if (Math.abs(dy) > Math.abs(dx) + 6) { down = null; bubble.style.transform = ""; return; } // scrolling
-      if (dx < 0) {
-        down.dx = Math.max(dx, -90);
+      if (dx > 0) {
+        down.dx = Math.min(dx, 90);
         bubble.style.transform = `translateX(${down.dx}px)`;
       }
     });
@@ -743,7 +743,7 @@
       const moved = down.dx;
       down = null;
       bubble.style.transform = "";
-      if (moved <= -60 && reply) {
+      if (moved >= 60 && reply) {
         reply(msg);
         if (navigator.vibrate) navigator.vibrate(10);
       }
@@ -752,6 +752,8 @@
     row.addEventListener("pointercancel", finish);
     row.addEventListener("pointerleave", finish);
     row.addEventListener("contextmenu", (event) => event.preventDefault());
+    row.addEventListener("selectstart", (event) => event.preventDefault()); // no text highlight on a long press
+    row.addEventListener("dragstart", (event) => event.preventDefault());
   }
 
   function openMediaView(src, kind) {
