@@ -309,7 +309,7 @@
     if (!session()) {
       const guestBody = el("div", { class: "soc-profile" }, [signedOutNote()]);
       openSheetWith("Your profile", guestBody);
-      attachSettings(guestBody);
+      attachPrivacy(guestBody);
       return;
     }
     const body = el("div", { class: "soc-profile" });
@@ -391,7 +391,7 @@
     );
     paintPreview();
     openSheetWith("Your profile", body);
-    attachSettings(body);
+    attachPrivacy(body);
   }
 
   // Settings live inside Profile: the same panel the app uses, drawn at the bottom of the profile.
@@ -2717,6 +2717,13 @@
 
   // The map of everyone sharing a location with you; focusUsername centres it on one person.
   // The ⋮ menu of a chat: rename the contact, or block them.
+  // Colour, layout, font size and wallpaper: only from inside a chat.
+  function openChatSettings() {
+    const box = el("div", { class: "soc-profile-settings" });
+    openSheetWith("Chat settings", box);
+    window.dispatchEvent(new CustomEvent("zynk:settings-into", { detail: box }));
+  }
+
   function openChatOptions(user, onRename) {
     const current = () => convos.find((f) => f.username === user.username) || user;
     const body = el("div", { class: "soc-options" });
@@ -2740,7 +2747,9 @@
           block.disabled = false;
         }
       });
-      body.append(rename, block, note);
+      const look = el("button", { type: "button", class: "soc-btn soc-ghost", text: "Chat settings" });
+      look.addEventListener("click", () => { closeScreen(); openChatSettings(); });
+      body.append(look, rename, block, note);
     };
     paint();
     openScreen("Chat options", body);

@@ -842,8 +842,9 @@
     fontBox.append(range, readout);
   }
 
+  // Settings only open from inside a chat. The sheet also gets the chat wallpaper picker (social.js listens for this).
   function openSettings() {
-    openSheet("Settings", buildSettings);
+    openSheet("Settings", (body) => window.dispatchEvent(new CustomEvent("zynk:settings-into", { detail: body })));
   }
 
   // Profile asks for the settings to be drawn inside its own sheet.
@@ -1469,7 +1470,7 @@
   }
   // The only colour users can change: the colour of their own chat bubbles. Each option sets its own text colour.
   const CHAT_COLOURS = [
-    { name: "Indigo", value: "#6366f1", text: "#ffffff" },
+    { name: "App grey", value: "#5b6470", text: "#ffffff" },
     { name: "Teal", value: "#0d9488", text: "#ffffff" },
     { name: "Rose", value: "#e11d48", text: "#ffffff" },
     { name: "Amber", value: "#f59e0b", text: "#1f1300" },
@@ -1477,7 +1478,7 @@
   ];
   const CHAT_COLOUR_KEY = "zynk.chatColour";
   function chatColour() {
-    try { return localStorage.getItem(CHAT_COLOUR_KEY) || "Indigo"; } catch (_) { return "Indigo"; }
+    try { return localStorage.getItem(CHAT_COLOUR_KEY) || "App grey"; } catch (_) { return "App grey"; }
   }
   function setChatColour(name) {
     const option = CHAT_COLOURS.find((c) => c.name === name) || CHAT_COLOURS[0];
@@ -1500,7 +1501,7 @@
     document.documentElement.setAttribute("data-theme-choice", choice);
     // The phone's status bar takes the same colour as the theme.
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", "#6366f1");
+    if (meta) meta.setAttribute("content", "#5b6470");
     try {
       localStorage.setItem(THEME_KEY, choice);
     } catch (_) { /* ignore */ }
