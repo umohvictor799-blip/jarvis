@@ -1215,7 +1215,6 @@
   let seen = {};        // username -> newest message id you have seen (drives the "unread" marks)
   let notifiedUpTo = {}; // username -> newest message id already announced with a banner
   let seenLoaded = false;
-  let bannerTimer = null;
 
   function seenKey() {
     const account = session();
@@ -1467,14 +1466,6 @@
     openDm(friend);
   }
 
-  function showFriendBanner(friend, text) {
-    const toast = $("toast");
-    $("toast-text").textContent = text.slice(0, 140);
-    toast.dataset.dm = friend.username;
-    toast.classList.add("show");
-    clearTimeout(bannerTimer);
-    bannerTimer = setTimeout(() => toast.classList.remove("show"), 4500);
-  }
 
   // A phone notification when the app is in the background and notifications are switched on.
   async function systemNotify(title, body) {
@@ -1559,7 +1550,6 @@
       const text = last.kind === "added" ? `${name} added you`
         : last.kind === "voice" ? `${name} sent a voice note`
         : `${name}: ${last.text}`;
-      showFriendBanner(friend, text);
       systemNotify("Zynk", text);
     }
     renderConvos();
@@ -1605,12 +1595,6 @@
     renderConvos();
     refreshInbox();
     setInterval(() => { if (!document.hidden) refreshInbox(); }, 4000);
-    const toast = $("toast");
-    toast.addEventListener("click", () => {
-      const friend = convos.find((f) => f.username === toast.dataset.dm);
-      toast.classList.remove("show");
-      if (friend) openFriend(friend);
-    });
   }
 
   // The colour presets were removed. Clear any the app-dark choice a preset left behind.

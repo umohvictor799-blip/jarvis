@@ -1211,3 +1211,17 @@ input[type="range"] { accent-color: #6366f1; }
   width: 40px !important; height: 40px !important; border-radius: 50% !important; border: 0 !important;
   background: transparent !important; color: var(--muted) !important; box-shadow: none !important;
 }
+
+/* Unread messages: a green circle with the number of unread texts from that friend */
+.soc-badge {
+  background: #16a34a !important;
+  color: #fff !important;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 11px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 22px;
+  text-align: center;
+}
