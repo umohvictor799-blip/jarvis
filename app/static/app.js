@@ -1159,7 +1159,7 @@
   }
   function hideSplash() {
     if (!splash) return;
-    const wait = Math.max(0, 1500 - (Date.now() - splashShownAt));
+    const wait = Math.max(0, 900 - (Date.now() - splashShownAt));
     setTimeout(() => {
       splash.classList.add("splash-done");
       splash.addEventListener("animationend", () => splash.remove(), { once: true });
@@ -1812,7 +1812,7 @@
   $("accounts-btn").addEventListener("click", () => openSheet("Accounts", (body) => renderAccounts(body)));
   // The splash closes as soon as the screen is ready, even if the sign-in check is still running.
   const checked = startUp().catch(() => { /* carry on */ });
-  Promise.race([checked, new Promise((done) => setTimeout(done, 1200))]).then(() => {
+  Promise.race([checked, new Promise((done) => setTimeout(done, 900))]).then(() => {
     splashProgress(1);
     hideSplash();
   });
