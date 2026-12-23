@@ -1331,29 +1331,50 @@
   }
 
   // The "+" button: take a photo, choose one, or create a picture.
-  function openAddSheet() {
-    openSheet("Camera", (body) => {
-      const option = (label, icon, onClick) => {
-        const button = el("button", { class: "option-btn", type: "button" }, [
-          el("span", { class: "option-icon", text: icon }),
-          el("span", { text: label }),
-        ]);
-        button.addEventListener("click", onClick);
-        return button;
-      };
+  // Camera pop-up: a small glass card with icons and a close button. Shared with the chat pages.
+  const POP_ICONS = {
+    camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+    photo: '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 8"/>',
+    sparkle: '<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
+    close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  };
+  const popSvg = (name, size) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${POP_ICONS[name]}</svg>`;
 
-      body.append(
-        option("Take photo", "📷", () => {
-          closeSheet();
-          fileCamera.click();
-        }),
-        option("Choose photo", "🖼", () => {
-          closeSheet();
-          fileGallery.click();
-        }),
-        option("Create picture", "✨", () => openCreatePicture()),
-      );
+  function closeCameraPopup() {
+    const old = document.getElementById("cam-pop");
+    if (old) old.remove();
+  }
+
+  // items: [{ label, icon: "camera" | "photo" | "sparkle", onClick }]
+  function openCameraPopup(items) {
+    closeCameraPopup();
+    const close = () => closeCameraPopup();
+    const x = el("button", { class: "cam-pop-x", type: "button", "aria-label": "Close" });
+    x.innerHTML = popSvg("close", 18);
+    x.addEventListener("click", close);
+    const rows = items.map((item) => {
+      const icon = el("span", { class: "cam-pop-icon" });
+      icon.innerHTML = popSvg(item.icon, 22);
+      const row = el("button", { class: "cam-pop-item", type: "button" }, [icon, el("span", { text: item.label })]);
+      row.addEventListener("click", () => { close(); item.onClick(); });
+      return row;
     });
+    const pop = el("div", { class: "cam-pop", role: "dialog", "aria-modal": "true", "aria-label": "Camera" }, [
+      el("div", { class: "cam-pop-head" }, [el("h2", { text: "Camera" }), x]),
+      el("div", { class: "cam-pop-list" }, rows),
+    ]);
+    const wrap = el("div", { class: "cam-pop-wrap", id: "cam-pop" }, [pop]);
+    wrap.addEventListener("click", (e) => { if (e.target === wrap) close(); });
+    document.body.append(wrap);
+  }
+  window.openCameraPopup = openCameraPopup;
+
+  function openAddSheet() {
+    openCameraPopup([
+      { label: "Take photo", icon: "camera", onClick: () => fileCamera.click() },
+      { label: "Choose photo", icon: "photo", onClick: () => fileGallery.click() },
+      { label: "Create picture", icon: "sparkle", onClick: () => openCreatePicture() },
+    ]);
   }
 
   function openCreatePicture() {

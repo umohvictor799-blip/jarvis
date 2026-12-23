@@ -1060,18 +1060,12 @@
     return { recTime, camera, fileCam, fileIn, input, mic, send, composer };
   }
 
-  // Tapping the camera offers taking a photo or choosing one from the phone.
+  // Tapping the camera offers taking a photo or choosing one from the phone (the shared glass pop-up).
   function openCameraSheet(parts) {
-    const choose = (picker) => {
-      $("sheet").hidden = true;
-      $("sheet-body").innerHTML = "";
-      picker.click();
-    };
-    const body = el("div", { class: "cam-choices" }, [
-      el("button", { class: "cam-choice", type: "button", text: "Take a photo", onclick: () => choose(parts.fileCam) }),
-      el("button", { class: "cam-choice", type: "button", text: "Choose a photo or video", onclick: () => choose(parts.fileIn) }),
+    window.openCameraPopup([
+      { label: "Take photo", icon: "camera", onClick: () => parts.fileCam.click() },
+      { label: "Choose photo or video", icon: "photo", onClick: () => parts.fileIn.click() },
     ]);
-    openSheetWith("Camera", body);
   }
 
   function wireComposer(parts, engine, error) {
