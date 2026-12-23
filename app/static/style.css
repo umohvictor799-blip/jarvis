@@ -7,13 +7,13 @@
   --glass: rgba(255, 255, 255, 0.42);
   --glass-strong: rgba(255, 255, 255, 0.78);
   --glass-line: rgba(255, 255, 255, 0.6);
-  --header: #5b6470;
+  --header: #6366f1;
   --header-text: #ffffff;
   --text: #14121f;
   --muted: #5f6f7a;
-  --bubble-out: #5b6470;
+  --bubble-out: #6366f1;
   --bubble-in: rgba(255, 255, 255, 0.82);
-  --accent: #5b6470;
+  --accent: #6366f1;
   --tick-read: #60a5fa;
   --danger: #d93025;
   --input: rgba(255, 255, 255, 0.85);
@@ -38,13 +38,13 @@
   --glass: rgba(24, 28, 34, 0.42);
   --glass-strong: rgba(30, 35, 42, 0.78);
   --glass-line: rgba(255, 255, 255, 0.08);
-  --header: #5b6470;
+  --header: #6366f1;
   --header-text: #e9edef;
   --text: #f0f4f6;
   --muted: #9aa8b0;
-  --bubble-out: #5b6470;
+  --bubble-out: #6366f1;
   --bubble-in: rgba(38, 46, 54, 0.85);
-  --accent: #5b6470;
+  --accent: #6366f1;
   --tick-read: #53bdeb;
   --danger: #f15c6d;
   --input: rgba(42, 52, 60, 0.85);
@@ -71,7 +71,7 @@
   --input: rgba(24, 34, 44, 0.85);
   --menu: rgba(24, 34, 44, 0.95);
   --bubble-in: rgba(30, 42, 52, 0.78);
-  --bubble-out: #5b6470;
+  --bubble-out: #6366f1;
 }
 
 * { box-sizing: border-box; }
@@ -675,9 +675,9 @@ body::before {
   gap: 18px;
   color: #fff;
   background:
-    radial-gradient(60% 60% at 20% 15%, rgba(180, 188, 198, 0.4), transparent 70%),
-    radial-gradient(55% 55% at 85% 90%, rgba(40, 46, 54, 0.7), transparent 70%),
-    linear-gradient(160deg, #5b6470, #3a424a 55%, #2b3138);
+    radial-gradient(60% 60% at 20% 15%, rgba(129, 140, 248, 0.45), transparent 70%),
+    radial-gradient(55% 55% at 85% 90%, rgba(49, 46, 129, 0.7), transparent 70%),
+    linear-gradient(160deg, #6366f1, #4338ca 55%, #1e1b4b);
 }
 
 /* Fades out only once the app is ready (see hideSplash in app.js). */

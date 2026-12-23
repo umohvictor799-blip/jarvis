@@ -603,7 +603,7 @@ body::before { display: none !important; }
 .soc-wp-chip.selected { border-color: #c4b5fd; box-shadow: 0 0 0 3px rgba(196, 181, 253,0.25); }
 .soc-wp-gallery {
   width: 100%; padding: 12px; border-radius: 14px; border: 0; cursor: pointer;
-  background: #5b6470; color: #fff; font-weight: 700;
+  background: #6366f1; color: #fff; font-weight: 700;
 }
 .soc-wallpapers .soc-note { margin: 8px 0 0; }
 
@@ -1146,12 +1146,12 @@ html[data-theme="dark"] {
 .soc-screen-body { padding-bottom: calc(132px + env(safe-area-inset-bottom, 0px)) !important; }
 .sidebar-body { overscroll-behavior: contain; }
 /* Sliders use the app's indigo, from the icon */
-input[type="range"] { accent-color: #5b6470; }
+input[type="range"] { accent-color: #6366f1; }
 
 /* Bubble colour swatches (Settings > Chat layout) */
 .swatch-row { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
 .swatch { width: 40px; height: 40px; border-radius: 50%; border: 3px solid transparent; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.25); }
-.swatch[aria-pressed="true"] { border-color: #ffffff; box-shadow: 0 0 0 2px #5b6470; }
+.swatch[aria-pressed="true"] { border-color: #ffffff; box-shadow: 0 0 0 2px #6366f1; }
 
 /* ===== Layers that cover the app are solid: nothing shows through them ===== */
 .soc-screen, .soc-screen-head, .sheet-card, .sheet-head, .sheet { background-color: var(--sheet-solid) !important; opacity: 1 !important; }
@@ -1202,9 +1202,9 @@ input[type="range"] { accent-color: #5b6470; }
 }
 .composer .send-btn, .composer .soc-mic {
   width: 46px !important; height: 46px !important; min-width: 46px; border-radius: 50% !important;
-  background: #5b6470 !important; color: #ffffff !important; border: 0 !important;
+  background: #6366f1 !important; color: #ffffff !important; border: 0 !important;
   display: inline-flex; align-items: center; justify-content: center; padding: 0 !important;
-  box-shadow: 0 4px 12px rgba(91, 100, 112, 0.35);
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.35);
 }
 .composer .attach-btn, .composer .soc-attach {
   width: 40px !important; height: 40px !important; border-radius: 50% !important; border: 0 !important;
@@ -1239,7 +1239,7 @@ input[type="range"] { accent-color: #5b6470; }
 .composer .soc-camera svg { width: 24px; height: 24px; }
 /* A picture or video is being sent: the camera button pulses in the app colour */
 .composer .soc-camera.busy {
-  background: #5b6470 !important; color: #ffffff !important;
+  background: #6366f1 !important; color: #ffffff !important;
   animation: soc-pulse 0.9s ease-in-out infinite;
 }
 
@@ -1254,7 +1254,7 @@ input[type="range"] { accent-color: #5b6470; }
 .composer .attach-btn { display: inline-flex; align-items: center; justify-content: center; }
 .composer .attach-btn svg { width: 24px; height: 24px; }
 .composer .attach-btn.busy {
-  background: #5b6470 !important; color: #ffffff !important;
+  background: #6366f1 !important; color: #ffffff !important;
   animation: soc-pulse 0.9s ease-in-out infinite;
 }
 
@@ -1294,7 +1294,7 @@ input[type="range"] { accent-color: #5b6470; }
 .cam-pop-item:active { background: rgba(255, 255, 255, 0.18); }
 .cam-pop-icon {
   flex: none; width: 42px; height: 42px; border-radius: 50%;
-  background: rgba(91, 100, 112, 0.55);
+  background: rgba(99, 102, 241, 0.55);
   display: inline-flex; align-items: center; justify-content: center; color: #fff;
 }
 @keyframes cam-fade { from { opacity: 0; } to { opacity: 1; } }
@@ -1307,21 +1307,21 @@ input[type="range"] { accent-color: #5b6470; }
 .soc-row-typing { background: transparent !important; padding: 0 !important; gap: 4px; }
 .soc-row-typing i { width: 6px; height: 6px; }
 
-/* ===== Whole app in the icon colour (#5b6470). Only the chat layout options are adjustable. ===== */
+/* ===== Whole app in the icon colour (#6366f1). Only the chat layout options are adjustable. ===== */
 html, html[data-theme], html[data-theme="dark"], html[data-theme="light"] {
-  --header: #5b6470;
-  --accent: #5b6470;
-  --bubble-out: #5b6470;
-  --body-bg: #3a424a;
-  --screen-bg: #3a424a;
-  --sheet-solid: #5b6470;
-  --menu: #5b6470;
-  --chat-bg: #434b55;
+  --header: #6366f1;
+  --accent: #6366f1;
+  --bubble-out: #6366f1;
+  --body-bg: #4f46e5;
+  --screen-bg: #4f46e5;
+  --sheet-solid: #6366f1;
+  --menu: #6366f1;
+  --chat-bg: #4338ca;
   --input: rgba(255, 255, 255, 0.18);
   --bubble-in: rgba(255, 255, 255, 0.16);
   --hover: rgba(255, 255, 255, 0.10);
-  --glass: rgba(91, 100, 112, 0.55);
-  --glass-strong: rgba(91, 100, 112, 0.92);
+  --glass: rgba(99, 102, 241, 0.55);
+  --glass-strong: rgba(99, 102, 241, 0.92);
   --text: #ffffff;
   --header-text: #ffffff;
   --muted: #c7c9ff;
@@ -1335,11 +1335,11 @@ input[type="range"] {
 }
 input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none; width: 26px; height: 26px; border-radius: 50%;
-  background: #ffffff; border: 4px solid #5b6470; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); cursor: pointer;
+  background: #ffffff; border: 4px solid #6366f1; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); cursor: pointer;
 }
 input[type="range"]::-moz-range-thumb {
   width: 22px; height: 22px; border-radius: 50%;
-  background: #ffffff; border: 4px solid #5b6470; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); cursor: pointer;
+  background: #ffffff; border: 4px solid #6366f1; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); cursor: pointer;
 }
 
 /* ===== Spacing: room between sections, rows and buttons ===== */
@@ -1370,8 +1370,8 @@ input[type="range"]::-moz-range-thumb {
   position: absolute; top: -26px; left: 50%; transform: translateX(-50%);
   width: 68px; height: 68px; border-radius: 50%; border: 0; cursor: pointer; isolation: isolate;
   display: inline-flex; align-items: center; justify-content: center;
-  background: #5b6470; color: #ffffff;
-  box-shadow: 0 10px 28px rgba(91, 100, 112, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  background: #6366f1; color: #ffffff;
+  box-shadow: 0 10px 28px rgba(99, 102, 241, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.35);
   transition: transform 0.15s ease;
 }
 .soc-plus::before {
@@ -1381,3 +1381,15 @@ input[type="range"]::-moz-range-thumb {
 }
 .soc-plus:active { transform: translateX(-50%) scale(0.94); }
 .soc-plus svg { width: 32px; height: 32px; stroke-width: 2.6; }
+
+/* ===== Plus button: sits in the bar like a raised centre button, cut into it with a thin ring, nothing spills out ===== */
+.soc-plus-slot { flex: 0 0 80px !important; }
+.soc-plus {
+  position: absolute !important; top: -20px !important; left: 50% !important; transform: translateX(-50%) !important;
+  width: 60px !important; height: 60px !important; border-radius: 50% !important;
+  border: 4px solid var(--body-bg) !important; background: #6366f1 !important;
+  box-shadow: 0 6px 14px rgba(99, 102, 241, 0.35) !important;
+}
+.soc-plus::before { display: none !important; }
+.soc-plus:active { transform: translateX(-50%) scale(0.95) !important; }
+.soc-plus svg { width: 28px !important; height: 28px !important; stroke-width: 2.4 !important; }
