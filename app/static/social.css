@@ -1307,3 +1307,51 @@ input[type="range"] { accent-color: #6366f1; }
 .chat-side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .soc-row-typing { background: transparent !important; padding: 0 !important; gap: 4px; }
 .soc-row-typing i { width: 6px; height: 6px; }
+
+/* ===== Whole app in the icon colour (#6366f1). Only the chat layout options are adjustable. ===== */
+html, html[data-theme], html[data-theme="dark"], html[data-theme="light"] {
+  --header: #6366f1;
+  --accent: #6366f1;
+  --bubble-out: #6366f1;
+  --body-bg: #4f46e5;
+  --screen-bg: #4f46e5;
+  --sheet-solid: #6366f1;
+  --menu: #6366f1;
+  --chat-bg: #4338ca;
+  --input: rgba(255, 255, 255, 0.18);
+  --bubble-in: rgba(255, 255, 255, 0.16);
+  --hover: rgba(255, 255, 255, 0.10);
+  --glass: rgba(99, 102, 241, 0.55);
+  --glass-strong: rgba(99, 102, 241, 0.92);
+  --text: #ffffff;
+  --header-text: #ffffff;
+  --muted: #c7c9ff;
+}
+
+/* Sliders: a visible track and a white thumb with an indigo ring, on every browser */
+input[type="range"] {
+  -webkit-appearance: none; appearance: none;
+  width: 100%; height: 6px; margin: 16px 0 10px; border-radius: 6px; outline: none;
+  background: rgba(255, 255, 255, 0.35);
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 26px; height: 26px; border-radius: 50%;
+  background: #ffffff; border: 4px solid #6366f1; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); cursor: pointer;
+}
+input[type="range"]::-moz-range-thumb {
+  width: 22px; height: 22px; border-radius: 50%;
+  background: #ffffff; border: 4px solid #6366f1; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); cursor: pointer;
+}
+
+/* ===== Spacing: room between sections, rows and buttons ===== */
+.soc-profile { gap: 26px !important; padding: 10px 6px 24px !important; }
+.soc-profile-settings { display: flex; flex-direction: column; gap: 16px; margin-top: 8px; }
+.soc-privacy { gap: 14px; }
+.soc-privacy .soc-btn { align-self: stretch; }
+.soc-label { margin: 10px 0 2px; }
+.soc-note { margin: 4px 0; line-height: 1.55; }
+.sheet-body { gap: 24px !important; }
+.settings-section { display: flex; flex-direction: column; gap: 12px; }
+.chat-item { padding: 13px 18px !important; }
+.soc-convo { padding: 13px 16px !important; }
+.soc-convo-line, .soc-convo-top { margin-bottom: 3px; }
