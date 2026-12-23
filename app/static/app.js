@@ -173,19 +173,11 @@
     return luminance > 0.6 ? "#14121f" : "#ffffff";
   }
 
-  function applyLook(values) {
+  // Colours come from the app icon (indigo). They are not set by the user, so text colour never changes.
+  function applyLook() {
     const style = document.documentElement.style;
-    for (const [key, cssVar] of Object.entries(LOOK_VARS)) {
-      if (values[key]) style.setProperty(cssVar, values[key]);
-      else style.removeProperty(cssVar);
-    }
-    if (values.header) style.setProperty("--header-text", readableOn(values.header));
-    else style.removeProperty("--header-text");
-    // The text on each bubble follows its colour, so any colour stays readable.
-    if (values.bubbleOut) style.setProperty("--bubble-out-text", readableOn(values.bubbleOut));
-    else style.removeProperty("--bubble-out-text");
-    if (values.bubbleIn) style.setProperty("--bubble-in-text", readableOn(values.bubbleIn));
-    else style.removeProperty("--bubble-in-text");
+    for (const cssVar of Object.values(LOOK_VARS)) style.removeProperty(cssVar);
+    for (const cssVar of ["--header-text", "--bubble-out-text", "--bubble-in-text"]) style.removeProperty(cssVar);
   }
 
   // ---------- Elements ----------
@@ -795,123 +787,31 @@
   }
 
   // The settings body. Profile shows the same settings, so this builds into any container.
+  // Settings hold three things only: chat layout, font size and the chat wallpaper (added by social.js).
   function buildSettings(body) {
-    {
-      // Usage numbers first, then colours and allowance, then theme and saved ideas.
-      buildDashboard(sectionBox("Usage today", body));
+    const layoutBox = sectionBox("Chat layout", body);
+    const layoutRow = el("div", { class: "theme-choice", role: "group", "aria-label": "Chat layout" });
+    const paintLayout = () => {
+      const now = chatLayout();
+      layoutRow.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.choice === now)));
+    };
+    [["comfortable", "Comfortable"], ["compact", "Compact"]].forEach(([value, label]) => {
+      const b = el("button", { type: "button", class: "theme-choice-btn", text: label });
+      b.dataset.choice = value;
+      b.addEventListener("click", () => { setChatLayout(value); paintLayout(); });
+      layoutRow.append(b);
+    });
+    paintLayout();
+    layoutBox.append(layoutRow);
 
-      const current = { ...DEFAULT_LOOK, ...look };
-      const inputs = {};
-      const form = el("form", { class: "settings" });
-      body.append(el("h3", { class: "section-title", text: "Colours and allowance" }));
-
-      // Current colours are read from the inputs, so the preview follows every change.
-      const collect = () => {
-        const values = {};
-        for (const key of Object.keys(inputs)) values[key] = inputs[key].value;
-        return values;
-      };
-
-      // A sample bubble under "Your message colour" shows the colour and the text that goes with it.
-      const sampleOut = el("div", { class: "look-sample out", text: "Your message, in this colour" });
-      const paintSample = (hex) => {
-        sampleOut.style.background = hex;
-        sampleOut.style.color = readableOn(hex);
-      };
-      for (const key of Object.keys(LOOK_LABELS)) {
-        const input = el("input", { type: "color", value: current[key] });
-        inputs[key] = input;
-        input.addEventListener("input", () => {
-          applyLook(collect());
-          if (key === "bubbleOut") paintSample(input.value);
-        });
-        form.append(el("label", { class: "field" }, [el("span", { text: LOOK_LABELS[key] }), input]));
-        if (key === "bubbleOut") form.append(sampleOut);
-      }
-      paintSample(current.bubbleOut);
-
-      const allowanceInput = el("input", {
-        type: "number",
-        min: "0",
-        step: "1000",
-        inputmode: "numeric",
-        placeholder: "e.g. 100000",
-        value: state.allowance || "",
-      });
-      form.append(el("label", { class: "field" }, [
-        el("span", { text: "Daily token allowance (from your Groq plan)" }),
-        allowanceInput,
-      ]));
-
-      const resetBtn = el("button", { class: "secondary-btn", type: "button", text: "Reset colours" });
-      const saveBtn = el("button", { class: "primary-btn", type: "submit", text: "Save" });
-      form.append(el("div", { class: "form-buttons" }, [resetBtn, saveBtn]));
-
-      resetBtn.addEventListener("click", () => {
-        for (const key of Object.keys(inputs)) inputs[key].value = DEFAULT_LOOK[key];
-        applyLook({});
-        paintSample(DEFAULT_LOOK.bubbleOut);
-      });
-
-      form.addEventListener("submit", (e) => {
-        e.preventDefault();
-        const picked = collect();
-        // Only store colours that differ from the defaults, so the dark theme keeps its own look.
-        look = {};
-        for (const key of Object.keys(picked)) {
-          if (picked[key] !== DEFAULT_LOOK[key]) look[key] = picked[key];
-        }
-        saveLook(look);
-        applyLook(look);
-
-        state.allowance = Math.max(0, Number(allowanceInput.value) || 0);
-        saveState();
-        closeSheet();
-        renderAll(false);
-      });
-
-      body.append(form);
-
-      // Light, dark or the device's setting. The choice is remembered on this device.
-      const choiceBox = el("div", { class: "theme-choice", role: "group", "aria-label": "Appearance" });
-      const paintChoice = () => {
-        const now = themeChoice();
-        choiceBox.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.choice === now)));
-      };
-      [["light", "Light"], ["dark", "Dark"], ["system", "Device"]].forEach(([value, label]) => {
-        const b = el("button", { type: "button", class: "theme-choice-btn", text: label });
-        b.dataset.choice = value;
-        b.addEventListener("click", () => { applyTheme(value); paintChoice(); });
-        choiceBox.append(b);
-      });
-      paintChoice();
-      sectionBox("Appearance", body).append(choiceBox);
-
-      // Actions that used to be home-screen icons now live here.
-      const chatsBox = sectionBox("Chats", body);
-      const newChatBtn = el("button", { class: "secondary-btn", type: "button", text: "New chat" });
-      newChatBtn.addEventListener("click", () => {
-        closeSheet();
-        newChat();
-      });
-      chatsBox.append(newChatBtn);
-      if (currentAccount()) {
-        const forgetHistory = el("button", { class: "secondary-btn", type: "button", text: "Forget chat history" });
-        forgetHistory.addEventListener("click", async () => {
-          if (!confirm("Forget what Zynk remembers from your chats on every device?")) return;
-          try {
-            await fetch("/history", { method: "DELETE", headers: authHeaders() });
-            forgetHistory.textContent = "Forgotten";
-          } catch (_) { forgetHistory.textContent = "Try again"; }
-        });
-        chatsBox.append(forgetHistory);
-      }
-
-      renderIdeas(sectionBox("Saved ideas", body));
-      renderMemory(sectionBox("Memory", body));
-      renderNotifications(sectionBox("Notifications", body));
-      renderAccounts(sectionBox("Accounts", body));
-    }
+    const fontBox = sectionBox("Font size", body);
+    const readout = el("p", { class: "soc-note", text: `${chatFontSize()} px` });
+    const range = el("input", { type: "range", min: "14", max: "20", step: "1", value: String(chatFontSize()), "aria-label": "Font size" });
+    range.addEventListener("input", () => {
+      setChatFontSize(Number(range.value));
+      readout.textContent = `${range.value} px`;
+    });
+    fontBox.append(range, readout);
   }
 
   function openSettings() {
@@ -1535,6 +1435,24 @@
       return "system";
     }
   }
+  // Chat layout (comfortable or compact) and font size: the only two things about chats users can change.
+  const LAYOUT_KEY = "zynk.chatLayout";
+  const FONT_KEY = "zynk.chatFont";
+  function chatLayout() {
+    try { return localStorage.getItem(LAYOUT_KEY) === "compact" ? "compact" : "comfortable"; } catch (_) { return "comfortable"; }
+  }
+  function setChatLayout(value) {
+    document.documentElement.setAttribute("data-chat-layout", value);
+    try { localStorage.setItem(LAYOUT_KEY, value); } catch (_) { /* storage blocked */ }
+  }
+  function chatFontSize() {
+    try { const n = Number(localStorage.getItem(FONT_KEY)); return n >= 14 && n <= 20 ? n : 16; } catch (_) { return 16; }
+  }
+  function setChatFontSize(n) {
+    document.documentElement.style.setProperty("--chat-font", `${n}px`);
+    try { localStorage.setItem(FONT_KEY, String(n)); } catch (_) { /* storage blocked */ }
+  }
+
   function applyTheme(choice) {
     const resolved = choice === "light" || choice === "dark" ? choice : (darkQuery.matches ? "dark" : "light");
     document.documentElement.setAttribute("data-theme", resolved);
@@ -1897,7 +1815,9 @@
 
   // Initial theme: the saved choice (light, dark or device); device is the default.
   applyTheme(themeChoice());
-  applyLook(look);
+  applyLook();
+  setChatLayout(chatLayout());
+  setChatFontSize(chatFontSize());
 
   renderAll(true);
 })();

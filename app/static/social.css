@@ -1134,3 +1134,10 @@ html[data-theme="dark"] {
 .sheet-card, .soc-screen, .soc-screen-head, .sheet { background-color: var(--menu) !important; }
 .sidebar, .chat-header, .composer, .soc-dm-composer { background-color: var(--body-bg) !important; }
 .messages, .soc-screen-body, .sidebar-body { contain: content; }
+
+/* ===== Settings: chat font size and compact layout; text colour is fixed ===== */
+.msg-row .bubble { font-size: var(--chat-font, 16px) !important; }
+.msg-row .bubble .text { font-size: inherit !important; color: var(--text); }
+.msg-row.out .bubble, .msg-row.out .bubble .text { color: #ffffff !important; }
+[data-chat-layout="compact"] .msg-row { margin-top: 1px !important; margin-bottom: 1px !important; }
+[data-chat-layout="compact"] .msg-row .bubble { padding: 5px 10px !important; }

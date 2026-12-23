@@ -2441,6 +2441,12 @@
   function addWallpaperSection() {
     const body = $("sheet-body");
     if (!body || $("soc-wallpapers") || $("sheet-title").textContent !== "Settings") return;
+    body.append(wallpaperBox());
+  }
+
+  // The chat wallpaper picker: used by Settings in the sheet and in Profile.
+  function wallpaperBox() {
+    if ($("soc-wallpapers")) return $("soc-wallpapers");
     const status = el("p", { class: "soc-note" });
     const fileInput = el("input", { type: "file", accept: "image/*", hidden: "" });
     const chips = el("div", { class: "soc-wp-grid" });
@@ -2495,8 +2501,8 @@
       status,
       fileInput,
     ]);
-    body.prepend(box);
     markSelected();
+    return box;
   }
 
   // ---------- Start ----------
@@ -2817,6 +2823,8 @@
     // Storage events come from other tabs; the same tab announces switches itself.
     window.addEventListener("storage", resetForAccount);
     window.addEventListener("zynk-account-changed", resetForAccount);
+    // Profile draws Settings into its own box: add the wallpaper picker there too.
+    window.addEventListener("zynk:settings-into", (event) => { if (event.detail) event.detail.append(wallpaperBox()); });
     startInbox();
     pingPresence();
     setInterval(() => { if (!document.hidden) pingPresence(); }, PING_MS);
