@@ -24,6 +24,7 @@
   /* Light theme: the page, screens, chat background and frosted panels */
   --body-bg: #eef2f6;
   --screen-bg: #f4f6f8;
+  --sheet-solid: #f7f8fc;
   --chat-plain: #efeae2;
   --glass-strong: rgba(255, 255, 255, 0.92);
   --glass-shadow: 0 10px 30px rgba(31, 60, 90, 0.12);
@@ -54,8 +55,9 @@
 }
 /* Dark theme: the same tokens the frosted dark look always used, now applied only in dark mode */
 [data-theme="dark"] {
-  --body-bg: #0a1117;
-  --screen-bg: #0a1117;
+  --body-bg: #12102b;
+  --screen-bg: #12102b;
+  --sheet-solid: #1a1838;
   --chat-plain: #0c1319;
   --glass: rgba(14, 22, 30, 0.50);
   --glass-strong: rgba(18, 28, 38, 0.84);
@@ -673,9 +675,9 @@ body::before {
   gap: 18px;
   color: #fff;
   background:
-    radial-gradient(60% 60% at 20% 15%, rgba(52, 211, 153, 0.35), transparent 70%),
-    radial-gradient(55% 55% at 85% 90%, rgba(43, 61, 122, 0.6), transparent 70%),
-    linear-gradient(160deg, #2e2470, #1e1b4b 55%, #0b1714);
+    radial-gradient(60% 60% at 20% 15%, rgba(129, 140, 248, 0.45), transparent 70%),
+    radial-gradient(55% 55% at 85% 90%, rgba(49, 46, 129, 0.7), transparent 70%),
+    linear-gradient(160deg, #6366f1, #4338ca 55%, #1e1b4b);
 }
 
 /* Fades out only once the app is ready (see hideSplash in app.js). */

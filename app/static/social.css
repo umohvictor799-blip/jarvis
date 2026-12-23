@@ -1153,3 +1153,18 @@ input[type="range"] { accent-color: #6366f1; }
 .swatch-row { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
 .swatch { width: 40px; height: 40px; border-radius: 50%; border: 3px solid transparent; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.25); }
 .swatch[aria-pressed="true"] { border-color: #ffffff; box-shadow: 0 0 0 2px #6366f1; }
+
+/* ===== Layers that cover the app are solid: nothing shows through them ===== */
+.soc-screen, .soc-screen-head, .sheet-card, .sheet-head, .sheet { background-color: var(--sheet-solid, #1a1838) !important; opacity: 1 !important; }
+.soc-screen { background-image: none !important; }
+.soc-screen { background-color: var(--screen-bg) !important; }
+.soc-screen-head { background-color: var(--screen-bg) !important; }
+.sheet { background-color: rgba(0, 0, 0, 0.45) !important; }
+.sheet-card, .sheet-head { background-color: var(--sheet-solid) !important; }
+
+/* ===== Spacing: sections and rows breathe ===== */
+.sheet-body { gap: 18px; }
+.soc-profile { gap: 18px !important; }
+.settings-section { margin-top: 26px !important; }
+.soc-screen-body { gap: 14px; }
+.settings-section .section-title, .soc-label { margin-bottom: 12px !important; }
