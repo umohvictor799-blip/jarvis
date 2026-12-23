@@ -2806,9 +2806,10 @@
       api("/typing", { method: "POST", body: JSON.stringify({ scope, ref }) }).catch(() => {});
     });
     let names = [];
+    // Only the animated dots show while someone types: no name, no words.
     const paint = () => {
-      if (!names.length) { bar.textContent = ""; return; }
-      bar.textContent = names.length === 1 ? `${names[0]} is typing…` : `${names.join(", ")} are typing…`;
+      bar.replaceChildren();
+      if (names.length) bar.append(el("span", { class: "typing-bubble", role: "status", "aria-label": "Typing" }, [el("i"), el("i"), el("i")]));
     };
     return {
       refresh() {
