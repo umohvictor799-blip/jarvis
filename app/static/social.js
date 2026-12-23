@@ -123,6 +123,7 @@
   // App-style bottom bar: Chats, Contacts, Settings, Profile, and a floating button to start a message.
   // Line icons for the bottom bar (line style), drawn in SVG.
   const svg = (body) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+  const ICON_NEW_MESSAGE = svg('<path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 3.5V16h-1A2.5 2.5 0 0 1 4 13.5z"/><path d="M12 7v5M9.5 9.5h5"/>');
   const ICON_CHATS = svg('<path d="M4 5.5h16a1 1 0 0 1 1 1V16a1 1 0 0 1-1 1H9.5L5 20.5V17H4a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1z"/>');
   const ICON_CONTACTS = svg('<circle cx="9" cy="8" r="3.6"/><path d="M2.6 20c.9-3.2 3.4-4.8 6.4-4.8s5.5 1.6 6.4 4.8"/><circle cx="17" cy="9" r="2.8"/><path d="M16.2 14.4c2.5.3 4.2 1.8 5 4.6"/>');
   const ICON_SETTINGS = `<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.49.49 0 0 0 .12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.47.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.01-1.58zM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2z"/></svg>`;
@@ -150,7 +151,7 @@
       el("span", { class: "soc-tab-icon", html: ICON_UPDATES }), el("span", { text: "Updates" }),
     ]);
     const tabs = el("nav", { class: "soc-tabs", id: "soc-tabs", "aria-label": "Main" }, [chatsTab, groupsTab, updatesTab, profileTab]);
-    const fab = el("button", { class: "soc-fab", type: "button", "aria-label": "New message", title: "New message", html: ICON_PENCIL });
+    const fab = el("button", { class: "soc-fab", type: "button", "aria-label": "New message", title: "New message", html: ICON_NEW_MESSAGE });
     fab.addEventListener("click", openPeople);
     // The bar sits on the page itself, so it stays visible above every screen and sheet.
     sidebar.append(fab);
@@ -1108,6 +1109,7 @@
       onFetched: (saved) => {
         if (!saved.length) return;
         msgCache[user.username] = saved.slice(-60);
+        persistMessages(user.username, msgCache[user.username]);
         markSeen(user.username, saved[saved.length - 1].id);
         notifiedUpTo[user.username] = Math.max(notifiedUpTo[user.username] || 0, saved[saved.length - 1].id);
         renderConvos();
@@ -1137,7 +1139,11 @@
     menuBtn.addEventListener("click", () => openChatOptions(user, (name) => { nameEl.textContent = name; }));
 
     dm = { user, pane, list, input: parts.input, error, timer: 0, stopRecording: voice.stop };
-    // Show what we already have straight away; then keep it fresh.
+    // Show what we already have straight away (from memory or the device cache); then keep it fresh.
+    if (!msgCache[user.username]) {
+      const saved = cacheRead("msgs");
+      if (saved && saved[user.username]) msgCache[user.username] = saved[user.username];
+    }
     if (msgCache[user.username]) {
       engine.state.messages = msgCache[user.username].slice();
       engine.render();
@@ -1464,6 +1470,36 @@
     } catch (_) { /* blocked or unsupported: the chat list still shows it */ }
   }
 
+  // Per-account copies of the chat list and recent messages, so they show at once after login or reload.
+  function cacheRead(name) {
+    const account = session();
+    if (!account) return null;
+    try { return JSON.parse(localStorage.getItem(`zynk.${name}:${account.id}`) || "null"); } catch (_) { return null; }
+  }
+  function cacheWrite(name, value) {
+    const account = session();
+    if (!account) return;
+    try { localStorage.setItem(`zynk.${name}:${account.id}`, JSON.stringify(value)); } catch (_) { /* storage full or blocked */ }
+  }
+  function restoreCache() {
+    const saved = cacheRead("convos");
+    convos = Array.isArray(saved) ? saved : [];
+    const groups = cacheRead("groups");
+    groupsData = Array.isArray(groups) ? groups : [];
+  }
+  const persistedLast = {}; // username -> newest message id already written to the cache
+  function persistMessages(username, list) {
+    if (!list || !list.length) return;
+    const newest = list[list.length - 1].id;
+    if (persistedLast[username] === newest) return;
+    persistedLast[username] = newest;
+    const all = cacheRead("msgs") || {};
+    all[username] = list.slice(-30);
+    const names = Object.keys(all);
+    if (names.length > 20) for (const name of names.slice(0, names.length - 20)) delete all[name];
+    cacheWrite("msgs", all);
+  }
+
   async function refreshInbox() {
     if (!session()) {
       convos = [];
@@ -1478,6 +1514,7 @@
       return; // try again on the next tick
     }
     convos = data.friends;
+    cacheWrite("convos", convos.slice(0, 200));
     renderConvos();
     prefetch(convos.slice(0, 5));
     if (!seenLoaded) {
@@ -1517,7 +1554,7 @@
     for (const friend of friends) {
       if (msgCache[friend.username]) continue;
       api(`/dm/${encodeURIComponent(friend.username)}`)
-        .then((data) => { msgCache[friend.username] = data.messages.slice(-60); })
+        .then((data) => { msgCache[friend.username] = data.messages.slice(-60); persistMessages(friend.username, msgCache[friend.username]); })
         .catch(() => { /* not critical */ });
     }
   }
@@ -1548,6 +1585,8 @@
   }
 
   function startInbox() {
+    restoreCache();
+    renderConvos();
     refreshInbox();
     setInterval(() => { if (!document.hidden) refreshInbox(); }, 4000);
     const toast = $("toast");
@@ -2032,6 +2071,7 @@
     try {
       const data = await api("/groups");
       groupsData = data.groups;
+      cacheWrite("groups", groupsData.slice(0, 200));
     } catch (_) {
       return;
     }
@@ -2481,8 +2521,8 @@
     notifiedUpTo = {};
     convos = [];
     statusData = { mine: [], friends: [] };
+    restoreCache();
     statusState.clear();
-    groupsData = [];
     me = null;
     renderConvos();
     refreshMyAvatar();

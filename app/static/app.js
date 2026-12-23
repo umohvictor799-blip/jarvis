@@ -1081,6 +1081,8 @@
   // Drops an account from this device. Its chats stay in storage, and the server keeps the account.
   function forgetAccountHere(id) {
     saveState();
+    // Chat copies kept on this device for that account are removed when it leaves.
+    try { for (const key of Object.keys(localStorage)) if (key.startsWith("zynk.") && key.endsWith(`:${id}`)) localStorage.removeItem(key); } catch (_) { /* storage blocked */ }
     writeAccounts(readAccounts().filter((a) => a.id !== id));
     if (activeAccountId() === id) setActiveAccountId("");
     state = loadState();
