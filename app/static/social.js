@@ -617,7 +617,7 @@
   // ---------- Shared chat pieces: rows, photos and videos, reactions, voice notes, sending ----------
   const REACTION_EMOJI = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
   const MORE_REACTIONS = ["🔥", "👏", "🎉", "😡", "🤔", "💯", "😍", "😎", "🥳", "🙌", "👌", "🤣", "😭", "💀", "✅", "❌", "🤝", "🫡"];
-  const ICON_ATTACH = svg('<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 8"/>');
+  const ICON_CAMERA = svg('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>');
   const CHAT_POLL_MS = 2000;
   let reactPop = null;
   let lastHoldAt = 0; // a hold that opened the reactions must not also open a photo
@@ -1046,29 +1046,61 @@
     return { stop };
   }
 
-  // The composer under a chat: text, photo or video, and voice notes.
+  // The composer under a chat, in one row: message, camera, voice note, send.
   function buildComposer() {
     const recTime = el("span", { class: "soc-rec-time", hidden: "" });
-    const attach = el("button", { class: "soc-attach", type: "button", "aria-label": "Send a photo or video", title: "Photo or video", html: ICON_ATTACH });
-    const fileIn = el("input", { type: "file", accept: "image/*,video/*", hidden: "" });
     const input = el("textarea", { rows: "1", placeholder: "Message" });
+    const camera = el("button", { class: "soc-camera", type: "button", "aria-label": "Camera", title: "Camera", html: ICON_CAMERA });
     const mic = el("button", { class: "soc-mic", type: "button", "aria-label": "Record a voice note", title: "Voice note", html: ICON_MIC });
     const send = el("button", { class: "send-btn", type: "button", "aria-label": "Send", text: "➤" });
-    const composer = el("form", { class: "composer" }, [recTime, attach, fileIn, input, mic, send]);
-    return { recTime, attach, fileIn, input, mic, send, composer };
+    // Hidden pickers: one opens the camera, the other the photo and video gallery.
+    const fileCam = el("input", { type: "file", accept: "image/*", capture: "environment", hidden: "" });
+    const fileIn = el("input", { type: "file", accept: "image/*,video/*", hidden: "" });
+    const composer = el("form", { class: "composer" }, [recTime, input, camera, mic, send, fileCam, fileIn]);
+    return { recTime, camera, fileCam, fileIn, input, mic, send, composer };
+  }
+
+  // Tapping the camera offers taking a photo or choosing one from the phone.
+  function openCameraSheet(parts) {
+    const choose = (picker) => {
+      $("sheet").hidden = true;
+      $("sheet-body").innerHTML = "";
+      picker.click();
+    };
+    const body = el("div", { class: "cam-choices" }, [
+      el("button", { class: "cam-choice", type: "button", text: "Take a photo", onclick: () => choose(parts.fileCam) }),
+      el("button", { class: "cam-choice", type: "button", text: "Choose a photo or video", onclick: () => choose(parts.fileIn) }),
+    ]);
+    openSheetWith("Camera", body);
   }
 
   function wireComposer(parts, engine, error) {
-    const { attach, fileIn, input, mic, send, composer, recTime } = parts;
+    const { camera, fileCam, fileIn, input, mic, send, composer, recTime } = parts;
     const voice = createVoiceRecorder({
       button: mic, timeEl: recTime, errorEl: error,
       onNote: (dataUrl) => engine.sendNow("voice", dataUrl),
     });
-    attach.addEventListener("click", () => fileIn.click());
+    // While a picture or video is being sent, the camera button pulses so the user can see it.
+    let sending = 0;
+    function sendPicked(file) {
+      if (!file) return;
+      sending += 1;
+      camera.classList.add("busy");
+      engine.sendFile(file, file.type.startsWith("video/") ? "video" : "image").finally(() => {
+        sending = Math.max(0, sending - 1);
+        if (!sending) camera.classList.remove("busy");
+      });
+    }
+    camera.addEventListener("click", () => openCameraSheet(parts));
+    fileCam.addEventListener("change", () => {
+      const file = fileCam.files && fileCam.files[0];
+      fileCam.value = "";
+      sendPicked(file);
+    });
     fileIn.addEventListener("change", () => {
       const file = fileIn.files && fileIn.files[0];
       fileIn.value = "";
-      if (file) engine.sendFile(file, file.type.startsWith("video/") ? "video" : "image");
+      sendPicked(file);
     });
     const submit = () => {
       const text = input.value.trim();
