@@ -2468,3 +2468,6 @@ body .ic-call audio { display: none; }
   content: ""; position: absolute; top: 6px; right: 6px; width: 10px; height: 10px; border-radius: 50%;
   background: #8b5cf6; box-shadow: 0 0 0 2px var(--bg, #0b1230);
 }
+
+/* The camera preview only appears on a connected video call with the camera on */
+body .ic-local[hidden], body .ic-call.is-voice .ic-local { display: none !important; }

@@ -623,6 +623,7 @@
   // Ends the call on this phone at once. The other phone is told in the background; nothing waits on it.
   function finishCall(reason, tellServer) {
     const call = live;
+    stopTone();
     if (!call) return;
     live = null;
     clearInterval(call.poll);
@@ -644,6 +645,7 @@
     const remoteVideo = el("video", { class: "ic-remote", autoplay: "", playsinline: "" });
     const localVideo = el("video", { class: "ic-local", autoplay: "", playsinline: "", muted: "" });
     localVideo.muted = true;
+    localVideo.hidden = true;
     const kicker = el("p", { class: "ic-kicker", text: call.video ? "Video call" : "Voice call" });
     const name = el("h2", { class: "ic-name", text: call.name });
     const status = el("p", { class: "ic-status", text: "Calling…" });
@@ -798,6 +800,7 @@
       if (!live || live !== call) return;
       if (pc.connectionState === "connected" && !call.connectedAt) {
         call.connectedAt = Date.now();
+        stopTone();
         call.clock = setInterval(() => { if (call.refs) call.refs.status.textContent = fmtClock(Math.round((Date.now() - call.connectedAt) / 1000)); }, 1000);
         if (call.refs) call.refs.status.textContent = "00:00";
         paintCall(call);
@@ -893,14 +896,59 @@
       call.avatar = data.call.callee.avatar;
       call.name = data.call.callee.name || name;
       if (call.refs) call.refs.status.textContent = "Ringing…";
+      startTone("ringback");
       watchCall(call);
     } catch (err) {
       finishCall(err.message, false);
     }
   }
 
+  // ---- Ringing: the caller hears a ringback tone until the call is answered; the callee hears a ringtone and feels it buzz ----
+  let toneTimers = [];
+  let toneCtx = null;
+  let toneVibe = 0;
+  function stopTone() {
+    toneTimers.forEach((t) => { clearTimeout(t); clearInterval(t); });
+    toneTimers = [];
+    if (toneVibe) { clearInterval(toneVibe); toneVibe = 0; }
+    if (navigator.vibrate) navigator.vibrate(0);
+    if (toneCtx) { const ctx = toneCtx; toneCtx = null; ctx.close().catch(() => {}); }
+  }
+  // kind: "ringback" (you are calling) or "ringtone" (someone is calling you)
+  function startTone(kind) {
+    stopTone();
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (Ctx) {
+      try {
+        const ctx = new Ctx();
+        toneCtx = ctx;
+        ctx.resume().catch(() => {});
+        const gain = ctx.createGain();
+        gain.gain.value = 0;
+        gain.connect(ctx.destination);
+        const freqs = kind === "ringtone" ? [480, 620] : [440, 480];
+        freqs.forEach((f) => { const o = ctx.createOscillator(); o.frequency.value = f; o.connect(gain); o.start(); });
+        const onMs = kind === "ringtone" ? 1200 : 1000;
+        const offMs = kind === "ringtone" ? 2200 : 3000;
+        const beat = () => {
+          if (toneCtx !== ctx) return;
+          gain.gain.setTargetAtTime(0.14, ctx.currentTime, 0.01);
+          toneTimers.push(setTimeout(() => { if (toneCtx === ctx) gain.gain.setTargetAtTime(0, ctx.currentTime, 0.01); }, onMs));
+          toneTimers.push(setTimeout(beat, onMs + offMs));
+        };
+        beat();
+      } catch (_) { /* audio is not available here; the screen still shows the call */ }
+    }
+    if (navigator.vibrate) {
+      const buzz = kind === "ringtone" ? [500, 250, 500, 1200] : [60];
+      navigator.vibrate(buzz);
+      toneVibe = setInterval(() => navigator.vibrate(buzz), kind === "ringtone" ? 3700 : 4000);
+    }
+  }
+
   // Someone is calling this phone: a full-screen ring with a slide to answer
   function showRinging(call) {
+    startTone("ringtone");
     const caller = call.caller;
     const who = caller.name || caller.username;
     const track = el("div", { class: "ic-slide" });
@@ -948,6 +996,7 @@
   }
 
   function dismissRinging(declineIt) {
+    stopTone();
     if (!ringing) return;
     const { call, overlay } = ringing;
     ringing = null;
@@ -958,6 +1007,7 @@
 
   // You slid to answer: connect your microphone (and camera), then the caller's offer arrives and you reply
   async function answerCall(incoming) {
+    stopTone();
     if (live) return;
     const call = { id: incoming.id, name: incoming.caller.name || incoming.caller.username, username: incoming.caller.username, avatar: incoming.caller.avatar, video: incoming.video, role: "callee", startedAt: Date.now(), cameraOn: !!incoming.video, muted: false, speaker: false, facing: "user" };
     try {
