@@ -2055,6 +2055,8 @@
     const error = el("p", { class: "error-text" });
     const parts = buildComposer();
     wireDraft(parts.input, "dm:" + user.username, parts.composer);
+    // The chat's parts go into the pane before the extras (suggestions, jump-to-latest) are placed around the composer
+    pane.append(header, list, error, parts.composer);
 
     attachAssist(pane, list, parts);
     app.append(pane);

@@ -2359,3 +2359,25 @@ body .soc-profile-home .soc-hero2 { width: calc(100% + 44px) !important; max-wid
 body .soc-profile-home .soc-hero2-stats { margin: 0 !important; width: auto !important; }
 body .soc-profile-home .soc-hero2-stats > * { margin: 0 !important; }
 body .soc-profile-home .soc-hero2 { width: calc(100% + 36px) !important; margin-left: -18px !important; }
+/* Inside a chat the bottom bar is hidden, so the message box is not covered (overrides the bar rule above) */
+body:has(.app.show-chat) nav#soc-tabs.soc-tabs { display: none !important; }
+body.in-call:has(.app.show-chat) > nav#soc-tabs.soc-tabs { display: grid !important; }
+
+/* ===== Bubble tail, clean: the tail corner is square and the tail is one flush wedge (no bulge at the corner) ===== */
+body .msg-row.in .bubble { border-bottom-left-radius: 0 !important; }
+body .msg-row.out .bubble { border-bottom-right-radius: 0 !important; }
+body .msg-row.in .bubble::after, body .msg-row.out .bubble::after {
+  content: "" !important; position: absolute !important; bottom: 0 !important; top: auto !important;
+  width: 14px !important; height: 14px !important; border: 0 !important; display: block !important;
+  box-shadow: none !important; background-image: none !important;
+}
+body .msg-row.in .bubble::after {
+  left: -7px !important; right: auto !important;
+  background: var(--bubble-in) !important;
+  clip-path: polygon(100% 0, 100% 100%, 0 100%) !important;
+}
+body .msg-row.out .bubble::after {
+  right: -7px !important; left: auto !important;
+  background: var(--bubble-out) !important;
+  clip-path: polygon(0 0, 0 100%, 100% 100%) !important;
+}
