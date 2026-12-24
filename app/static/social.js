@@ -747,7 +747,7 @@
   function renderHeaderActions() {
     const bar = document.querySelector(".sidebar-header .header-actions");
     if (!bar || bar.querySelector(".soc-new-msg")) return;
-    const compose = el("button", { type: "button", class: "icon-btn soc-new-msg", "aria-label": "Add contact", title: "Add contact", html: ICON_ADD_USER });
+    const compose = el("button", { type: "button", class: "icon-btn soc-new-msg", "aria-label": "Add contact", title: "Add contact", html: ICON_PLUS });
     compose.addEventListener("click", () => openPeople());
     const log = el("button", { type: "button", class: "icon-btn soc-calllog-btn", "aria-label": "Call log", title: "Call log", html: ICON_PHONE });
     log.addEventListener("click", () => openCallLog());
@@ -2479,10 +2479,18 @@
     const profile = me || who || {};
     const friends = statusData.friends || [];
     const nameOf = (user) => user.name || user.username;
-    const rings = el("div", { class: "soc-status-row" }, [
-      statusItem("My Status", avatarEl(profile.avatar, profile.name || (who && who.name) || "", 60), () => (mine.length ? openStory(mine, 0, profile) : pickUpdate()), true),
-      ...friends.map((entry) => statusItem(nameOf(entry.user).split(" ")[0], ringAvatar(avatarEl(entry.user.avatar, nameOf(entry.user), 60), entry.user.username), () => openStory(entry.items, 0, entry.user), false)),
+    // WhatsApp-style: "My status" first, with a plus on the avatar, then the recent updates as a plain list.
+    const mineRow = el("button", { type: "button", class: "soc-wa-row" }, [
+      el("span", { class: "soc-wa-avatar" }, [
+        el("span", { class: "soc-wa-ring mine" }, [avatarEl(profile.avatar, profile.name || (who && who.name) || "", 60)]),
+        el("span", { class: "soc-wa-add", html: ICON_PLUS }),
+      ]),
+      el("span", { class: "soc-wa-text" }, [
+        el("strong", { class: "soc-wa-title", text: "My status" }),
+        el("span", { class: "soc-wa-sub", text: mine.length ? "Tap to view your updates" : "Tap to add status update" }),
+      ]),
     ]);
+    mineRow.addEventListener("click", () => (mine.length ? openStory(mine, 0, profile) : pickUpdate()));
     const feed = el("div", { class: "soc-glass-card" });
     const search = el("input", { type: "search", class: "soc-group-search", placeholder: "Search updates", hidden: "", value: updatesQuery });
     const paintFeed = () => {
@@ -2506,7 +2514,7 @@
     search.addEventListener("input", () => { updatesQuery = search.value.trim().toLowerCase(); paintFeed(); });
     paintFeed();
     body.replaceChildren(
-      rings,
+      mineRow,
       search,
       el("p", { class: "soc-label", text: "Recent updates" }),
       feed,
