@@ -2461,3 +2461,10 @@ body .ic-call audio { display: none; }
 .msg-row .bubble .footer { margin-top: 6px !important; line-height: 1.2 !important; }
 .msg-row .bubble .quote { margin-bottom: 6px; }
 [data-chat-layout="compact"] .msg-row .bubble { padding: 11px 15px 8px !important; }
+
+/* A small purple dot on the "+" while a friend request is waiting */
+.soc-search-plus { position: relative; }
+.soc-search-plus.has-request::after {
+  content: ""; position: absolute; top: 6px; right: 6px; width: 10px; height: 10px; border-radius: 50%;
+  background: #8b5cf6; box-shadow: 0 0 0 2px var(--bg, #0b1230);
+}

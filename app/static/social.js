@@ -26,10 +26,18 @@
     const account = session();
     const headers = { "Content-Type": "application/json" };
     if (account) headers.Authorization = `Bearer ${account.token}`;
-    const response = await fetch(path, { ...options, headers: { ...headers, ...(options.headers || {}) } });
+    const send = () => fetch(path, { ...options, headers: { ...headers, ...(options.headers || {}) } });
+    let response = await send();
+    // A signed-in person is never asked to sign in because of a passing hiccup: retry once, then say we are reconnecting.
+    if (response.status === 401 && account) {
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      response = await send();
+    }
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
-      throw new Error(typeof data.detail === "string" ? data.detail : "That did not work. Try again.");
+      let message = typeof data.detail === "string" ? data.detail : "That did not work. Try again.";
+      if (account && (response.status === 401 || response.status === 503)) message = "Reconnecting. Try again in a moment.";
+      throw new Error(message);
     }
     return data;
   }
@@ -857,7 +865,7 @@
 
   // You call a friend. Their phone rings; the call screen waits until they answer.
   async function openCall(name, video, username) {
-    if (live || ringing) return;
+    if (live || ringing || gcall) return;
     if (!username) {
       // Zynk AI has its own voice conversation; the camera buttons do not start a call with it.
       if (window.zynkAiCall && !video) window.zynkAiCall();
@@ -979,7 +987,7 @@
 
   // Looks every few seconds for a call ringing this phone
   async function checkRinging() {
-    if (!session() || live || !document.body) return;
+    if (!session() || live || gcall || !document.body) return;
     let data;
     try {
       data = await api("/calls/state");
@@ -1078,9 +1086,28 @@
     if (wrap && !wrap.querySelector(".soc-search-plus")) {
       const plus = el("button", { type: "button", class: "soc-search-plus", "aria-label": "Add contact", title: "Add contact", html: ICON_PLUS });
       plus.addEventListener("click", () => openPeople());
+      plus.classList.toggle("has-request", requestCount > 0);
       wrap.append(plus);
     }
   }
+
+  // A small purple dot on the "+" while someone has sent a friend request and it is still waiting.
+  let requestCount = 0;
+  function paintRequestDots() {
+    document.querySelectorAll(".soc-search-plus").forEach((btn) => {
+      btn.classList.toggle("has-request", requestCount > 0);
+      btn.setAttribute("aria-label", requestCount > 0 ? "Add contact, friend requests waiting" : "Add contact");
+    });
+  }
+  async function refreshRequestDot() {
+    if (!session()) { requestCount = 0; paintRequestDots(); return; }
+    try {
+      const data = await api("/friends");
+      requestCount = (data.incoming || []).length;
+    } catch (_) { return; }
+    paintRequestDots();
+  }
+  setInterval(() => { if (!document.hidden) refreshRequestDot(); }, 15000);
 
   function wireCallButtons() {
     const vb = $("video-btn");
@@ -1845,6 +1872,8 @@
     async function reload() {
       try {
         const data = await api("/friends");
+        requestCount = (data.incoming || []).length;
+        paintRequestDots();
         friendNames = new Set((data.friends || []).map((user) => user.username));
         lists.replaceChildren(
           section("Requests for you", data.incoming, (user) => [
@@ -1881,16 +1910,19 @@
     }
 
     let timer = null;
+    let searchSeq = 0;
     searchInput.addEventListener("input", () => {
       clearTimeout(timer);
       timer = setTimeout(async () => {
         const q = searchInput.value.trim();
+        const seq = ++searchSeq;
         if (q.length < 2) {
           results.replaceChildren();
           return;
         }
         try {
           const data = await api(`/users/search?q=${encodeURIComponent(q)}`);
+          if (seq !== searchSeq) return; // a newer search has been typed since
           results.replaceChildren(
             ...(data.users.length
               ? data.users.map((user) => userRow(user, friendNames.has(user.username) ? [button("Message", () => { closeScreen(); openDm(user); })] : [button("Add", async () => {
@@ -1901,9 +1933,9 @@
               : [el("p", { class: "soc-note", text: "No one found with that name." })]),
           );
         } catch (err) {
-          results.textContent = err.message;
+          if (seq === searchSeq) results.textContent = err.message;
         }
-      }, 300);
+      }, 120);
     });
 
     reload();
@@ -3655,6 +3687,276 @@
     gp = null;
   }
 
+  // ---- Group calls: any member can join the group's call, and leave whenever they like. ----
+  // Phones connect to each other directly. Of any two people, the one with the lower account number makes the offer.
+  const GROUP_POLL_MS = 1000;
+  const GROUP_BANNER_MS = 4000;
+  const GROUP_LABEL = (text) => el("span", { class: "ic-label", text });
+  let gcall = null;          // the group call this phone is in
+  let gcBusy = false;
+
+  function gcSend(to, kind, payload) {
+    if (!gcall) return;
+    api(`/group-calls/${gcall.id}/signal`, { method: "POST", body: JSON.stringify({ to, kind, payload }) }).catch(() => {});
+  }
+
+  function gcMakePeer(member) {
+    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    const peer = { id: member.id, name: member.name, pc, stream: new MediaStream(), pending: [], audio: null };
+    gcall.local.getTracks().forEach((t) => pc.addTrack(t, gcall.local));
+    pc.ontrack = (e) => {
+      peer.stream.addTrack(e.track);
+      if (e.track.kind === "audio" && !peer.audio) {
+        peer.audio = el("audio", { autoplay: "", playsinline: "" });
+        peer.audio.srcObject = peer.stream;
+        document.body.append(peer.audio);
+        peer.audio.play().catch(() => {});
+      }
+      gcPaint();
+    };
+    pc.onicecandidate = (e) => { if (e.candidate) gcSend(member.id, "ice", JSON.stringify(e.candidate)); };
+    pc.onconnectionstatechange = () => { if (pc.connectionState === "failed") gcPaint(); };
+    gcall.peers.set(member.id, peer);
+    if (gcall.me < member.id) {
+      pc.createOffer()
+        .then((offer) => pc.setLocalDescription(offer))
+        .then(() => gcSend(member.id, "offer", JSON.stringify(pc.localDescription)))
+        .catch(() => {});
+    }
+    return peer;
+  }
+
+  function gcDropPeer(id) {
+    const peer = gcall && gcall.peers.get(id);
+    if (!peer) return;
+    try { peer.pc.close(); } catch (_) { /* already closed */ }
+    if (peer.audio) { peer.audio.pause(); peer.audio.srcObject = null; peer.audio.remove(); }
+    gcall.peers.delete(id);
+  }
+
+  async function gcFlushPending(peer) {
+    const queued = peer.pending.splice(0);
+    for (const candidate of queued) {
+      try { await peer.pc.addIceCandidate(candidate); } catch (_) { /* stale candidate */ }
+    }
+  }
+
+  async function gcHandleSignal(sig) {
+    let peer = gcall.peers.get(sig.from);
+    if (!peer) {
+      const member = gcall.members.find((m) => m.id === sig.from);
+      if (!member) return;
+      peer = gcMakePeer(member);
+    }
+    const pc = peer.pc;
+    try {
+      if (sig.kind === "ice") {
+        const candidate = JSON.parse(sig.payload);
+        if (pc.remoteDescription && pc.remoteDescription.type) await pc.addIceCandidate(candidate);
+        else peer.pending.push(candidate);
+      } else if (sig.kind === "offer") {
+        await pc.setRemoteDescription(JSON.parse(sig.payload));
+        await gcFlushPending(peer);
+        await pc.setLocalDescription(await pc.createAnswer());
+        gcSend(sig.from, "answer", JSON.stringify(pc.localDescription));
+      } else if (sig.kind === "answer") {
+        await pc.setRemoteDescription(JSON.parse(sig.payload));
+        await gcFlushPending(peer);
+      }
+    } catch (_) { /* a repeated or stale signal; the next one carries on */ }
+  }
+
+  let gcTickBusy = false;
+  async function gcTick() {
+    if (!gcall || gcTickBusy) return;
+    gcTickBusy = true;
+    const mine = gcall;
+    try {
+      const data = await api(`/group-calls/${mine.id}/poll?after=${mine.after}`);
+      if (gcall !== mine) return;
+      if (data.ended) { gcFinish("The group call has ended.", false); return; }
+      mine.members = data.members;
+      const ids = new Set(data.members.map((m) => m.id));
+      for (const m of data.members) if (m.id !== mine.me && !mine.peers.has(m.id)) gcMakePeer(m);
+      for (const id of [...mine.peers.keys()]) if (!ids.has(id)) gcDropPeer(id);
+      for (const sig of data.signals) {
+        mine.after = Math.max(mine.after, sig.id);
+        await gcHandleSignal(sig);
+      }
+      gcPaint();
+    } catch (_) { /* try again on the next tick */ }
+    finally { gcTickBusy = false; }
+  }
+
+  function gcBuild(title) {
+    const video = !!gcall.video;
+    const grid = el("div", { class: "gc-grid" });
+    const count = el("p", { class: "ic-status", text: "" });
+    const kicker = el("p", { class: "ic-kicker", text: "Group call" });
+    const name = el("h2", { class: "ic-name", text: title || "Group" });
+    const btn = (label, icon) => el("button", { type: "button", class: "ic-btn", "aria-label": label, html: icon });
+    const cell = (label, button) => el("div", { class: "ic-cell" }, [button, GROUP_LABEL(label)]);
+    const muteBtn = btn("Mute", CI.mic);
+    const videoBtn = btn("Camera off", CI.videoOff);
+    const flipBtn = btn("Flip camera", CI.flip);
+    const cells = [cell("mute", muteBtn)];
+    if (video) cells.push(cell("camera", videoBtn), cell("flip", flipBtn));
+    const leaveBtn = el("button", { type: "button", class: "ic-end", "aria-label": "Leave call", html: CI.hang });
+    const overlay = el("div", { class: "ic-call gc-call", role: "dialog", "aria-label": "Group call" }, [
+      el("div", { class: "ic-top" }, [kicker, name, count]),
+      grid,
+      el("div", { class: "ic-pad" }),
+      el("div", { class: "ic-controls" }, cells),
+      el("div", { class: "ic-endrow" }, [leaveBtn]),
+    ]);
+    Object.assign(gcall, { overlay, grid, count, muteBtn, videoBtn });
+    muteBtn.addEventListener("click", () => gcToggleMute());
+    if (video) {
+      videoBtn.addEventListener("click", () => gcToggleCamera());
+      flipBtn.addEventListener("click", () => gcFlip());
+    }
+    leaveBtn.addEventListener("click", () => gcFinish("", true)); // immediate: the screen closes before the server hears
+  }
+
+  function gcPaint() {
+    if (!gcall || !gcall.grid) return;
+    const people = [{ id: gcall.me, name: "You", avatar: null, self: true }].concat(
+      gcall.members.filter((m) => m.id !== gcall.me).map((m) => ({ id: m.id, name: m.name, avatar: m.avatar, self: false }))
+    );
+    const keep = new Set();
+    for (const person of people) {
+      keep.add(person.id);
+      let tile = gcall.tiles.get(person.id);
+      if (!tile) {
+        const video = el("video", { class: "gc-video", autoplay: "", playsinline: "" });
+        video.muted = true;
+        const avatarBox = el("div", { class: "gc-avatar" }, [avatarEl(person.avatar || null, person.name, 76)]);
+        const label = el("span", { class: "gc-name", text: person.self ? "You" : person.name });
+        const node = el("div", { class: "gc-tile" + (person.self ? " is-self" : "") }, [video, avatarBox, label]);
+        tile = { node, video, avatarBox, label };
+        gcall.tiles.set(person.id, tile);
+        gcall.grid.append(node);
+      }
+      const peer = person.self ? null : gcall.peers.get(person.id);
+      const stream = person.self ? gcall.local : (peer ? peer.stream : null);
+      if (tile.video.srcObject !== stream) tile.video.srcObject = stream;
+      const hasVideo = !!stream && stream.getVideoTracks().length > 0 && (!person.self || gcall.cameraOn);
+      tile.video.hidden = !hasVideo;
+      tile.avatarBox.hidden = hasVideo;
+      tile.node.classList.toggle("is-solo", people.length === 1);
+    }
+    for (const [id, tile] of gcall.tiles) {
+      if (!keep.has(id)) { tile.node.remove(); gcall.tiles.delete(id); }
+    }
+    gcall.count.textContent = people.length === 1 ? "Waiting for others to join" : `${people.length} in the call`;
+    gcall.muteBtn.classList.toggle("on", !!gcall.muted);
+    gcall.muteBtn.innerHTML = gcall.muted ? CI.micOff : CI.mic;
+    if (gcall.videoBtn) {
+      gcall.videoBtn.classList.toggle("on", !gcall.cameraOn);
+      gcall.videoBtn.innerHTML = gcall.cameraOn ? CI.video : CI.videoOff;
+    }
+  }
+
+  function gcToggleMute() {
+    gcall.muted = !gcall.muted;
+    gcall.local.getAudioTracks().forEach((t) => { t.enabled = !gcall.muted; });
+    gcPaint();
+  }
+
+  function gcToggleCamera() {
+    if (!gcall.video) return;
+    gcall.cameraOn = !gcall.cameraOn;
+    gcall.local.getVideoTracks().forEach((t) => { t.enabled = gcall.cameraOn; });
+    gcPaint();
+  }
+
+  async function gcFlip() {
+    if (!gcall || !gcall.video) return;
+    const next = gcall.facing === "user" ? "environment" : "user";
+    try {
+      const fresh = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: next } } });
+      const track = fresh.getVideoTracks()[0];
+      const old = gcall.local.getVideoTracks()[0];
+      if (old) { gcall.local.removeTrack(old); old.stop(); }
+      gcall.local.addTrack(track);
+      track.enabled = gcall.cameraOn;
+      gcall.facing = next;
+      gcall.peers.forEach((p) => p.pc.getSenders().forEach((s) => {
+        if (s.track && s.track.kind === "video") s.replaceTrack(track).catch(() => {});
+      }));
+    } catch (_) {
+      notifyProfile("Could not switch the camera.");
+    }
+    gcPaint();
+  }
+
+  // Ends the group call on this phone at once. The server is told in the background.
+  function gcFinish(reason, tellServer) {
+    const mine = gcall;
+    if (!mine) return;
+    gcall = null;
+    clearInterval(mine.poll);
+    mine.peers.forEach((p) => {
+      try { p.pc.close(); } catch (_) { /* already closed */ }
+      if (p.audio) { p.audio.pause(); p.audio.srcObject = null; p.audio.remove(); }
+    });
+    mine.local.getTracks().forEach((t) => t.stop());
+    if (mine.overlay) mine.overlay.remove();
+    document.body.classList.remove("in-call");
+    if (tellServer) api(`/groups/${mine.gid}/call/leave`, { method: "POST" }).catch(() => {});
+    if (reason) notifyProfile(reason);
+  }
+
+  // Anyone in the group can join. Joining never rings anyone: the call is open to the whole group.
+  async function joinGroupCall(groupId, video, title) {
+    if (gcall) { notifyProfile("You are already in a group call."); return; }
+    if (live || ringing) { notifyProfile("Finish your current call first."); return; }
+    if (gcBusy) return;
+    gcBusy = true;
+    let local = null;
+    try {
+      local = await localMedia(!!video);
+      const data = await api(`/groups/${groupId}/call/join`, { method: "POST", body: JSON.stringify({ video: !!video }) });
+      const call = data.call;
+      gcall = {
+        gid: groupId, id: call.id, video: !!call.video, me: Number(session().id), local,
+        members: call.members, peers: new Map(), tiles: new Map(), after: 0,
+        muted: false, cameraOn: !!call.video, facing: "user", poll: 0,
+      };
+    } catch (err) {
+      if (local) local.getTracks().forEach((t) => t.stop());
+      notifyProfile(err.message || "Could not join the group call.");
+      return;
+    } finally {
+      gcBusy = false;
+    }
+    gcBuild(title);
+    document.body.classList.add("in-call");
+    document.body.append(gcall.overlay);
+    gcall.poll = setInterval(gcTick, GROUP_POLL_MS);
+    gcPaint();
+    gcTick();
+  }
+
+  // The banner at the top of a group chat: a call that is running now, and a way to join it.
+  async function paintGroupBanner(groupId, banner, title) {
+    let data;
+    try { data = await api(`/groups/${groupId}/call`); } catch (_) { return; }
+    const call = data && data.call;
+    banner.hidden = !call;
+    if (!call) { banner.replaceChildren(); return; }
+    const names = call.members.map((m) => (m.name || m.username).split(" ")[0]);
+    const shown = names.slice(0, 3).join(", ") + (names.length > 3 ? ` and ${names.length - 3} more` : "");
+    const joined = !!call.joined;
+    const join = el("button", { type: "button", class: "gc-join", text: joined ? "Joined" : "Join" });
+    join.disabled = joined;
+    join.addEventListener("click", () => joinGroupCall(groupId, call.video, title));
+    banner.replaceChildren(
+      el("span", { class: "gc-banner-text", text: `${call.video ? "Video" : "Group"} call in progress · ${shown}` }),
+      join,
+    );
+  }
+
   async function openGroup(id) {
     closeDm();
     closeGroup();
@@ -3665,14 +3967,20 @@
     const title = el("div", { class: "name", text: "Group" });
     const sub = el("div", { class: "status", text: "" });
     const more = el("button", { class: "icon-btn", type: "button", "aria-label": "Group info", title: "Group info", html: MORE_SVG });
+    const callBtn = el("button", { class: "icon-btn", type: "button", "aria-label": "Group call", title: "Group call", html: ICON_PHONE });
+    const videoBtn = el("button", { class: "icon-btn", type: "button", "aria-label": "Group video call", title: "Group video call", html: ICON_VIDEO });
     const header = el("header", { class: "chat-header" }, [
-      back, avatarEl(null, "G", 38), el("div", { class: "chat-title" }, [title, sub]), more,
+      back, avatarEl(null, "G", 38), el("div", { class: "chat-title" }, [title, sub]), callBtn, videoBtn, more,
     ]);
+    const banner = el("div", { class: "gc-banner" });
+    banner.hidden = true;
+    callBtn.addEventListener("click", () => joinGroupCall(id, false, title.textContent));
+    videoBtn.addEventListener("click", () => joinGroupCall(id, true, title.textContent));
     const list = el("main", { class: "messages" });
     const error = el("p", { class: "error-text" });
     const parts = buildComposer();
     wireDraft(parts.input, "group:" + id, parts.composer);
-    pane.append(header, list, error, parts.composer);
+    pane.append(header, banner, list, error, parts.composer);
     attachAssist(pane, list, parts);
     app.append(pane);
     app.classList.add("show-chat", "soc-open");
@@ -3708,7 +4016,9 @@
 
     loadHeader();
     engine.refresh();
+    paintGroupBanner(id, banner, title.textContent);
     gp.timer = setInterval(() => { if (document.hidden) return; engine.refresh(); typing.refresh(); }, CHAT_POLL_MS);
+    gp.bannerTimer = setInterval(() => { if (!document.hidden && gp && gp.id === id) paintGroupBanner(id, banner, title.textContent); }, GROUP_BANNER_MS);
   }
 
   async function openGroupInfo(id) {
@@ -4406,6 +4716,7 @@
   }
 
   function init() {
+    refreshRequestDot();
     wirePasswordEyes();
     applyDefaultLook();
     applyDarkClass();

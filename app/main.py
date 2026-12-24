@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app import accounts, calls, chat_log, db, dom, engage, groq_client, groups, guard, media, memory, presence, push, social, tts
+from app import accounts, calls, chat_log, db, dom, engage, groupcalls, groq_client, groups, guard, media, memory, presence, push, social, tts
 from app.config import GOOGLE_CLIENT_ID, GROQ_API_KEY, GROQ_VISION_MODEL, OLLAMA_URL, SYSTEM_PROMPT
 from app.groq_client import GroqError
 from app.llm import LLMError, backend_name, generate
@@ -121,7 +121,16 @@ def _account_from(authorization: str | None) -> dict | None:
 
 
 def _require_account(authorization: str | None) -> dict:
-    account = _account_from(authorization)
+    """The signed-in account, or a 401 only when the token really is unknown.
+
+    A database hiccup is not a sign-out: it answers 503 so the app retries instead of asking
+    a signed-in person to sign in again."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Sign in to use this.")
+    try:
+        account = accounts.for_token(authorization[7:].strip()) if db.enabled() else None
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Reconnecting. Try again in a moment.") from exc
     if not account:
         raise HTTPException(status_code=401, detail="Sign in to use this.")
     return account
@@ -466,6 +475,16 @@ class CallRequest(BaseModel):
     video: bool = False
 
 
+class GroupCallJoinRequest(BaseModel):
+    video: bool = False
+
+
+class GroupSignalRequest(BaseModel):
+    to: int
+    kind: str = Field(max_length=10)
+    payload: str = Field(default="", max_length=20_000)
+
+
 class SignalRequest(BaseModel):
     kind: str = Field(max_length=10)
     payload: str = Field(default="", max_length=20_000)
@@ -750,6 +769,36 @@ def send_call_signal(call_id: int, request: SignalRequest, authorization: str | 
 def poll_call(call_id: int, after: int = 0, authorization: str | None = Header(default=None)) -> dict:
     account = _require_account(authorization)
     return _social(lambda: calls.poll(account["id"], call_id, after))
+
+
+@app.get("/groups/{group_id}/call")
+def group_call_state(group_id: int, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return _social(lambda: groupcalls.state(account["id"], group_id))
+
+
+@app.post("/groups/{group_id}/call/join")
+def group_call_join(group_id: int, request: GroupCallJoinRequest, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return _social(lambda: groupcalls.join(account["id"], group_id, request.video))
+
+
+@app.post("/groups/{group_id}/call/leave")
+def group_call_leave(group_id: int, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return _social(lambda: groupcalls.leave(account["id"], group_id))
+
+
+@app.post("/group-calls/{call_id}/signal")
+def group_call_signal(call_id: int, request: GroupSignalRequest, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return _social(lambda: groupcalls.signal(account["id"], call_id, request.to, request.kind, request.payload))
+
+
+@app.get("/group-calls/{call_id}/poll")
+def group_call_poll(call_id: int, after: int = 0, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return _social(lambda: groupcalls.poll(account["id"], call_id, after))
 
 
 @app.get("/me/privacy")

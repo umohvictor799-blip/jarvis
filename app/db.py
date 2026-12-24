@@ -283,6 +283,33 @@ def _create_tables(conn) -> None:
         " payload TEXT NOT NULL,"
         " created_at TIMESTAMPTZ NOT NULL DEFAULT now())"
     )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS group_calls ("
+        " id SERIAL PRIMARY KEY,"
+        " group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,"
+        " video BOOLEAN NOT NULL DEFAULT FALSE,"
+        " created_by INTEGER REFERENCES accounts(id) ON DELETE SET NULL,"
+        " created_at TIMESTAMPTZ NOT NULL DEFAULT now(),"
+        " ended_at TIMESTAMPTZ)"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS group_call_members ("
+        " call_id INTEGER NOT NULL REFERENCES group_calls(id) ON DELETE CASCADE,"
+        " account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,"
+        " joined_at TIMESTAMPTZ NOT NULL DEFAULT now(),"
+        " seen_at TIMESTAMPTZ NOT NULL DEFAULT now(),"
+        " PRIMARY KEY (call_id, account_id))"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS group_call_signals ("
+        " id BIGSERIAL PRIMARY KEY,"
+        " call_id INTEGER NOT NULL REFERENCES group_calls(id) ON DELETE CASCADE,"
+        " from_account INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,"
+        " to_account INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,"
+        " kind TEXT NOT NULL,"
+        " payload TEXT NOT NULL,"
+        " created_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+    )
     conn.execute("ALTER TABLE accounts ADD COLUMN IF NOT EXISTS last_seen_visible BOOLEAN NOT NULL DEFAULT TRUE")
     conn.execute("ALTER TABLE accounts ADD COLUMN IF NOT EXISTS disappear_seconds INTEGER NOT NULL DEFAULT 0")
     conn.execute("ALTER TABLE direct_messages ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ")
