@@ -149,6 +149,79 @@
   const REPLY_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5V20"/></svg>';
   const PLAY_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>';
   const PAUSE_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
+  const MENU_ICONS = {
+    reply: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5V20"/></svg>',
+    copy: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>',
+    save: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg>',
+    react: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4 4 0 0 0 7 0"/><path d="M9 9.5h.01M15 9.5h.01"/></svg>',
+  };
+  // Hold a message for half a second to open its options; a moving finger or a short tap does not.
+  function attachHoldMenu(node, msg, chat) {
+    let timer = null;
+    let fired = false;
+    let sx = 0;
+    let sy = 0;
+    const cancel = () => { clearTimeout(timer); timer = null; };
+    node.style.webkitTouchCallout = "none";
+    node.addEventListener("pointerdown", (e) => {
+      fired = false;
+      sx = e.clientX;
+      sy = e.clientY;
+      cancel();
+      timer = setTimeout(() => { timer = null; fired = true; openMsgMenu(msg, chat); }, 500);
+    });
+    node.addEventListener("pointermove", (e) => { if (timer && Math.hypot(e.clientX - sx, e.clientY - sy) > 8) cancel(); });
+    node.addEventListener("pointerup", cancel);
+    node.addEventListener("pointercancel", cancel);
+    node.addEventListener("contextmenu", (e) => e.preventDefault());
+    node.addEventListener("click", (e) => { if (fired) { fired = false; e.stopPropagation(); e.preventDefault(); } }, true);
+  }
+
+  function closeMsgMenu() {
+    document.querySelectorAll("#msg-menu").forEach((node) => node.remove());
+  }
+
+  // Popup over the blurred chat: Reply, Copy, Save idea, React, Cancel
+  function openMsgMenu(msg, chat) {
+    closeMsgMenu();
+    const finish = (action) => () => { closeMsgMenu(); action(); };
+    const menuItem = (label, icon, action) => {
+      const button = el("button", { class: "msg-menu-item", type: "button" });
+      button.innerHTML = icon;
+      button.append(el("span", { text: label }));
+      button.addEventListener("click", finish(action));
+      return button;
+    };
+    const items = [menuItem("Reply", MENU_ICONS.reply, () => { pendingReply = msg; renderReplyBar(); input.focus(); })];
+    if (msg.content && !msg.audio) {
+      items.push(menuItem("Copy", MENU_ICONS.copy, () => navigator.clipboard?.writeText(msg.content)));
+      const saved = state.ideas.some((i) => i.text === msg.content);
+      items.push(menuItem(saved ? "Saved" : "Save idea", MENU_ICONS.save, () => {
+        if (saved) return;
+        state.ideas.unshift({ id: uid(), text: msg.content, from: msg.role === "user" ? "You" : "zynk_ai", chat: chat.title, time: Date.now() });
+        saveState();
+        renderAll();
+      }));
+    }
+    const liked = !!(msg.reactions && msg.reactions["👍"]);
+    items.push(menuItem(liked ? "Remove reaction" : "React", MENU_ICONS.react, () => {
+      msg.reactions = msg.reactions || {};
+      if (msg.reactions["👍"]) delete msg.reactions["👍"]; else msg.reactions["👍"] = 1;
+      saveState();
+      renderAll();
+    }));
+    const cancel = el("button", { class: "msg-menu-cancel", type: "button", text: "Cancel" });
+    cancel.addEventListener("click", closeMsgMenu);
+    const card = el("div", { class: "msg-menu", role: "dialog", "aria-label": "Message options" }, [
+      el("div", { class: "msg-menu-preview", text: msgSnippet(msg) }),
+      el("div", { class: "msg-menu-list" }, items),
+      cancel,
+    ]);
+    const wrap = el("div", { class: "msg-menu-wrap", id: "msg-menu" }, [card]);
+    wrap.addEventListener("click", (e) => { if (e.target === wrap) closeMsgMenu(); });
+    document.body.append(wrap);
+  }
+
   function msgSnippet(m) {
     if (!m) return "";
     if (m.audio) return "Voice message";
@@ -481,30 +554,13 @@
     if (msg.content) bubbleChildren.push(el("div", { class: "text", text: msg.content }));
     bubbleChildren.push(el("div", { class: "footer" }, footerParts));
 
-    if (!msg.error) {
-      const saved = state.ideas.some((i) => i.text === msg.content);
-      // A voice note has no text to copy or save, so it only offers Reply
-      const textActions = msg.audio ? [] : [
-        el("button", { class: "act-btn", type: "button", text: "Copy", "data-act": "copy" }),
-        el("button", {
-          class: "act-btn",
-          type: "button",
-          text: saved ? "Saved ✓" : "Save idea",
-          "data-act": "save",
-        }),
-      ];
-      bubbleChildren.push(el("div", { class: "actions" }, [
-        ...textActions,
-        el("button", { class: "act-btn", type: "button", text: "Reply", "data-act": "reply" }),
-      ]));
-    }
-
     if (msg.error) {
       bubbleChildren.push(el("div", { class: "error-text", text: msg.error }));
       bubbleChildren.push(el("button", { class: "retry-btn", text: "Retry" }));
     }
 
     const bubble = el("div", { class: "bubble" }, bubbleChildren);
+    if (!msg.error) attachHoldMenu(bubble, msg, chat);
     const reactions = msg.reactions ? Object.entries(msg.reactions).filter(([, n]) => n > 0) : [];
     // The bubble and its reaction pill stack in one column, so the pill sits under the bubble
     const column = [bubble];
