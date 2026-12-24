@@ -1813,3 +1813,46 @@ body .soc-plus svg { width: 28px; height: 28px; }
 .sidebar-header .header-actions .icon-btn:not(#search-btn) { display: none !important; }
 .sidebar-header .header-actions #search-btn { display: grid !important; }
 .soc-head-menu { display: none !important; }
+
+/* ===== New chat features: composer swap, smart replies, drawers, jump to latest, call screen, gestures ===== */
+.soc-pane { position: relative; }
+.soc-form.has-text .soc-mic { display: none !important; }
+.soc-form:not(.has-text) .send-btn { display: none !important; }
+.soc-form.has-text .send-btn { animation: soc-pop .32s cubic-bezier(.2,1.5,.4,1); }
+@keyframes soc-pop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.soc-clip, .soc-emoji-btn { width: 40px; height: 40px; border-radius: 50%; border: 0; background: transparent; color: #94a3b8; display: grid; place-items: center; flex: 0 0 auto; cursor: pointer; }
+.soc-clip svg, .soc-emoji-btn svg { width: 22px; height: 22px; }
+.soc-smart { display: flex; gap: 8px; overflow-x: auto; padding: 0 12px 8px; scrollbar-width: none; }
+.soc-smart[hidden] { display: none !important; }
+.soc-smart-chip { flex: 0 0 auto; padding: 8px 14px; border-radius: 999px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16); color: #e2e8f0; font: inherit; font-size: 14px; cursor: pointer; }
+.soc-drawer, .soc-emoji-grid { margin: 0 12px 8px; padding: 10px; border-radius: 22px; background: rgba(17,26,46,.92); border: 1px solid rgba(255,255,255,.12); }
+.soc-drawer { display: flex; flex-direction: column; gap: 8px; }
+.soc-drawer[hidden], .soc-emoji-grid[hidden] { display: none !important; }
+.soc-drawer-item { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 14px; background: rgba(255,255,255,.05); border: 0; color: #fff; font: inherit; text-align: left; cursor: pointer; }
+.soc-drawer-icon { color: #06b6d4; display: inline-flex; }
+.soc-drawer-icon svg { width: 22px; height: 22px; }
+.soc-emoji-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
+.soc-emoji-grid button { background: none; border: 0; font-size: 22px; padding: 4px; cursor: pointer; }
+.soc-to-bottom { position: absolute; right: 14px; bottom: 120px; width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(255,255,255,.16); background: rgba(20,28,52,.82); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); color: #fff; display: grid; place-items: center; z-index: 5; box-shadow: 0 8px 20px rgba(0,0,0,.35); cursor: pointer; }
+.soc-to-bottom svg { width: 22px; height: 22px; }
+.soc-to-bottom[hidden] { display: none !important; }
+.soc-to-bottom-count { position: absolute; top: -5px; right: -5px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #10B981; color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; }
+.soc-to-bottom-count[hidden] { display: none !important; }
+.bubble { position: relative; }
+.soc-burst { position: absolute; left: 50%; top: 50%; font-size: 40px; pointer-events: none; animation: soc-burst .9s ease-out forwards; }
+@keyframes soc-burst { 0% { transform: translate(-50%, -50%) scale(.3); opacity: 1; } 100% { transform: translate(-50%, -110%) scale(1.6); opacity: 0; } }
+.sheet-card { animation: soc-spring .42s cubic-bezier(.2,1.3,.4,1); }
+@keyframes soc-spring { from { transform: translateY(40px); opacity: .4; } to { transform: translateY(0); opacity: 1; } }
+@keyframes soc-breathe { 0%, 100% { box-shadow: 0 0 0 0 rgba(99,102,241,.45); } 50% { box-shadow: 0 0 0 7px rgba(99,102,241,0); } }
+.chat-item .avatar-bot, .soc-convo.unseen .avatar { animation: soc-breathe 2.6s ease-in-out infinite; }
+.soc-call { position: fixed; inset: 0; z-index: 9998; display: flex; align-items: center; justify-content: center; background: radial-gradient(60% 45% at 12% 0%, rgba(99,102,241,.32), transparent 70%), radial-gradient(55% 40% at 100% 60%, rgba(6,182,212,.2), transparent 70%), #0B0F1A; }
+.soc-call-card { text-align: center; color: #fff; padding: 24px; width: 100%; box-sizing: border-box; max-width: 380px; }
+.soc-call-avatar { width: 110px; height: 110px; border-radius: 50%; margin: 0 auto 14px; display: grid; place-items: center; font-size: 44px; font-weight: 800; background: linear-gradient(135deg, #6366f1, #06b6d4); box-shadow: 0 0 40px rgba(99,102,241,.4); }
+.soc-call-card h2 { margin: 0 0 4px; font-size: 26px; font-weight: 800; }
+.soc-call-status { color: #94a3b8; margin: 0 0 14px; }
+.soc-call-timer { font-size: 36px; font-weight: 300; font-variant-numeric: tabular-nums; }
+.soc-call-row { display: flex; gap: 12px; justify-content: center; margin: 28px 0 18px; }
+.soc-call-btn { padding: 14px 18px; border-radius: 18px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.08); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.soc-call-btn.on { background: linear-gradient(135deg, #6366f1, #06b6d4); border-color: transparent; }
+.soc-call-btn.end { background: #ef4444; border-color: transparent; }
+.soc-call-note { color: #64748b; font-size: 13px; }

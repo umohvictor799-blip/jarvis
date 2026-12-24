@@ -218,10 +218,16 @@
   function rowPress(row, key, title, onTap) {
     let timer = 0;
     let held = false;
+    let tracking = false;
+    let startX = 0;
+    let startY = 0;
     const cancel = () => { clearTimeout(timer); timer = 0; };
     row.addEventListener("pointerdown", (event) => {
       if (event.button > 0) return;
       held = false;
+      tracking = true;
+      startX = event.clientX;
+      startY = event.clientY;
       cancel();
       timer = setTimeout(() => {
         timer = 0;
@@ -230,9 +236,24 @@
         openRowActions(key, title);
       }, 550);
     });
-    row.addEventListener("pointerup", cancel);
-    row.addEventListener("pointerleave", cancel);
-    row.addEventListener("pointercancel", cancel);
+    row.addEventListener("pointermove", (event) => {
+      if (!tracking || held) return;
+      const dx = event.clientX - startX;
+      const dy = event.clientY - startY;
+      if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { tracking = false; cancel(); return; }
+      if (Math.abs(dx) > 10) cancel();
+      if (dx < -70) {
+        tracking = false;
+        held = true;
+        cancel();
+        if (navigator.vibrate) navigator.vibrate(10);
+        openRowActions(key, title);
+      }
+    });
+    const end = () => { cancel(); tracking = false; };
+    row.addEventListener("pointerup", end);
+    row.addEventListener("pointerleave", end);
+    row.addEventListener("pointercancel", end);
     row.addEventListener("contextmenu", (event) => event.preventDefault());
     row.addEventListener("click", (event) => {
       if (held) { held = false; event.preventDefault(); event.stopPropagation(); return; }
@@ -251,6 +272,7 @@
     openSheetWith(title, el("div", { class: "soc-action-list" }, [
       item(pinned ? "Unpin chat" : "Pin chat", () => toggleIn(PIN_KEY, key)),
       item(muted ? "Unmute chat" : "Mute chat", () => toggleIn(MUTE_KEY, key)),
+      item(readSet(ARCHIVE_KEY).has(key) ? "Unarchive chat" : "Archive chat", () => toggleIn(ARCHIVE_KEY, key)),
     ]));
   }
 
@@ -435,6 +457,186 @@
     const btn = el("button", { type: "button", class: "soc-btn", text: "Turn on notifications" });
     btn.addEventListener("click", () => { try { notifyOn(); } catch (_) { /* browser refused */ } });
     return el("div", { class: "soc-profile" }, [el("p", { class: "soc-note", text: "Get a phone notification when a message arrives while Zynk is in the background." }), btn]);
+  }
+
+
+  // ---------- Chat assist: smart replies, attach and emoji drawers, jump to latest, call screen, gestures ----------
+  const ARCHIVE_KEY = "zynk.archived";
+  const EMOJI_SET = ["😀", "😂", "😍", "🥰", "😎", "🤔", "👍", "🙏", "🔥", "🎉", "😢", "😮", "❤️", "🙌", "✅", "😅"];
+  const ICON_PHONE = svg('<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>');
+  const ICON_CLIP = svg('<path d="M20 11.5l-8.5 8.5a5 5 0 0 1-7-7L13 4.5a3.5 3.5 0 0 1 5 5L9.5 18a2 2 0 0 1-3-3l7.5-7.5"/>');
+  const ICON_EMOJI = svg('<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c1 1.4 2.2 2 3.5 2s2.5-.6 3.5-2"/><circle cx="9" cy="10" r="0.8" fill="currentColor"/><circle cx="15" cy="10" r="0.8" fill="currentColor"/>');
+  const ICON_IMAGE = svg('<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 9"/>');
+
+  function suggestReplies(text) {
+    const t = String(text || "").toLowerCase();
+    if (!t) return [];
+    if (/\b(\d{1,2}(:\d{2})?\s?(am|pm)|meeting|tonight|tomorrow|today|friday|monday)\b/.test(t)) return ["Sounds good 👍", "Can we do 9?", "Send me the link"];
+    if (t.includes("?")) return ["Yes", "Not sure yet", "Let me check"];
+    return ["👍", "Okay", "Thanks!"];
+  }
+
+  function fmtClock(secs) {
+    return `${String(Math.floor(secs / 60)).padStart(2, "0")}:${String(secs % 60).padStart(2, "0")}`;
+  }
+
+  function burstHeart(bubble) {
+    const heart = el("span", { class: "soc-burst", text: "❤️", "aria-hidden": "true" });
+    bubble.append(heart);
+    setTimeout(() => heart.remove(), 900);
+  }
+
+  // Adds to one open chat: the jump-to-latest button, smart replies, the attach and emoji drawers.
+  function attachAssist(pane, list, parts) {
+    const count = el("span", { class: "soc-to-bottom-count", hidden: "" });
+    const down = el("button", { type: "button", class: "soc-to-bottom", "aria-label": "Jump to latest", hidden: "", html: svg('<path d="M12 5v14M6 13l6 6 6-6"/>') });
+    down.append(count);
+    let unseen = 0;
+    const atBottom = () => list.scrollHeight - list.scrollTop - list.clientHeight < 120;
+    const paintDown = () => {
+      const away = !atBottom();
+      down.hidden = !away;
+      count.hidden = !(away && unseen > 0);
+      count.textContent = unseen > 99 ? "99+" : String(unseen);
+    };
+    list.addEventListener("scroll", () => { if (atBottom()) unseen = 0; paintDown(); }, { passive: true });
+    down.addEventListener("click", () => { unseen = 0; list.scrollTo({ top: list.scrollHeight, behavior: "smooth" }); paintDown(); });
+
+    const smart = el("div", { class: "soc-smart", hidden: "" });
+    const paintSmart = () => {
+      const rows = list.querySelectorAll(".msg-row");
+      const last = rows[rows.length - 1];
+      const incoming = !!last && last.classList.contains("in") && !last.classList.contains("pending");
+      const textEl = incoming ? last.querySelector(".text") : null;
+      const picks = textEl && !parts.input.value.trim() ? suggestReplies(textEl.textContent) : [];
+      smart.hidden = picks.length === 0;
+      smart.replaceChildren(...picks.map((label) => {
+        const chip = el("button", { type: "button", class: "soc-smart-chip", text: label });
+        chip.addEventListener("click", () => { parts.input.value = label; parts.input.dispatchEvent(new Event("input")); parts.input.focus(); smart.hidden = true; });
+        return chip;
+      }));
+    };
+    new MutationObserver((records) => {
+      const added = records.reduce((n, r) => n + r.addedNodes.length, 0);
+      if (added && !atBottom()) unseen += added;
+      paintDown();
+      paintSmart();
+    }).observe(list, { childList: true });
+    parts.input.addEventListener("input", paintSmart);
+
+    const clip = el("button", { type: "button", class: "soc-clip", "aria-label": "Attach", title: "Attach", html: ICON_CLIP });
+    const emojiBtn = el("button", { type: "button", class: "soc-emoji-btn", "aria-label": "Emoji", title: "Emoji", html: ICON_EMOJI });
+    const drawer = el("div", { class: "soc-drawer", hidden: "" });
+    const emojiGrid = el("div", { class: "soc-emoji-grid", hidden: "" });
+    function shareLocation() {
+      if (!navigator.geolocation) return;
+      const prior = parts.input.value;
+      navigator.geolocation.getCurrentPosition((pos) => {
+        parts.input.value = `📍 https://maps.google.com/?q=${pos.coords.latitude.toFixed(5)},${pos.coords.longitude.toFixed(5)}`;
+        parts.input.dispatchEvent(new Event("input"));
+        parts.composer.requestSubmit();
+        parts.input.value = prior;
+        parts.input.dispatchEvent(new Event("input"));
+      }, () => { /* location refused: nothing is sent */ }, { timeout: 10000 });
+    }
+    const drawerItem = (icon, label, run) => {
+      const btn = el("button", { type: "button", class: "soc-drawer-item" }, [el("span", { class: "soc-drawer-icon", html: icon }), el("span", { text: label })]);
+      btn.addEventListener("click", () => { drawer.hidden = true; run(); });
+      return btn;
+    };
+    drawer.append(
+      drawerItem(ICON_IMAGE, "Photos & video", () => parts.fileIn.click()),
+      drawerItem(ICON_CAMERA, "Camera", () => parts.fileCam.click()),
+      drawerItem(ICON_PIN, "Location", shareLocation),
+    );
+    emojiGrid.append(...EMOJI_SET.map((emoji) => {
+      const btn = el("button", { type: "button", text: emoji, "aria-label": `Insert ${emoji}` });
+      btn.addEventListener("click", () => { parts.input.value += emoji; parts.input.dispatchEvent(new Event("input")); parts.input.focus(); });
+      return btn;
+    }));
+    clip.addEventListener("click", () => { drawer.hidden = !drawer.hidden; emojiGrid.hidden = true; });
+    emojiBtn.addEventListener("click", () => { emojiGrid.hidden = !emojiGrid.hidden; drawer.hidden = true; });
+    parts.composer.insertBefore(emojiBtn, parts.input);
+    parts.composer.insertBefore(clip, emojiBtn);
+    pane.insertBefore(smart, parts.composer);
+    pane.insertBefore(drawer, parts.composer);
+    pane.insertBefore(emojiGrid, parts.composer);
+    pane.insertBefore(down, parts.composer);
+  }
+
+  // The call screen: timer and controls. Live audio and video are not connected yet.
+  function openCall(name, video) {
+    if (document.querySelector(".soc-call")) return;
+    let secs = 0;
+    let muted = false;
+    let speaker = false;
+    const timer = el("span", { class: "soc-call-timer", text: "00:00" });
+    const mute = el("button", { type: "button", class: "soc-call-btn", text: "Mute" });
+    mute.addEventListener("click", () => { muted = !muted; mute.textContent = muted ? "Unmute" : "Mute"; mute.classList.toggle("on", muted); });
+    const spk = el("button", { type: "button", class: "soc-call-btn", text: "Speaker" });
+    spk.addEventListener("click", () => { speaker = !speaker; spk.classList.toggle("on", speaker); });
+    const end = el("button", { type: "button", class: "soc-call-btn end", text: "End" });
+    const tick = setInterval(() => { secs += 1; timer.textContent = fmtClock(secs); }, 1000);
+    const overlay = el("div", { class: "soc-call", role: "dialog", "aria-label": video ? "Video call" : "Voice call" }, [
+      el("div", { class: "soc-call-card" }, [
+        el("div", { class: "soc-call-avatar", text: String(name).slice(0, 1).toUpperCase() }),
+        el("h2", { text: name }),
+        el("p", { class: "soc-call-status", text: video ? "Video call" : "Voice call" }),
+        timer,
+        el("div", { class: "soc-call-row" }, [mute, spk, end]),
+        el("p", { class: "soc-call-note", text: "Calls are not connected yet. This screen shows the call controls only." }),
+      ]),
+    ]);
+    end.addEventListener("click", () => { clearInterval(tick); overlay.remove(); });
+    document.body.append(overlay);
+  }
+
+  function wireCallButtons() {
+    const cb = $("call-btn");
+    if (cb && !cb.dataset.wired) {
+      cb.dataset.wired = "1";
+      cb.addEventListener("click", () => openCall("zynk_ai", false));
+    }
+  }
+
+  // Swipe from the left edge goes back, like the back arrow.
+  function wireEdgeBack() {
+    let startX = 0;
+    let startY = 0;
+    let edge = false;
+    document.addEventListener("touchstart", (event) => {
+      const touch = event.touches[0];
+      edge = touch.clientX < 24;
+      startX = touch.clientX;
+      startY = touch.clientY;
+    }, { passive: true });
+    document.addEventListener("touchend", (event) => {
+      if (!edge) return;
+      edge = false;
+      const touch = event.changedTouches[0];
+      if (touch.clientX - startX < 70 || Math.abs(touch.clientY - startY) > 60) return;
+      const app = document.querySelector(".app.show-chat");
+      if (!app) return;
+      const pane = document.querySelector(".soc-pane");
+      const back = pane ? pane.querySelector(".back-btn") : document.getElementById("back-btn");
+      if (back) back.click();
+    }, { passive: true });
+  }
+
+  function openArchived() {
+    const keys = [...readSet(ARCHIVE_KEY)];
+    if (!keys.length) {
+      openSheetWith("Archived chats", el("p", { class: "soc-note", text: "No archived chats." }));
+      return;
+    }
+    openSheetWith("Archived chats", el("div", { class: "soc-action-list" }, keys.map((key) => {
+      const friend = convos.find((f) => "dm:" + f.username === key);
+      const group = groupsData.find((g) => "group:" + g.id === key);
+      const name = friend ? displayName(friend) : group ? group.name : key;
+      const btn = el("button", { type: "button", class: "soc-action-btn", text: "Unarchive " + name });
+      btn.addEventListener("click", () => { toggleIn(ARCHIVE_KEY, key); renderConvos(); openArchived(); });
+      return btn;
+    })));
   }
 
   function renderTabBar() {
@@ -632,6 +834,7 @@
       profileRow(ICON_BRUSH, "Appearance", "Chat colour, layout, wallpaper", () => { const p = el("div", { class: "soc-profile" }); attachSettings(p); openSheetWith("Appearance", p); }),
       profileRow(ICON_PEOPLE, "Accounts", "Switch or add an account", () => { $("sheet").hidden = true; const b = $("accounts-btn"); if (b) b.click(); }),
       profileRow(ICON_GEAR, "Settings", "App settings", () => { $("sheet").hidden = true; const b = $("settings-btn"); if (b) b.click(); }),
+      profileRow(ICON_DB, "Archived chats", "Chats you put away", openArchived),
       profileRow(ICON_SPARK, "zynk_ai Settings", "Custom prompts, voice, memory", () => { $("sheet").hidden = true; openZynk(); }),
       profileRow(ICON_BELL, "Notifications & Sounds", "Alerts, tones, vibration", () => openSheetWith("Notifications & Sounds", notifyPanel())),
       profileRow(ICON_DB, "Storage & Data", "Location sharing", () => { const p = el("div", { class: "soc-profile" }); p.append(locationBlock()); openSheetWith("Storage & Data", p); }),
@@ -1189,6 +1392,13 @@
     const row = el("div", { class: "msg-row " + (mine ? "out" : "in") + (msg.pending ? " pending" : "") }, [bubble]);
     if (readSet(MSGPIN_KEY).has(String(msg.id))) bubble.classList.add("soc-msg-pinned");
     holdToReact(row, bubble, msg, pick, opts.reply, messageMenu(msg));
+    let lastTap = 0;
+    row.addEventListener("click", (event) => {
+      if (msg.pending || event.target.closest("button, audio, video, .soc-voice, .soc-react")) return;
+      const now = Date.now();
+      if (now - lastTap < 320) { lastTap = 0; burstHeart(bubble); pick("❤️"); return; }
+      lastTap = now;
+    });
     return row;
   }
 
@@ -1402,7 +1612,8 @@
     // Hidden pickers: one opens the camera, the other the photo and video gallery.
     const fileCam = el("input", { type: "file", accept: "image/*", capture: "environment", hidden: "" });
     const fileIn = el("input", { type: "file", accept: "image/*,video/*", hidden: "" });
-    const composer = el("form", { class: "composer" }, [recTime, input, camera, mic, send, fileCam, fileIn]);
+    const composer = el("form", { class: "composer soc-form" }, [recTime, input, camera, mic, send, fileCam, fileIn]);
+    input.addEventListener("input", () => composer.classList.toggle("has-text", input.value.trim().length > 0));
     return { recTime, camera, fileCam, fileIn, input, mic, send, composer };
   }
 
@@ -1473,17 +1684,21 @@
     const handleEl = el("div", { class: "status", text: "@" + user.username });
     const menuBtn = el("button", { class: "icon-btn", type: "button", "aria-label": "Edit contact name", title: "Edit contact name", text: "⋮" });
     const avatarBox = presenceAvatar(tapToView(ringAvatar(avatarEl(user.avatar, displayName(user), 38), user.username), user), user);
+    const callBtn = el("button", { class: "icon-btn", type: "button", "aria-label": "Voice call", title: "Voice call", html: ICON_PHONE });
+    callBtn.addEventListener("click", () => openCall(displayName(user), false));
     const header = el("header", { class: "chat-header" }, [
       back,
       avatarBox,
       el("div", { class: "chat-title" }, [nameEl, handleEl]),
+      callBtn,
       menuBtn,
     ]);
     const list = el("main", { class: "messages" });
     const error = el("p", { class: "error-text" });
     const parts = buildComposer();
     wireDraft(parts.input, "dm:" + user.username, parts.composer);
-    pane.append(header, list, error, parts.composer);
+
+    attachAssist(pane, list, parts);
     app.append(pane);
     app.classList.add("show-chat", "soc-open");
 
@@ -1854,8 +2069,10 @@
       ...groupsData.map((group) => ({ key: "group:" + group.id, node: groupRow(group) })),
       ...convos.map((friend) => ({ key: "dm:" + friend.username, node: convoRow(friend) })),
     ];
-    rows.sort((a, b) => (isPinned(b.key) ? 1 : 0) - (isPinned(a.key) ? 1 : 0));
-    box.replaceChildren(...rows.map((row) => row.node));
+    const archived = readSet(ARCHIVE_KEY);
+    const shown = rows.filter((row) => !archived.has(row.key));
+    shown.sort((a, b) => (isPinned(b.key) ? 1 : 0) - (isPinned(a.key) ? 1 : 0));
+    box.replaceChildren(...shown.map((row) => row.node));
   }
 
   function openFriend(friend) {
@@ -2675,6 +2892,7 @@
     const parts = buildComposer();
     wireDraft(parts.input, "group:" + id, parts.composer);
     pane.append(header, list, error, parts.composer);
+    attachAssist(pane, list, parts);
     app.append(pane);
     app.classList.add("show-chat", "soc-open");
 
@@ -3319,6 +3537,8 @@
     renderTabBar();
     renderFilterChips();
     showLockIfNeeded();
+    wireCallButtons();
+    wireEdgeBack();
     loadMe().then(refreshMyAvatar);
     const sheetObserver = new MutationObserver(() => {
       if (!$("sheet").hidden) addWallpaperSection();
