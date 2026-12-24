@@ -1959,3 +1959,17 @@ body .sheet { z-index: 90 !important; }
 .soc-wa-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .soc-wa-title { font-size: 17px; font-weight: 700; }
 .soc-wa-sub { font-size: 14px; color: #94a3b8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ===== Round 5: plus beside the home search bar; bottom bar transparent liquid glass ===== */
+.search-wrap { display: flex !important; align-items: center; gap: 10px; }
+.search-wrap input { flex: 1 1 auto; min-width: 0; }
+.soc-search-plus { flex: 0 0 auto; width: 44px; height: 44px; border: 0; background: transparent; color: #e2e8f0; display: grid; place-items: center; padding: 0; cursor: pointer; }
+.soc-search-plus svg { width: 28px; height: 28px; stroke-width: 2.2; }
+.soc-search-plus:active { transform: scale(.92); }
+html body nav.soc-tabs.soc-tabs {
+  background: transparent !important;
+  border: 1px solid rgba(255,255,255,.18) !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: blur(16px) saturate(170%) !important;
+  backdrop-filter: blur(16px) saturate(170%) !important;
+}

@@ -744,16 +744,20 @@
     openSheetWith("Storage & Data", body);
   }
   // Header of Chats: search (in the page), new message next to it, and the call log in the corner.
+  // Home header: the call log in the corner. The plus sits beside the search bar.
   function renderHeaderActions() {
     const bar = document.querySelector(".sidebar-header .header-actions");
-    if (!bar || bar.querySelector(".soc-new-msg")) return;
-    const compose = el("button", { type: "button", class: "icon-btn soc-new-msg", "aria-label": "Add contact", title: "Add contact", html: ICON_PLUS });
-    compose.addEventListener("click", () => openPeople());
-    const log = el("button", { type: "button", class: "icon-btn soc-calllog-btn", "aria-label": "Call log", title: "Call log", html: ICON_PHONE });
-    log.addEventListener("click", () => openCallLog());
-    const search = $("search-btn");
-    if (search) search.after(compose); else bar.prepend(compose);
-    bar.append(log);
+    if (bar && !bar.querySelector(".soc-calllog-btn")) {
+      const log = el("button", { type: "button", class: "icon-btn soc-calllog-btn", "aria-label": "Call log", title: "Call log", html: ICON_PHONE });
+      log.addEventListener("click", () => openCallLog());
+      bar.append(log);
+    }
+    const wrap = document.querySelector(".search-wrap");
+    if (wrap && !wrap.querySelector(".soc-search-plus")) {
+      const plus = el("button", { type: "button", class: "soc-search-plus", "aria-label": "Add contact", title: "Add contact", html: ICON_PLUS });
+      plus.addEventListener("click", () => openPeople());
+      wrap.append(plus);
+    }
   }
 
   function wireCallButtons() {
