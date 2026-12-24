@@ -414,6 +414,15 @@
     document.body.append(overlay);
   }
 
+  // Log out of this account on this phone. Greyed out when nobody is signed in.
+  function logoutButton() {
+    const signedIn = !!session();
+    const b = el("button", { type: "button", class: "soc-btn soc-danger", text: signedIn ? "Log out" : "Not signed in" });
+    b.disabled = !signedIn;
+    b.addEventListener("click", () => { if (window.zynkLogout) window.zynkLogout(); });
+    return b;
+  }
+
   function appLockPanel() {
     const panel = el("div", { class: "soc-lock-panel" });
     const paint = () => {
@@ -901,7 +910,7 @@
       ]),
     ]);
     const settings = el("div", { class: "soc-settings-card" }, [
-      profileRow(ICON_LOCK, "Account & Security", localStorage.getItem(LOCK_KEY) ? "PIN lock is on" : "PIN lock is off", () => openSheetWith("Account & Security", appLockPanel())),
+      profileRow(ICON_LOCK, "Account & Security", localStorage.getItem(LOCK_KEY) ? "PIN lock is on" : "PIN lock is off", () => openSheetWith("Account & Security", el("div", { class: "soc-account-panel" }, [appLockPanel(), logoutButton()]))),
       profileRow(ICON_EYE, "Privacy", "Last seen, disappearing messages, location", () => { const p = el("div", { class: "soc-profile" }); attachPrivacy(p); p.append(locationBlock()); openSheetWith("Privacy", p); }),
       profileRow(ICON_BRUSH, "Appearance", "Chat colour, layout, wallpaper", () => { const p = el("div", { class: "soc-profile" }); attachSettings(p); openSheetWith("Appearance", p); }),
       profileRow(ICON_PEOPLE, "Accounts", "Switch or add an account", () => { $("sheet").hidden = true; const b = $("accounts-btn"); if (b) b.click(); }),

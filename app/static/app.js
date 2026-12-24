@@ -1327,6 +1327,18 @@
     }
   }
 
+  // Log out of the account on this phone. Profile > Account & Security uses this.
+  window.zynkLogout = async () => {
+    const active = currentAccount();
+    if (!active) { showAuth("signin"); return; }
+    try { await fetch("/auth/signout", { method: "POST", headers: authHeaders() }); } catch (_) { /* offline: still log out here */ }
+    forgetAccountHere(active.id);
+    closeSheet();
+    const next = readAccounts()[0];
+    if (next) switchAccount(next.id);
+    else showAuth("signin");
+  };
+
   // Facts Zynk remembers about you, from the server. Each one can be forgotten.
   async function renderMemory(container) {
     if (!currentAccount()) {

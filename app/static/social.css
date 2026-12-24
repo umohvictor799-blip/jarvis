@@ -1894,3 +1894,7 @@ body .sheet { z-index: 90 !important; }
 .soc-screen-head { display: grid !important; grid-template-columns: 44px 1fr 44px !important; align-items: center !important; gap: 6px; }
 .soc-screen-head .soc-screen-back { display: grid !important; width: 40px !important; height: 40px !important; place-items: center; }
 .soc-screen-head .soc-screen-back svg { width: 22px; height: 22px; }
+
+/* Account & Security: PIN, log out, delete account, stacked */
+.soc-account-panel { display: flex; flex-direction: column; gap: 16px; width: 100%; }
+.soc-account-panel > .soc-btn { width: 100%; }
