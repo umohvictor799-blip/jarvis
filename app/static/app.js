@@ -308,7 +308,7 @@
         ? el("div", { class: "preview" }, [el("span", { class: "typing-bubble soc-row-typing", "aria-label": "Typing" }, [el("i"), el("i"), el("i")])])
         : el("div", { class: "preview", text: previewOf(chat) });
       const item = el("li", {
-        class: "chat-item" + (chat.id === state.activeId ? " active" : ""),
+        class: "chat-item" + (chat.id === state.activeId ? " active" : "") + (unread > 0 ? " unseen" : ""),
         "data-id": chat.id,
       }, [
         el("div", { class: "avatar avatar-bot", text: "J" }),

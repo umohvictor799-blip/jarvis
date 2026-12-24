@@ -2847,11 +2847,31 @@
     };
   }
 
+  // Filter chips above the chat list: All, Unread, AI, Groups. The list is filtered by CSS on the sidebar.
+  function renderFilterChips() {
+    const list = $("chat-list");
+    if (!list || $("soc-chips")) return;
+    const row = el("div", { class: "soc-chips", id: "soc-chips", role: "group", "aria-label": "Filter chats" });
+    const sidebar = document.querySelector(".sidebar");
+    const buttons = [["all", "All"], ["unread", "Unread"], ["ai", "AI"], ["groups", "Groups"]].map(([key, label]) => {
+      const b = el("button", { type: "button", class: "soc-chip", text: label });
+      b.setAttribute("aria-pressed", String(key === "all"));
+      b.addEventListener("click", () => {
+        if (sidebar) sidebar.dataset.filter = key;
+        buttons.forEach((other) => other.setAttribute("aria-pressed", String(other === b)));
+      });
+      return b;
+    });
+    row.append(...buttons);
+    list.before(row);
+  }
+
   function init() {
     applyDefaultLook();
     applyDarkClass();
     applyWallpaper(savedWallpaper());
     renderTabBar();
+    renderFilterChips();
     loadMe().then(refreshMyAvatar);
     const sheetObserver = new MutationObserver(() => {
       if (!$("sheet").hidden) addWallpaperSection();
