@@ -1898,3 +1898,14 @@ body .sheet { z-index: 90 !important; }
 /* Account & Security: PIN, log out, delete account, stacked */
 .soc-account-panel { display: flex; flex-direction: column; gap: 16px; width: 100%; }
 .soc-account-panel > .soc-btn { width: 100%; }
+
+/* ===== Password eye on sign-in and reset forms ===== */
+.soc-pass-wrap { position: relative; display: block; width: 100%; }
+.soc-pass-wrap input { width: 100%; padding-right: 48px !important; box-sizing: border-box; }
+.soc-eye {
+  position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+  width: 36px; height: 36px; border-radius: 50%; border: 0; background: transparent;
+  color: #94a3b8; display: grid; place-items: center; cursor: pointer; padding: 0;
+}
+.soc-eye:hover, .soc-eye:focus-visible { color: #fff; }
+.soc-eye svg { width: 20px; height: 20px; }

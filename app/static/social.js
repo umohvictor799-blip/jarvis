@@ -3618,7 +3618,30 @@
     list.before(row);
   }
 
+  // Every password box on the sign-in and reset forms gets an eye: tap it to see what you are typing.
+  function wirePasswordEyes() {
+    const eyeOpen = svg('<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>');
+    const eyeShut = svg('<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M3 3l18 18"/>');
+    document.querySelectorAll("#auth input[type=password], #reset-form input[type=password]").forEach((input) => {
+      if (input.dataset.eye) return;
+      input.dataset.eye = "1";
+      const wrap = el("span", { class: "soc-pass-wrap" });
+      input.before(wrap);
+      wrap.append(input);
+      const eye = el("button", { type: "button", class: "soc-eye", "aria-label": "Show password", title: "Show password", html: eyeOpen });
+      eye.addEventListener("click", () => {
+        const show = input.type === "password";
+        input.type = show ? "text" : "password";
+        eye.innerHTML = show ? eyeShut : eyeOpen;
+        eye.setAttribute("aria-label", show ? "Hide password" : "Show password");
+        eye.title = show ? "Hide password" : "Show password";
+      });
+      wrap.append(eye);
+    });
+  }
+
   function init() {
+    wirePasswordEyes();
     applyDefaultLook();
     applyDarkClass();
     applyWallpaper(savedWallpaper());
