@@ -2448,3 +2448,16 @@ body .ic-call audio { display: none; }
 /* Location actions: a tidy 2 x 2 grid so all four buttons fit at phone width */
 .soc-loc-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
 .soc-loc-actions > * { min-width: 0; white-space: normal; text-align: center; }
+
+/* Chat bubbles: roomy padding, comfortable line height and a minimum width, so short messages
+   are not squeezed. Applies in every chat layout (the compact layout is retired). */
+[data-chat-layout] .msg-row { margin-top: 4px !important; margin-bottom: 4px !important; }
+#chat .msg-row .bubble, .msg-row .bubble {
+  min-width: 72px !important;
+  padding: 11px 15px 8px !important;
+  box-sizing: border-box !important;
+}
+.msg-row .bubble .text { line-height: 1.45 !important; letter-spacing: 0.005em; }
+.msg-row .bubble .footer { margin-top: 6px !important; line-height: 1.2 !important; }
+.msg-row .bubble .quote { margin-bottom: 6px; }
+[data-chat-layout="compact"] .msg-row .bubble { padding: 11px 15px 8px !important; }

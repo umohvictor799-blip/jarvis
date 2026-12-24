@@ -1673,8 +1673,10 @@
   // Chat layout (comfortable or compact) and font size: the only two things about chats users can change.
   const LAYOUT_KEY = "zynk.chatLayout";
   const FONT_KEY = "zynk.chatFont";
+  // Chats always use the comfortable layout now; a compact choice saved earlier is cleared.
   function chatLayout() {
-    try { return localStorage.getItem(LAYOUT_KEY) === "compact" ? "compact" : "comfortable"; } catch (_) { return "comfortable"; }
+    try { localStorage.removeItem(LAYOUT_KEY); } catch (_) { /* storage blocked */ }
+    return "comfortable";
   }
   function setChatLayout(value) {
     document.documentElement.setAttribute("data-chat-layout", value);
