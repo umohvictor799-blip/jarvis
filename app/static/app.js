@@ -143,6 +143,26 @@
 
   // A photo chosen but not sent yet: { thumb, full } as JPEG data URLs.
   let pendingPhoto = null;
+  // Reply target chosen with Reply; the next message quotes it.
+  let pendingReply = null;
+  const EMOJIS = ["😀","😂","😍","😊","😎","🤔","👍","🙏","🔥","❤️","🎉","😢","😮","👏","🙌","💯","✅","🤝","😅","😴","🥳","💡","📌","🚀"];
+  const REPLY_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5V20"/></svg>';
+  const PLAY_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>';
+  const PAUSE_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
+  function msgSnippet(m) {
+    if (!m) return "";
+    if (m.audio) return "Voice message";
+    if (m.image && !m.content) return "Photo";
+    return (m.content || "").slice(0, 80);
+  }
+  function replyInfo(m) {
+    return m ? { name: m.role === "user" ? "You" : "zynk_ai", snip: msgSnippet(m) } : undefined;
+  }
+  function notice(text) {
+    const note = el("div", { class: "zy-toast", role: "status", text });
+    document.body.append(note);
+    setTimeout(() => note.remove(), 2600);
+  }
 
   // ---------- Look (colours) ----------
 
@@ -390,6 +410,35 @@
     else messagesEl.scrollTop = previousTop;
   }
 
+  function voiceNote(msg) {
+    const secs = msg.secs || 1;
+    const audio = new Audio(msg.audio);
+    const playBtn = el("button", { class: "voice-play", type: "button", "aria-label": "Play voice note" });
+    playBtn.innerHTML = PLAY_ICON;
+    audio.addEventListener("ended", () => { playBtn.innerHTML = PLAY_ICON; });
+    playBtn.addEventListener("click", () => {
+      if (audio.paused) { audio.play().catch(() => notice("This voice note could not play.")); playBtn.innerHTML = PAUSE_ICON; }
+      else { audio.pause(); playBtn.innerHTML = PLAY_ICON; }
+    });
+    const bars = el("div", { class: "voice-bars" });
+    for (let i = 0; i < 28; i++) {
+      const bar = el("i");
+      bar.style.height = (4 + Math.round(Math.abs(Math.sin(i * 1.7 + secs)) * 16)) + "px";
+      bars.append(bar);
+    }
+    const label = Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0");
+    return el("div", { class: "voice" }, [playBtn, bars, el("span", { class: "voice-time", text: label })]);
+  }
+
+  function renderReplyBar() {
+    const bar = $("reply-bar");
+    bar.hidden = !pendingReply;
+    if (pendingReply) {
+      $("reply-bar-name").textContent = pendingReply.role === "user" ? "You" : "zynk_ai";
+      $("reply-bar-snip").textContent = msgSnippet(pendingReply);
+    }
+  }
+
   function renderBubble(msg, chat, index) {
     const isUser = msg.role === "user";
     const rowClass = "msg-row " + (isUser ? "out" : "in") + (msg.error ? " error" : "");
@@ -407,6 +456,20 @@
 
     const bubbleChildren = [];
 
+    if (msg.replyTo) {
+      const arrow = el("span", { class: "quote-arrow" });
+      arrow.innerHTML = REPLY_ICON;
+      bubbleChildren.push(el("div", { class: "quote" }, [
+        arrow,
+        el("div", { class: "quote-body" }, [
+          el("b", { text: msg.replyTo.name }),
+          el("span", { text: msg.replyTo.snip }),
+        ]),
+      ]));
+    }
+
+    if (msg.audio) bubbleChildren.push(voiceNote(msg));
+
     if (msg.image) {
       const photo = el("img", { class: "photo", src: msg.image, alt: isUser ? "Your photo" : "Picture" });
       photo.addEventListener("error", () => {
@@ -420,7 +483,8 @@
 
     if (!msg.error) {
       const saved = state.ideas.some((i) => i.text === msg.content);
-      bubbleChildren.push(el("div", { class: "actions" }, [
+      // A voice note has no text to copy or save, so it only offers Reply
+      const textActions = msg.audio ? [] : [
         el("button", { class: "act-btn", type: "button", text: "Copy", "data-act": "copy" }),
         el("button", {
           class: "act-btn",
@@ -428,6 +492,10 @@
           text: saved ? "Saved ✓" : "Save idea",
           "data-act": "save",
         }),
+      ];
+      bubbleChildren.push(el("div", { class: "actions" }, [
+        ...textActions,
+        el("button", { class: "act-btn", type: "button", text: "Reply", "data-act": "reply" }),
       ]));
     }
 
@@ -436,7 +504,31 @@
       bubbleChildren.push(el("button", { class: "retry-btn", text: "Retry" }));
     }
 
-    const row = el("div", { class: rowClass }, [el("div", { class: "bubble" }, bubbleChildren)]);
+    const bubble = el("div", { class: "bubble" }, bubbleChildren);
+    const reactions = msg.reactions ? Object.entries(msg.reactions).filter(([, n]) => n > 0) : [];
+    // The bubble and its reaction pill stack in one column, so the pill sits under the bubble
+    const column = [bubble];
+    if (reactions.length) {
+      column.push(el("div", { class: "reactions" }, reactions.map(([emoji, n]) =>
+        el("span", { class: "reaction", text: n > 1 ? emoji + " " + n : emoji }))));
+    }
+    const row = el("div", { class: rowClass }, [el("div", { class: "bubble-col" }, column)]);
+
+    // Double-tap a message to react with a thumbs up (tap again to take it back).
+    bubble.addEventListener("dblclick", () => {
+      if (msg.error) return;
+      msg.reactions = msg.reactions || {};
+      const count = msg.reactions["👍"] ? 0 : 1;
+      if (count) msg.reactions["👍"] = 1; else delete msg.reactions["👍"];
+      saveState();
+      renderAll();
+    });
+
+    row.querySelector('[data-act="reply"]')?.addEventListener("click", () => {
+      pendingReply = msg;
+      renderReplyBar();
+      input.focus();
+    });
 
     row.querySelector('[data-act="copy"]')?.addEventListener("click", () => {
       navigator.clipboard?.writeText(msg.content);
@@ -597,6 +689,9 @@
     autoGrow();
     pendingPhoto = null;
     renderAttachBar();
+    const replyTo = replyInfo(pendingReply);
+    pendingReply = null;
+    renderReplyBar();
 
     // "create a picture of a fox" is answered with a picture, not a model reply.
     const request = !photo && text.match(PICTURE_REQUEST);
@@ -613,6 +708,7 @@
       time: Date.now(),
       status: "sent",
       image: photo ? photo.thumb : undefined,
+      replyTo,
     };
     chat.messages.push(userMsg);
     if (chat.title === "New chat") chat.title = (text || "Photo").slice(0, 32);
@@ -621,7 +717,7 @@
     renderAll(true);
 
     const history = chat.messages
-      .filter((m) => !m.error)
+      .filter((m) => !m.error && !m.audio)
       .slice(-MAX_HISTORY)
       .map(({ role, content }) => ({ role, content: (content || "Photo").slice(0, MAX_TEXT) }));
 
@@ -1831,6 +1927,78 @@
   // ---------- Wiring ----------
 
   sendBtn.addEventListener("click", send);
+
+  $("reply-cancel").addEventListener("click", () => { pendingReply = null; renderReplyBar(); });
+
+  // Emoji tray: tap an emoji to put it at the cursor
+  const tray = $("emoji-tray");
+  $("emoji-btn").addEventListener("click", () => {
+    if (!tray.childElementCount) {
+      EMOJIS.forEach((emoji) => {
+        const pick = el("button", { class: "emoji-pick", type: "button", text: emoji, "aria-label": "Insert " + emoji });
+        pick.addEventListener("click", () => {
+          const start = input.selectionStart ?? input.value.length;
+          const end = input.selectionEnd ?? start;
+          input.value = input.value.slice(0, start) + emoji + input.value.slice(end);
+          input.selectionStart = input.selectionEnd = start + emoji.length;
+          input.focus();
+          autoGrow();
+        });
+        tray.append(pick);
+      });
+    }
+    tray.hidden = !tray.hidden;
+  });
+
+  // Voice note: tap the mic to start, tap again to stop and keep the note in the chat
+  let recorder = null;
+  let recChunks = [];
+  let recStart = 0;
+  const micBtn = $("mic-btn");
+  function setRecording(on) {
+    micBtn.classList.toggle("recording", on);
+    input.placeholder = on ? "Recording… tap the mic to stop" : "Message";
+  }
+  micBtn.addEventListener("click", async () => {
+    if (recorder) { recorder.stop(); return; }
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      notice("Voice notes are not supported in this browser.");
+      return;
+    }
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (_) {
+      notice("Allow the microphone to record a voice note.");
+      return;
+    }
+    recChunks = [];
+    recorder = new MediaRecorder(stream);
+    recorder.addEventListener("dataavailable", (e) => { if (e.data && e.data.size) recChunks.push(e.data); });
+    recorder.addEventListener("stop", () => {
+      stream.getTracks().forEach((t) => t.stop());
+      const secs = Math.max(1, Math.round((Date.now() - recStart) / 1000));
+      const blob = new Blob(recChunks, { type: recorder.mimeType || "audio/webm" });
+      recorder = null;
+      setRecording(false);
+      const reader = new FileReader();
+      reader.addEventListener("load", () => sendVoice(reader.result, secs));
+      reader.readAsDataURL(blob);
+    });
+    recStart = Date.now();
+    recorder.start();
+    setRecording(true);
+  });
+
+  function sendVoice(dataUrl, secs) {
+    const chat = activeChat();
+    const replyTo = replyInfo(pendingReply);
+    pendingReply = null;
+    renderReplyBar();
+    chat.messages.push({ id: uid(), role: "user", content: "", time: Date.now(), status: "sent", audio: dataUrl, secs, replyTo });
+    saveState();
+    renderAll(true);
+  }
 
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) {

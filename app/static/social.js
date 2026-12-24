@@ -743,15 +743,8 @@
     body.append(clearLog, clearDrafts);
     openSheetWith("Storage & Data", body);
   }
-  // Header of Chats: search (in the page), new message next to it, and the call log in the corner.
-  // Home header: the call log in the corner. The plus sits beside the search bar.
+  // The search bar is always shown, so the header has no search or call-log icon. The plus sits beside the search bar.
   function renderHeaderActions() {
-    const bar = document.querySelector(".sidebar-header .header-actions");
-    if (bar && !bar.querySelector(".soc-calllog-btn")) {
-      const log = el("button", { type: "button", class: "icon-btn soc-calllog-btn", "aria-label": "Call log", title: "Call log", html: ICON_PHONE });
-      log.addEventListener("click", () => openCallLog());
-      bar.append(log);
-    }
     const wrap = document.querySelector(".search-wrap");
     if (wrap && !wrap.querySelector(".soc-search-plus")) {
       const plus = el("button", { type: "button", class: "soc-search-plus", "aria-label": "Add contact", title: "Add contact", html: ICON_PLUS });
@@ -829,7 +822,10 @@
     const updatesTab = el("button", { class: "soc-tab", type: "button", "aria-label": "Updates" }, [
       el("span", { class: "soc-tab-icon", html: ICON_UPDATES }), el("span", { text: "Updates" }),
     ]);
-    const tabs = el("nav", { class: "soc-tabs", id: "soc-tabs", "aria-label": "Main" }, [chatsTab, groupsTab, updatesTab, profileTab]);
+    const callsTab = el("button", { class: "soc-tab", type: "button", "aria-label": "Calls" }, [
+      el("span", { class: "soc-tab-icon", html: ICON_PHONE }), el("span", { text: "Calls" }),
+    ]);
+    const tabs = el("nav", { class: "soc-tabs", id: "soc-tabs", "aria-label": "Main" }, [chatsTab, groupsTab, updatesTab, callsTab, profileTab]);
     document.body.append(tabs);
     setupLiquidTabs(tabs);
     refreshMyAvatar();
@@ -890,8 +886,7 @@
     tabsEl.addEventListener("pointerdown", (e) => {
       if (!e.target.closest(".soc-tab")) return;
       const b = blob();
-      drag = { id: e.pointerId, moved: false };
-      try { tabsEl.setPointerCapture(e.pointerId); } catch (_) { /* not needed */ }
+      drag = { id: e.pointerId, moved: false, captured: false };
       b.style.transition = "none";
       b.classList.add("pressed");
     });
@@ -902,6 +897,10 @@
       const width = b.offsetWidth;
       const x = e.clientX - rect.left;
       const left = Math.max(6, Math.min(rect.width - width - 6, x - width / 2));
+      if (!drag.captured) {
+        // Capture only for a real drag: capturing on press would move the click to the bar and the tap would do nothing.
+        try { tabsEl.setPointerCapture(e.pointerId); drag.captured = true; } catch (_) { /* not needed */ }
+      }
       drag.moved = true;
       b.style.left = left + "px";
     });
@@ -952,6 +951,7 @@
       if (label === "Chats") { /* the chat list is already in view */ }
       else if (label === "Groups") openGroups();
       else if (label === "Updates") openUpdates();
+      else if (label === "Calls") openCallLog();
       else if (label === "Profile") openProfile();
     }
     if (window.ResizeObserver) new ResizeObserver(() => moveLiquid(tabsEl, false)).observe(tabsEl);
