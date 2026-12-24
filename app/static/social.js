@@ -202,6 +202,8 @@
   const ICON_DB = svg('<ellipse cx="12" cy="6" rx="7.5" ry="3"/><path d="M4.5 6v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3V6"/><path d="M4.5 12v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-6"/>');
   const ICON_GLOBE = svg('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 3 2.5 14 0 17M12 3.5c-2.5 3-2.5 14 0 17"/>');
   const ICON_PALETTE = svg('<path d="M12 3.5a8.5 8.5 0 0 0 0 17c1.2 0 1.8-.8 1.4-1.9-.4-1 .2-2.1 1.4-2.1H17a3.5 3.5 0 0 0 3.5-3.5C20.5 7 16.8 3.5 12 3.5z"/><circle cx="7.5" cy="10" r="1"/><circle cx="11" cy="7" r="1"/><circle cx="15.5" cy="8.5" r="1"/>');
+  const ICON_PEOPLE = svg('<circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3 3-4.6 6-4.6s5.4 1.6 6 4.6"/><circle cx="17" cy="9" r="2.4"/><path d="M16 14.6c2.4 0 4.2 1.4 4.8 3.9"/>');
+  const ICON_GEAR = svg('<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>');
   const ICON_QR = svg('<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2M20 14v6M14 20h4"/>');
   const CHANNELS = [
     { id: "news", name: "Zynk News", desc: "Official product news & feature announcements", followers: "1.2M followers", icon: ICON_GLOBE },
@@ -341,20 +343,6 @@
   function openZynk() {
     const first = document.querySelector("#chat-list .chat-item");
     if (first) first.click();
-  }
-
-  // Old header buttons (accounts and settings) move under one menu button.
-  function wireSidebarMenu() {
-    const actions = document.querySelector(".sidebar-header .header-actions");
-    if (!actions || actions.querySelector(".soc-head-menu")) return;
-    const menu = el("button", { type: "button", class: "icon-btn soc-head-menu", "aria-label": "Menu", title: "Menu", html: ICON_MENU_DOTS });
-    const pick = (id, label) => {
-      const btn = el("button", { type: "button", class: "soc-action-btn", text: label });
-      btn.addEventListener("click", () => { $("sheet").hidden = true; const original = $(id); if (original) original.click(); });
-      return btn;
-    };
-    menu.addEventListener("click", () => openSheetWith("Menu", el("div", { class: "soc-action-list" }, [pick("accounts-btn", "Accounts"), pick("settings-btn", "Settings")])));
-    actions.append(menu);
   }
 
   // ---------- App lock: a 4-digit PIN, stored as a SHA-256 hash ----------
@@ -628,13 +616,6 @@
     }
     const who = session();
     const stat = (value, label) => el("span", { class: "soc-stat-pill" }, [el("strong", { text: String(value) }), el("span", { text: " " + label })]);
-    const top = el("div", { class: "soc-profile-top" }, [
-      el("h3", { class: "soc-profile-title", text: "Profile" }),
-      el("div", { class: "soc-head-actions" }, [
-        headIcon("Show your handle", ICON_QR, () => openSheetWith("Your handle", el("p", { class: "soc-note", text: `Friends can find you with @${who.username}.` }))),
-        headIcon("Edit profile", ICON_PENCIL, () => openEditProfile()),
-      ]),
-    ]);
     const hero = el("div", { class: "soc-hero" }, [
       el("div", { class: "soc-hero-ring" }, [avatarEl(me && me.avatar, me ? me.name : who.name, 104)]),
       el("h3", { class: "soc-hero-name", text: me ? me.name : who.name }),
@@ -649,11 +630,21 @@
       profileRow(ICON_LOCK, "Account & Security", localStorage.getItem(LOCK_KEY) ? "PIN lock is on" : "PIN lock is off", () => openSheetWith("Account & Security", appLockPanel())),
       profileRow(ICON_EYE, "Privacy", "Last seen, disappearing messages", () => { const p = el("div", { class: "soc-profile" }); attachPrivacy(p); openSheetWith("Privacy", p); }),
       profileRow(ICON_BRUSH, "Appearance", "Chat colour, layout, wallpaper", () => { const p = el("div", { class: "soc-profile" }); attachSettings(p); openSheetWith("Appearance", p); }),
+      profileRow(ICON_PEOPLE, "Accounts", "Switch or add an account", () => { $("sheet").hidden = true; const b = $("accounts-btn"); if (b) b.click(); }),
+      profileRow(ICON_GEAR, "Settings", "App settings", () => { $("sheet").hidden = true; const b = $("settings-btn"); if (b) b.click(); }),
       profileRow(ICON_SPARK, "zynk_ai Settings", "Custom prompts, voice, memory", () => { $("sheet").hidden = true; openZynk(); }),
       profileRow(ICON_BELL, "Notifications & Sounds", "Alerts, tones, vibration", () => openSheetWith("Notifications & Sounds", notifyPanel())),
       profileRow(ICON_DB, "Storage & Data", "Location sharing", () => { const p = el("div", { class: "soc-profile" }); p.append(locationBlock()); openSheetWith("Storage & Data", p); }),
     ]);
-    openSheetWith("Profile", el("div", { class: "soc-profile soc-profile-home" }, [top, hero, settings]));
+    openSheetWith("Profile", el("div", { class: "soc-profile soc-profile-home" }, [hero, settings]));
+    const head = $("sheet").querySelector(".sheet-head");
+    if (head) {
+      head.classList.add("soc-sheet-head-profile");
+      head.append(el("div", { class: "soc-head-actions" }, [
+        headIcon("Show your handle", ICON_QR, () => openSheetWith("Your handle", el("p", { class: "soc-note", text: `Friends can find you with @${who.username}.` }))),
+        headIcon("Edit profile", ICON_PENCIL, () => openEditProfile()),
+      ]));
+    }
   }
 
   function openEditProfile() {
@@ -1875,9 +1866,10 @@
 
 
   // A phone notification when the app is in the background and notifications are switched on.
-  async function systemNotify(title, body) {
+  async function systemNotify(title, body, key) {
     try {
       if (!document.hidden || localStorage.getItem("zynk.notify") !== "on") return;
+      if (key && isMuted(key)) return; // muted chats stay quiet
       if (!("Notification" in window) || Notification.permission !== "granted") return;
       const reg = await navigator.serviceWorker.ready;
       await reg.showNotification(title, { body: body.slice(0, 140), icon: "/static/icon.svg", tag: "zynk-friend" });
@@ -1957,7 +1949,7 @@
       const text = last.kind === "added" ? `${name} added you`
         : last.kind === "voice" ? `${name} sent a voice note`
         : `${name}: ${last.text}`;
-      systemNotify("Zynk", text);
+      systemNotify("Zynk", text, "dm:" + friend.username);
     }
     renderConvos();
   }
@@ -3326,7 +3318,6 @@
     applyWallpaper(savedWallpaper());
     renderTabBar();
     renderFilterChips();
-    wireSidebarMenu();
     showLockIfNeeded();
     loadMe().then(refreshMyAvatar);
     const sheetObserver = new MutationObserver(() => {

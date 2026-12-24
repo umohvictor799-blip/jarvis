@@ -1802,3 +1802,14 @@ body .soc-plus svg { width: 28px; height: 28px; }
 .soc-msg-pinned .bubble::before { content: "Pinned"; display: block; font-size: 11px; font-weight: 700; color: #a5b4fc; margin-bottom: 4px; }
 .soc-voice-speed { margin-left: 6px; padding: 4px 9px; border-radius: 999px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.08); color: #e2e8f0; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
 .soc-react-pop { flex-wrap: wrap; max-width: 92vw; }
+
+/* ===== Corner fixes: Profile header icons, Chats header with search only ===== */
+.soc-sheet-head-profile { display: flex !important; align-items: center !important; justify-content: space-between !important; gap: 12px; }
+.soc-sheet-head-profile .soc-head-actions { margin-left: auto; display: flex; gap: 12px; }
+.soc-sheet-head-profile .soc-head-icon { width: 42px; height: 42px; }
+.soc-profile-top { display: none !important; }
+.sidebar-header { display: flex !important; align-items: center !important; justify-content: space-between !important; }
+.sidebar-header .header-actions { margin-left: auto !important; display: flex !important; }
+.sidebar-header .header-actions .icon-btn:not(#search-btn) { display: none !important; }
+.sidebar-header .header-actions #search-btn { display: grid !important; }
+.soc-head-menu { display: none !important; }
