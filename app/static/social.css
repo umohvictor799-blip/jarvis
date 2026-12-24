@@ -1810,7 +1810,7 @@ body .soc-plus svg { width: 28px; height: 28px; }
 .soc-profile-top { display: none !important; }
 .sidebar-header { display: flex !important; align-items: center !important; justify-content: space-between !important; }
 .sidebar-header .header-actions { margin-left: auto !important; display: flex !important; }
-.sidebar-header .header-actions .icon-btn:not(#search-btn) { display: none !important; }
+.sidebar-header .header-actions .icon-btn:not(#search-btn):not(.soc-calllog-btn) { display: none !important; }
 .sidebar-header .header-actions #search-btn { display: grid !important; }
 .soc-head-menu { display: none !important; }
 
@@ -1979,3 +1979,7 @@ html body nav.soc-tabs.soc-tabs {
 .soc-glass-card { height: auto !important; max-height: none !important; }
 .soc-glass-card > .soc-note { display: block; margin: 0; height: auto !important; padding: 16px 18px; line-height: 1.45; }
 .sheet-head h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ===== Round 7: call screen fills the phone (no boxed gradients); call-log circle visible in the header ===== */
+.soc-call { align-items: stretch !important; justify-content: flex-start !important; }
+.sidebar-header .header-actions .soc-calllog-btn { display: grid !important; }
