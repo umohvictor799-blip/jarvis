@@ -202,6 +202,8 @@
   const ICON_DB = svg('<ellipse cx="12" cy="6" rx="7.5" ry="3"/><path d="M4.5 6v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3V6"/><path d="M4.5 12v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-6"/>');
   const ICON_GLOBE = svg('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 3 2.5 14 0 17M12 3.5c-2.5 3-2.5 14 0 17"/>');
   const ICON_PALETTE = svg('<path d="M12 3.5a8.5 8.5 0 0 0 0 17c1.2 0 1.8-.8 1.4-1.9-.4-1 .2-2.1 1.4-2.1H17a3.5 3.5 0 0 0 3.5-3.5C20.5 7 16.8 3.5 12 3.5z"/><circle cx="7.5" cy="10" r="1"/><circle cx="11" cy="7" r="1"/><circle cx="15.5" cy="8.5" r="1"/>');
+  // WhatsApp-style "add contact": a person with a plus.
+  const ICON_ADD_USER = svg('<circle cx="10" cy="8" r="3.6"/><path d="M3.5 20c.6-3.4 3.2-5.4 6.5-5.4s5.9 2 6.5 5.4"/><path d="M19 7.5v6M16 10.5h6"/>');
   const ICON_PEOPLE = svg('<circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3 3-4.6 6-4.6s5.4 1.6 6 4.6"/><circle cx="17" cy="9" r="2.4"/><path d="M16 14.6c2.4 0 4.2 1.4 4.8 3.9"/>');
   const ICON_GEAR = svg('<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>');
   const ICON_QR = svg('<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2M20 14v6M14 20h4"/>');
@@ -650,7 +652,7 @@
   function renderHeaderActions() {
     const bar = document.querySelector(".sidebar-header .header-actions");
     if (!bar || bar.querySelector(".soc-new-msg")) return;
-    const compose = el("button", { type: "button", class: "icon-btn soc-new-msg", "aria-label": "New message", title: "New message", html: ICON_CHAT_NEW });
+    const compose = el("button", { type: "button", class: "icon-btn soc-new-msg", "aria-label": "Add contact", title: "Add contact", html: ICON_ADD_USER });
     compose.addEventListener("click", () => openPeople());
     const log = el("button", { type: "button", class: "icon-btn soc-calllog-btn", "aria-label": "Call log", title: "Call log", html: ICON_PHONE });
     log.addEventListener("click", () => openCallLog());
@@ -1113,10 +1115,17 @@
     document.body.append(overlay);
   }
 
+  // Every full-screen page has a back arrow on the left that returns to the page underneath.
+  function screenBack() {
+    const b = el("button", { type: "button", class: "icon-btn soc-screen-back", "aria-label": "Back", title: "Back", html: BACK_SVG });
+    b.addEventListener("click", () => closeScreen());
+    return b;
+  }
+
   function openScreen(title, body) {
     document.querySelectorAll(".soc-screen").forEach((node) => node.remove());
     const screen = el("section", { class: "soc-screen", role: "dialog", "aria-label": title }, [
-      el("header", { class: "soc-screen-head" }, [el("h2", { class: "soc-screen-title", text: title })]),
+      el("header", { class: "soc-screen-head" }, [screenBack(), el("h2", { class: "soc-screen-title", text: title })]),
       el("div", { class: "soc-screen-body" }, [body]),
     ]);
     document.body.append(screen);
