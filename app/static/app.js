@@ -16,7 +16,10 @@
   const STORAGE_KEY = "zynk.state.v1";
   const THEME_KEY = "zynk.theme";
   const LOOK_KEY = "zynk.look.v1";
-  const BOT_NAME = "zynk_ai"; // the chat is named after the bot, not after the conversation
+  // The assistant's name: zynk_ai unless the user renames it in zynk_ai Settings
+  function botName() {
+    try { return (localStorage.getItem("zynk.aiName") || "").trim().slice(0, 24) || "zynk_ai"; } catch (_) { return "zynk_ai"; }
+  }
   const API_CHAT = "/chat";
   const ACCOUNTS_KEY = "zynk.accounts"; // accounts signed in on this device: [{id, username, name, token}]
   const ACTIVE_KEY = "zynk.active";     // id of the account in use ("" when none)
@@ -417,10 +420,10 @@
         class: "chat-item" + (chat.id === state.activeId ? " active" : "") + (unread > 0 ? " unseen" : ""),
         "data-id": chat.id,
       }, [
-        el("div", { class: "avatar avatar-bot", text: "J" }),
+        el("div", { class: "avatar avatar-bot", text: "Z" }),
         el("div", { class: "meta" }, [
           el("div", { class: "row" }, [el("span", { class: "title" }, [
-            el("span", { text: BOT_NAME }),
+            el("span", { text: botName() }),
             el("span", { class: "soc-pin", "aria-label": "Pinned", html: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6l-1 5 3 3v1H7v-1l3-3z"/><path d="M12 13v7"/></svg>' }),
           ]), side]),
           preview,
@@ -440,7 +443,7 @@
 
   function renderHeader() {
     const chat = activeChat();
-    chatNameEl.textContent = BOT_NAME;
+    chatNameEl.textContent = botName();
     const aiBadge = $("ai-badge");
     if (aiBadge) aiBadge.hidden = false;
     chatStatusEl.textContent = pending.has(chat.id) ? "typing…" : "online";
@@ -1009,24 +1012,8 @@
   }
 
   // The settings body. Profile shows the same settings, so this builds into any container.
-  // Settings hold three things only: chat layout, font size and the chat wallpaper (added by social.js).
+  // Settings hold bubble colour and font size; the wallpaper is added by social.js.
   function buildSettings(body) {
-    const layoutBox = sectionBox("Chat layout", body);
-    layoutBox.append(el("p", { class: "soc-note", text: "Comfortable spaces messages out. Compact fits more messages on the screen." }));
-    const layoutRow = el("div", { class: "theme-choice", role: "group", "aria-label": "Chat layout" });
-    const paintLayout = () => {
-      const now = chatLayout();
-      layoutRow.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.choice === now)));
-    };
-    [["comfortable", "Comfortable"], ["compact", "Compact"]].forEach(([value, label]) => {
-      const b = el("button", { type: "button", class: "theme-choice-btn", text: label });
-      b.dataset.choice = value;
-      b.addEventListener("click", () => { setChatLayout(value); paintLayout(); });
-      layoutRow.append(b);
-    });
-    paintLayout();
-    layoutBox.append(layoutRow);
-
     const colourBox = sectionBox("Bubble colour", body);
     colourBox.append(el("p", { class: "soc-note", text: "Colour of your messages. The text turns black or white so it stays readable." }));
     const swatches = el("div", { class: "swatch-row", role: "group", "aria-label": "Bubble colour" });
@@ -1721,6 +1708,9 @@
     try { localStorage.setItem(FONT_KEY, String(n)); } catch (_) { /* storage blocked */ }
   }
 
+  // Renaming the assistant in zynk_ai Settings updates its title straight away
+  window.addEventListener("zynk:bot-name", () => { if (typeof chatNameEl !== "undefined" && chatNameEl) chatNameEl.textContent = botName(); });
+
   function applyTheme(choice) {
     const resolved = choice === "light" || choice === "dark" ? choice : (darkQuery.matches ? "dark" : "light");
     document.documentElement.setAttribute("data-theme", resolved);
@@ -1735,6 +1725,12 @@
   const onDeviceThemeChange = () => { if (themeChoice() === "system") applyTheme("system"); };
   if (darkQuery.addEventListener) darkQuery.addEventListener("change", onDeviceThemeChange);
   else if (darkQuery.addListener) darkQuery.addListener(onDeviceThemeChange);
+
+  // What the Profile's Appearance panel uses (social.js)
+  window.zynkAiCall = () => startCall();
+  window.zynkAppearance = {
+    themeChoice, applyTheme, CHAT_COLOURS, chatColour, setChatColour, chatFontSize, setChatFontSize,
+  };
 
   // ---------- Voice call ----------
   // Speech in and out uses the browser's built-in speech tools, so no extra key is needed.

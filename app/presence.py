@@ -25,8 +25,14 @@ def attach(conn, cards: list[dict]) -> None:
         "WHERE account_id = ANY(%s) AND shared AND updated_at > now() - interval '12 hours'",
         (ids,),
     ).fetchall()}
+    seen = {row[0]: row[1] for row in conn.execute(
+        "SELECT p.account_id, p.last_seen FROM presence p JOIN accounts a ON a.id = p.account_id "
+        "WHERE p.account_id = ANY(%s) AND a.last_seen_visible",
+        (ids,),
+    ).fetchall()}
     for card in cards:
         card["online"] = card["id"] in online
+        card["last_seen"] = seen[card["id"]].isoformat() if card["id"] in seen else None
         place = places.get(card["id"])
         card["location"] = _place(place) if place else None
 
@@ -68,3 +74,26 @@ def map_people(account_id: int) -> dict:
         cards.append({"id": me[0], "username": me[1], "name": me[2], "avatar": me[3], "me": True})
         attach(conn, cards)
     return {"people": [c for c in cards if c.get("location")]}
+
+
+DISAPPEAR_CHOICES = (0, 86400, 604800, 7776000)
+
+
+def get_privacy(account_id: int) -> dict:
+    with db.connect() as conn:
+        row = conn.execute(
+            "SELECT last_seen_visible, disappear_seconds FROM accounts WHERE id = %s", (account_id,)
+        ).fetchone()
+    return {"last_seen_visible": bool(row[0]), "disappear_seconds": int(row[1])}
+
+
+def set_privacy(account_id: int, last_seen_visible: bool | None, disappear_seconds: int | None) -> dict:
+    from app.social import SocialError
+    if disappear_seconds is not None and disappear_seconds not in DISAPPEAR_CHOICES:
+        raise SocialError("Choose Off, 24 hours, 7 days or 90 days.")
+    with db.connect() as conn:
+        if last_seen_visible is not None:
+            conn.execute("UPDATE accounts SET last_seen_visible = %s WHERE id = %s", (last_seen_visible, account_id))
+        if disappear_seconds is not None:
+            conn.execute("UPDATE accounts SET disappear_seconds = %s WHERE id = %s", (disappear_seconds, account_id))
+    return get_privacy(account_id)

@@ -231,7 +231,7 @@ body::before {
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
 }
 
-.avatar-bot { background: linear-gradient(135deg, #34d399, #0a9c7b); }
+.avatar-bot { background: var(--bubble-out, #2f4bc4); color: var(--bubble-out-text, #ffffff); }
 
 .icon-btn {
   background: var(--glass-strong);

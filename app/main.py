@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app import accounts, chat_log, db, dom, engage, groq_client, groups, guard, media, memory, presence, push, social, tts
+from app import accounts, calls, chat_log, db, dom, engage, groq_client, groups, guard, media, memory, presence, push, social, tts
 from app.config import GOOGLE_CLIENT_ID, GROQ_API_KEY, GROQ_VISION_MODEL, OLLAMA_URL, SYSTEM_PROMPT
 from app.groq_client import GroqError
 from app.llm import LLMError, backend_name, generate
@@ -462,6 +462,20 @@ class FriendResponse(BaseModel):
     accept: bool = True
 
 
+class CallRequest(BaseModel):
+    video: bool = False
+
+
+class SignalRequest(BaseModel):
+    kind: str = Field(max_length=10)
+    payload: str = Field(default="", max_length=20_000)
+
+
+class PrivacyRequest(BaseModel):
+    last_seen_visible: bool | None = None
+    disappear_seconds: int | None = None
+
+
 class MessageRequest(BaseModel):
     # Text, or for kind "voice" a data:audio URL of a recorded note (checked in social.py).
     text: str = Field(min_length=1, max_length=400_000)
@@ -694,6 +708,60 @@ def share_location(request: LocationRequest, authorization: str | None = Header(
     account = _require_account(authorization)
     _social(lambda: presence.set_location(account["id"], request.lat, request.lng, request.label))
     return {"ok": True}
+
+
+@app.post("/calls/{username}")
+def start_call(username: str, request: CallRequest, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return {"call": _social(lambda: calls.start(account["id"], username, request.video))}
+
+
+@app.get("/calls/state")
+def call_state(authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return _social(lambda: calls.state(account["id"]))
+
+
+@app.post("/calls/{call_id}/accept")
+def accept_call(call_id: int, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return {"call": _social(lambda: calls.accept(account["id"], call_id))}
+
+
+@app.post("/calls/{call_id}/decline")
+def decline_call(call_id: int, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return _social(lambda: calls.decline(account["id"], call_id))
+
+
+@app.post("/calls/{call_id}/end")
+def end_call(call_id: int, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return _social(lambda: calls.end(account["id"], call_id))
+
+
+@app.post("/calls/{call_id}/signal")
+def send_call_signal(call_id: int, request: SignalRequest, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return _social(lambda: calls.signal(account["id"], call_id, request.kind, request.payload))
+
+
+@app.get("/calls/{call_id}/poll")
+def poll_call(call_id: int, after: int = 0, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return _social(lambda: calls.poll(account["id"], call_id, after))
+
+
+@app.get("/me/privacy")
+def get_my_privacy(authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return _social(lambda: presence.get_privacy(account["id"]))
+
+
+@app.put("/me/privacy")
+def update_my_privacy(request: PrivacyRequest, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return _social(lambda: presence.set_privacy(account["id"], request.last_seen_visible, request.disappear_seconds))
 
 
 @app.delete("/me/location")

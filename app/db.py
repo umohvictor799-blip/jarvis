@@ -262,6 +262,30 @@ def _create_tables(conn) -> None:
         " created_at TIMESTAMPTZ NOT NULL DEFAULT now(),"
         " PRIMARY KEY (blocker_id, blocked_id))"
     )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS calls ("
+        " id SERIAL PRIMARY KEY,"
+        " caller_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,"
+        " callee_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,"
+        " video BOOLEAN NOT NULL DEFAULT FALSE,"
+        " status TEXT NOT NULL,"
+        " created_at TIMESTAMPTZ NOT NULL DEFAULT now(),"
+        " answered_at TIMESTAMPTZ,"
+        " ended_at TIMESTAMPTZ,"
+        " touched_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS call_signals ("
+        " id BIGSERIAL PRIMARY KEY,"
+        " call_id INTEGER NOT NULL REFERENCES calls(id) ON DELETE CASCADE,"
+        " to_account INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,"
+        " kind TEXT NOT NULL,"
+        " payload TEXT NOT NULL,"
+        " created_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+    )
+    conn.execute("ALTER TABLE accounts ADD COLUMN IF NOT EXISTS last_seen_visible BOOLEAN NOT NULL DEFAULT TRUE")
+    conn.execute("ALTER TABLE accounts ADD COLUMN IF NOT EXISTS disappear_seconds INTEGER NOT NULL DEFAULT 0")
+    conn.execute("ALTER TABLE direct_messages ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ")
     conn.execute("ALTER TABLE sessions ADD COLUMN IF NOT EXISTS ip TEXT")
     conn.execute("ALTER TABLE sessions ADD COLUMN IF NOT EXISTS user_agent TEXT")
     conn.execute("ALTER TABLE sessions ADD COLUMN IF NOT EXISTS via TEXT")

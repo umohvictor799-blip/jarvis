@@ -206,7 +206,8 @@ def messages_with(account_id: int, username: str, limit: int = 100) -> list[dict
         rows = conn.execute(
             "SELECT m.id, m.sender_id, m.content, m.created_at, m.kind, m.read_at, m.reply_name, m.reply_text, "
             "st.kind, st.content FROM direct_messages m LEFT JOIN statuses st ON st.id = m.status_id "
-            "WHERE (m.sender_id = %s AND m.recipient_id = %s) OR (m.sender_id = %s AND m.recipient_id = %s) "
+            "WHERE ((m.sender_id = %s AND m.recipient_id = %s) OR (m.sender_id = %s AND m.recipient_id = %s)) "
+            "AND (m.expires_at IS NULL OR m.expires_at > now()) "
             "ORDER BY m.id DESC LIMIT %s",
             (account_id, other, other, account_id, limit),
         ).fetchall()
@@ -318,7 +319,7 @@ def inbox(account_id: int) -> list[dict]:
     with db.connect() as conn:
         rows = conn.execute(
             "SELECT id, sender_id, content, created_at, kind, recipient_id, read_at FROM direct_messages "
-            "WHERE sender_id = %s OR recipient_id = %s ORDER BY id DESC LIMIT 2000",
+            "WHERE (sender_id = %s OR recipient_id = %s) AND (expires_at IS NULL OR expires_at > now()) ORDER BY id DESC LIMIT 2000",
             (account_id, account_id),
         ).fetchall()
     last: dict[int, dict] = {}
@@ -361,10 +362,11 @@ def send_message(account_id: int, username: str, text: str, kind: str = "text", 
             raise SocialError("You cannot message this person.")
         clean = check_content(conn, account_id, kind, text)
         reply_name, reply_text = _dm_quote(conn, account_id, other, reply_to)
+        secs = conn.execute("SELECT disappear_seconds FROM accounts WHERE id = %s", (account_id,)).fetchone()[0] or 0
         row = conn.execute(
-            "INSERT INTO direct_messages (sender_id, recipient_id, content, kind, reply_name, reply_text) "
-            "VALUES (%s, %s, %s, %s, %s, %s) RETURNING id, created_at",
-            (account_id, other, clean, kind, reply_name, reply_text),
+            "INSERT INTO direct_messages (sender_id, recipient_id, content, kind, reply_name, reply_text, expires_at) "
+            "VALUES (%s, %s, %s, %s, %s, %s, CASE WHEN %s > 0 THEN now() + make_interval(secs => %s) END) RETURNING id, created_at",
+            (account_id, other, clean, kind, reply_name, reply_text, secs, secs),
         ).fetchone()
         sender = conn.execute(
             "SELECT COALESCE(NULLIF(name, ''), username) FROM accounts WHERE id = %s", (account_id,)

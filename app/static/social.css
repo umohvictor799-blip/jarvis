@@ -2361,7 +2361,7 @@ body .soc-profile-home .soc-hero2-stats > * { margin: 0 !important; }
 body .soc-profile-home .soc-hero2 { width: calc(100% + 36px) !important; margin-left: -18px !important; }
 /* Inside a chat the bottom bar is hidden, so the message box is not covered (overrides the bar rule above) */
 body:has(.app.show-chat) nav#soc-tabs.soc-tabs { display: none !important; }
-body.in-call:has(.app.show-chat) > nav#soc-tabs.soc-tabs { display: grid !important; }
+
 
 /* ===== Bubble tail, clean: the tail corner is square and the tail is one flush wedge (no bulge at the corner) ===== */
 body .msg-row.in .bubble { border-bottom-left-radius: 0 !important; }
@@ -2381,3 +2381,70 @@ body .msg-row.out .bubble::after {
   background: var(--bubble-out) !important;
   clip-path: polygon(0 0, 0 100%, 100% 100%) !important;
 }
+
+/* ===== Privacy and Appearance panels; real location map; icon-only voice notes; accent send button ===== */
+body .soc-privacy-panel, body .soc-appearance-panel { align-items: stretch !important; text-align: left !important; }
+body .soc-privacy-panel .theme-choice, body .soc-appearance-panel .theme-choice { flex-wrap: wrap; }
+body .soc-privacy-foot { text-align: center; margin: 22px 0 6px; font-size: 13px; }
+body .soc-privacy-foot a { color: var(--muted, #9aa4b2); text-decoration: underline; background: none; border: 0; padding: 0; box-shadow: none; }
+body .soc-delete-box { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; padding: 0; background: none; border: 0; box-shadow: none; }
+
+body .soc-look { display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: 18px; background: rgba(255, 255, 255, 0.04); }
+body .soc-look-in, body .soc-look-out { max-width: 78%; padding: 8px 12px; border-radius: 18px; font-size: var(--chat-font, 16px); line-height: 1.35; }
+body .soc-look-in { align-self: flex-start; background: #1f2935; color: #e8edf3; }
+body .soc-look-out { align-self: flex-end; background: var(--bubble-out, #2f4bc4); color: var(--bubble-out-text, #ffffff); }
+html[data-bubble="square"] .soc-look-in, html[data-bubble="square"] .soc-look-out { border-radius: 6px; }
+html[data-bubble="square"] .msg-row .bubble { border-radius: 6px !important; }
+
+body .composer .send-btn { color: var(--bubble-out, #6d7cff) !important; }
+
+body .soc-voice { background: transparent !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; }
+body .soc-voice .soc-voice-bars, body .soc-voice .soc-voice-time, body .soc-voice .soc-voice-speed { display: none !important; }
+body .soc-voice .soc-voice-play { width: 38px !important; height: 38px !important; }
+
+body .soc-loc-tiles { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); aspect-ratio: 1 / 1; width: 100%; overflow: hidden; border-radius: 18px; background: #1b2430; }
+body .soc-loc-tiles img { display: block; width: 100%; height: 100%; object-fit: cover; }
+body .soc-loc-pin { position: absolute; width: 22px; height: 22px; border-radius: 50%; background: #2f4bc4; border: 3px solid #ffffff; transform: translate(-50%, -50%); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); }
+body .soc-loc-caption { margin: 8px 0 4px; font-size: 12px; color: var(--muted, #9aa4b2); }
+
+/* ===== Calls, iPhone style: full screen, real icons, slide to answer. The bottom bar is hidden during any call. ===== */
+body.in-call #soc-tabs.soc-tabs, body.in-call nav#soc-tabs.soc-tabs { display: none !important; }
+body .ic-call {
+  position: fixed; inset: 0; z-index: 12000; box-sizing: border-box; overflow: hidden;
+  display: flex; flex-direction: column; align-items: center;
+  padding: calc(env(safe-area-inset-top, 0px) + 48px) 24px calc(env(safe-area-inset-bottom, 0px) + 30px);
+  background: linear-gradient(180deg, #3a3f4b 0%, #14161c 70%, #0b0c10 100%);
+  color: #ffffff; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+body .ic-call.is-video { background: #0b0c10; }
+body .ic-remote { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; display: none; background: #0b0c10; }
+body .ic-call.is-video .ic-remote { display: block; }
+body .ic-local { position: absolute; right: 16px; top: calc(env(safe-area-inset-top, 0px) + 16px); width: 104px; height: 140px; object-fit: cover; border-radius: 14px; z-index: 2; transform: scaleX(-1); background: #1c1c1e; }
+body .ic-top { position: relative; z-index: 1; text-align: center; }
+body .ic-kicker { margin: 0; font-size: 15px; opacity: 0.8; }
+body .ic-name { margin: 6px 0 4px; font-size: 32px; font-weight: 600; letter-spacing: -0.3px; }
+body .ic-status { margin: 0; font-size: 16px; opacity: 0.85; font-variant-numeric: tabular-nums; }
+body .ic-avatar { position: relative; z-index: 1; margin-top: 30px; width: 150px; height: 150px; border-radius: 50%; overflow: hidden; }
+body .ic-avatar > * { width: 150px !important; height: 150px !important; font-size: 60px; }
+body .ic-pad { flex: 1; }
+body .ic-controls { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)); gap: 20px 12px; width: 100%; max-width: 360px; justify-items: center; }
+body .ic-cell { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+body .ic-btn { width: 72px; height: 72px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; color: #ffffff; background: rgba(255, 255, 255, 0.2); cursor: pointer; }
+body .ic-btn svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+body .ic-btn.on { background: #ffffff; color: #111111; }
+body .ic-btn.on svg { stroke: #111111; }
+body .ic-label { font-size: 13px; opacity: 0.9; }
+body .ic-endrow, body .ic-incoming-actions { position: relative; z-index: 1; margin-top: 26px; display: flex; justify-content: center; width: 100%; }
+body .ic-end { width: 78px; height: 78px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; color: #ffffff; background: #ff3b30; cursor: pointer; }
+body .ic-end svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transform: rotate(135deg); }
+body .ic-call.is-incoming .ic-avatar { margin-top: 40px; }
+body .ic-slide { position: relative; z-index: 1; width: min(340px, 100%); height: 72px; margin-top: 28px; border-radius: 36px; background: rgba(255, 255, 255, 0.2); overflow: hidden; }
+body .ic-slide-text { position: absolute; inset: 0; display: grid; place-items: center; padding-left: 44px; font-size: 17px; letter-spacing: 0.2px; pointer-events: none; }
+body .ic-handle { position: absolute; left: 4px; top: 4px; width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: #34c759; color: #ffffff; cursor: grab; touch-action: none; transition: transform 0.25s ease; }
+body .ic-handle.dragging { transition: none; cursor: grabbing; }
+body .ic-handle svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+body .ic-call audio { display: none; }
+
+/* Location actions: a tidy 2 x 2 grid so all four buttons fit at phone width */
+.soc-loc-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+.soc-loc-actions > * { min-width: 0; white-space: normal; text-align: center; }

@@ -575,121 +575,427 @@
     pane.insertBefore(down, parts.composer);
   }
 
-  // The call screen, laid out like the WhatsApp video call: the camera fills the screen and the controls sit at the bottom.
-  // The camera and microphone are this phone's own. The other side is not connected yet.
-  function openCall(name, video) {
-    if (document.querySelector(".soc-call")) return;
-    const started = Date.now();
-    const I = {
-      mic: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>'),
-      micOff: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M3 3l18 18"/>'),
-      cam: svg('<rect x="2.5" y="6.5" width="13" height="11" rx="2.5"/><path d="M15.5 10.5l6-3.5v10l-6-3.5"/>'),
-      camOff: svg('<rect x="2.5" y="6.5" width="13" height="11" rx="2.5"/><path d="M15.5 10.5l6-3.5v10l-6-3.5"/><path d="M3 3l18 18"/>'),
-      flip: svg('<path d="M4 9a8 8 0 0 1 14-3.5L20 7.5"/><path d="M20 3.5v4h-4"/><path d="M20 15a8 8 0 0 1-14 3.5L4 16.5"/><path d="M4 20.5v-4h4"/>'),
-      speaker: svg('<path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.3 6.5a8 8 0 0 1 0 11"/>'),
-      end: svg('<path d="M3 14c5-4.6 13-4.6 18 0l-2.4 2.9-3.4-1.5v-2.3a11 11 0 0 0-5.6 0v2.3l-3.4 1.5z"/>'),
-    };
-    let secs = 0, muted = false, speakerOn = false, camOn = true, facing = "user", stream = null, ended = false;
-    const status = el("p", { class: "soc-call-status", text: video ? "Video call" : "Voice call" });
-    const timer = el("span", { class: "soc-call-timer", text: "00:00" });
-    const videoEl = el("video", { class: "soc-call-video mirror", autoplay: "", playsinline: "" });
-    videoEl.muted = true;
-    videoEl.hidden = true;
-    const avatar = el("div", { class: "soc-call-avatar", text: String(name).slice(0, 1).toUpperCase() });
-    const notice = el("p", { class: "soc-call-notice" });
-    notice.hidden = true;
-    const stage = el("div", { class: "soc-call-stage" }, [videoEl, avatar]);
-    const top = el("div", { class: "soc-call-top" }, [el("h2", { text: name }), status, timer]);
-    const btn = (label, icon, cls) => el("button", { type: "button", class: "soc-call-btn" + (cls ? " " + cls : ""), "aria-label": label, title: label, html: icon });
-    const spkBtn = btn("Speaker", I.speaker);
-    const micBtn = btn("Mute", I.mic);
-    const camBtn = btn("Turn camera off", I.cam);
-    const flipBtn = btn("Flip camera", I.flip);
-    const endBtn = btn("End call", I.end, "end");
-    const bar = el("div", { class: "soc-call-bar" }, video ? [spkBtn, camBtn, micBtn, flipBtn, endBtn] : [spkBtn, micBtn, endBtn]);
-    const overlay = el("div", { class: "soc-call " + (video ? "is-video" : "is-voice"), role: "dialog", "aria-label": video ? "Video call" : "Voice call" }, [stage, notice, top, bar]);
-    document.body.classList.add("in-call");
+  // ---------- Live calls: ring a friend, they slide to answer, then the two phones talk directly (WebRTC) ----------
+  // The server only rings the other phone and carries the connection details; the voice and video go phone to phone.
+  const ICE_SERVERS = [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }];
+  const CALL_POLL_MS = 1000;   // while on a call: fetch connection details
+  const RING_CHECK_MS = 2500;  // while the app is open: is anyone ringing me?
+  const CI = {
+    mic: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>'),
+    micOff: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M3 3l18 18"/>'),
+    speaker: svg('<path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.3 6.5a8 8 0 0 1 0 11"/>'),
+    video: svg('<rect x="2.5" y="6.5" width="13" height="11" rx="2.5"/><path d="M15.5 10.5l6-3.5v10l-6-3.5"/>'),
+    videoOff: svg('<rect x="2.5" y="6.5" width="13" height="11" rx="2.5"/><path d="M15.5 10.5l6-3.5v10l-6-3.5"/><path d="M3 3l18 18"/>'),
+    flip: svg('<path d="M4 9a8 8 0 0 1 14-3.5L20 7.5"/><path d="M20 3.5v4h-4"/><path d="M20 15a8 8 0 0 1-14 3.5L4 16.5"/><path d="M4 20.5v-4h4"/>'),
+    record: svg('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/>'),
+    stop: svg('<rect x="7.5" y="7.5" width="9" height="9" rx="2" fill="currentColor" stroke="none"/>'),
+    hang: svg('<path d="M3 14c5-4.6 13-4.6 18 0l-2.4 2.9-3.4-1.5v-2.3a11 11 0 0 0-5.6 0v2.3l-3.4 1.5z"/>'),
+    chevrons: svg('<path d="M9 6l6 6-6 6"/>'),
+  };
 
-    const paintMute = () => {
-      micBtn.innerHTML = muted ? I.micOff : I.mic;
-      micBtn.classList.toggle("on", muted);
-      micBtn.setAttribute("aria-label", muted ? "Unmute" : "Mute");
-      micBtn.title = muted ? "Unmute" : "Mute";
+  let live = null;          // the call in progress on this phone
+  let ringing = null;       // { call, overlay } while someone is calling this phone
+  let ringTimer = 0;
+
+  function localMedia(video, facing = "user") {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      return Promise.reject(new Error("This browser cannot use the microphone or camera."));
+    }
+    const constraints = { audio: true, video: video ? { facingMode: { ideal: facing } } : false };
+    return navigator.mediaDevices.getUserMedia(constraints).catch(() => {
+      throw new Error(video ? "Allow the camera and microphone for Zynk to make this call." : "Allow the microphone for Zynk to make this call.");
+    });
+  }
+
+  function sendSignal(kind, payload) {
+    if (!live || !live.id) return;
+    api(`/calls/${live.id}/signal`, { method: "POST", body: JSON.stringify({ kind, payload }) }).catch(() => {});
+  }
+
+  // Ends the call on this phone at once. The other phone is told in the background; nothing waits on it.
+  function finishCall(reason, tellServer) {
+    const call = live;
+    if (!call) return;
+    live = null;
+    clearInterval(call.poll);
+    clearInterval(call.clock);
+    if (call.rec && call.rec.recorder && call.rec.recorder.state !== "inactive") call.rec.recorder.stop();
+    if (call.pc) { try { call.pc.close(); } catch (_) { /* already closed */ } }
+    if (call.local) call.local.getTracks().forEach((t) => t.stop());
+    if (call.audio) { call.audio.pause(); call.audio.srcObject = null; call.audio.remove(); }
+    if (call.overlay) call.overlay.remove();
+    document.body.classList.remove("in-call");
+    if (tellServer && call.id) api(`/calls/${call.id}/end`, { method: "POST", body: "{}" }).catch(() => {});
+    if (call.connectedAt) recordCall(call.name, call.video, call.startedAt, Math.round((Date.now() - call.connectedAt) / 1000));
+    if (reason) notifyProfile(reason);
+  }
+
+  // Shows the call screen. Its state is drawn by paintCall.
+  function buildCallScreen(call) {
+    const avatar = el("div", { class: "ic-avatar" }, [avatarEl(call.avatar || null, call.name, 150)]);
+    const remoteVideo = el("video", { class: "ic-remote", autoplay: "", playsinline: "" });
+    const localVideo = el("video", { class: "ic-local", autoplay: "", playsinline: "", muted: "" });
+    localVideo.muted = true;
+    const kicker = el("p", { class: "ic-kicker", text: call.video ? "Video call" : "Voice call" });
+    const name = el("h2", { class: "ic-name", text: call.name });
+    const status = el("p", { class: "ic-status", text: "Calling…" });
+    const btn = (label, icon, cls) => el("button", { type: "button", class: "ic-btn" + (cls ? " " + cls : ""), "aria-label": label, html: icon });
+    const labelled = (label, button) => el("div", { class: "ic-cell" }, [button, el("span", { class: "ic-label", text: label })]);
+    const speakerBtn = btn("Speaker", CI.speaker);
+    const muteBtn = btn("Mute", CI.mic);
+    const videoBtn = btn("Camera off", CI.videoOff);
+    const flipBtn = btn("Flip camera", CI.flip);
+    const recBtn = btn("Record call", CI.record);
+    const cells = [labelled("speaker", speakerBtn), labelled("mute", muteBtn), labelled("record", recBtn)];
+    if (call.video) cells.splice(2, 0, labelled("camera", videoBtn), labelled("flip", flipBtn));
+    const endBtn = el("button", { type: "button", class: "ic-end", "aria-label": "End call", html: CI.hang });
+    const overlay = el("div", { class: "ic-call" + (call.video ? " is-video" : " is-voice"), role: "dialog", "aria-label": call.video ? "Video call" : "Voice call" }, [
+      remoteVideo,
+      localVideo,
+      el("div", { class: "ic-top" }, [kicker, name, status]),
+      avatar,
+      el("div", { class: "ic-pad" }),
+      el("div", { class: "ic-controls" }, cells),
+      el("div", { class: "ic-endrow" }, [endBtn]),
+    ]);
+    call.overlay = overlay;
+    call.refs = { remoteVideo, localVideo, avatar, status, speakerBtn, muteBtn, videoBtn, flipBtn, recBtn };
+    speakerBtn.addEventListener("click", () => toggleSpeaker(call));
+    muteBtn.addEventListener("click", () => toggleMute(call));
+    if (call.video) {
+      videoBtn.addEventListener("click", () => toggleCamera(call));
+      flipBtn.addEventListener("click", () => flipCamera(call));
+    }
+    recBtn.addEventListener("click", () => toggleRecording(call));
+    endBtn.addEventListener("click", () => finishCall("", true)); // immediate: the screen closes before the server hears
+    return overlay;
+  }
+
+  function paintCall(call) {
+    if (!call.refs) return;
+    const r = call.refs;
+    r.muteBtn.classList.toggle("on", !!call.muted);
+    r.muteBtn.innerHTML = call.muted ? CI.micOff : CI.mic;
+    r.speakerBtn.classList.toggle("on", !!call.speaker);
+    r.recBtn.classList.toggle("on", !!(call.rec && call.rec.recorder));
+    r.recBtn.innerHTML = call.rec && call.rec.recorder ? CI.stop : CI.record;
+    if (r.videoBtn) {
+      r.videoBtn.classList.toggle("on", !call.cameraOn);
+      r.videoBtn.innerHTML = call.cameraOn ? CI.video : CI.videoOff;
+    }
+    const liveVideo = call.video && call.connectedAt && call.cameraOn;
+    r.avatar.hidden = !!(call.video && call.connectedAt);
+    r.localVideo.hidden = !liveVideo;
+  }
+
+  function toggleMute(call) {
+    call.muted = !call.muted;
+    if (call.local) call.local.getAudioTracks().forEach((t) => { t.enabled = !call.muted; });
+    paintCall(call);
+  }
+
+  function toggleCamera(call) {
+    call.cameraOn = !call.cameraOn;
+    if (call.local) call.local.getVideoTracks().forEach((t) => { t.enabled = call.cameraOn; });
+    paintCall(call);
+  }
+
+  // Speaker: turns the other person's voice up to full. A web page cannot switch a phone between earpiece and loudspeaker.
+  function toggleSpeaker(call) {
+    call.speaker = !call.speaker;
+    if (call.audio) {
+      call.audio.volume = call.speaker ? 1 : 0.6;
+      if (call.speaker && typeof call.audio.setSinkId === "function") call.audio.setSinkId("").catch(() => {});
+    }
+    paintCall(call);
+  }
+
+  async function flipCamera(call) {
+    call.facing = call.facing === "user" ? "environment" : "user";
+    try {
+      const fresh = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: call.facing } } });
+      const track = fresh.getVideoTracks()[0];
+      const old = call.local.getVideoTracks()[0];
+      if (old) { call.local.removeTrack(old); old.stop(); }
+      call.local.addTrack(track);
+      track.enabled = call.cameraOn;
+      const sender = call.pc && call.pc.getSenders().find((s) => s.track === null || (s.track && s.track.kind === "video"));
+      if (sender) await sender.replaceTrack(track);
+      call.refs.localVideo.srcObject = call.local;
+    } catch (_) {
+      notifyProfile("This camera cannot be switched.");
+    }
+  }
+
+  // Records the whole call (your voice and theirs) to a file on this phone
+  function toggleRecording(call) {
+    if (call.rec && call.rec.recorder) { stopRecording(call); return; }
+    if (!window.MediaRecorder) { notifyProfile("This browser cannot record calls."); return; }
+    if (!call.connectedAt) { notifyProfile("You can record once the call is connected."); return; }
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    const ctx = new Ctx();
+    const dest = ctx.createMediaStreamDestination();
+    if (call.local && call.local.getAudioTracks().length) ctx.createMediaStreamSource(new MediaStream(call.local.getAudioTracks())).connect(dest);
+    if (call.remote && call.remote.getAudioTracks().length) ctx.createMediaStreamSource(new MediaStream(call.remote.getAudioTracks())).connect(dest);
+    const type = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find((t) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || "";
+    const recorder = type ? new MediaRecorder(dest.stream, { mimeType: type }) : new MediaRecorder(dest.stream);
+    const chunks = [];
+    recorder.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+    recorder.onstop = () => {
+      ctx.close().catch(() => {});
+      const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+      const url = URL.createObjectURL(blob);
+      const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
+      const a = el("a", { href: url, download: `zynk-call-${String(call.name).replace(/\W+/g, "-")}-${stamp}.webm` });
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      notifyProfile("Recording saved to your downloads.");
     };
-    const paintCam = () => {
-      camBtn.innerHTML = camOn ? I.cam : I.camOff;
-      camBtn.classList.toggle("on", !camOn);
-      const label = camOn ? "Turn camera off" : "Turn camera on";
-      camBtn.setAttribute("aria-label", label);
-      camBtn.title = label;
+    recorder.start(1000);
+    call.rec = { recorder, chunks, ctx };
+    paintCall(call);
+  }
+
+  function stopRecording(call) {
+    if (!call.rec || !call.rec.recorder) return;
+    const recorder = call.rec.recorder;
+    call.rec.recorder = null;
+    if (recorder.state !== "inactive") recorder.stop();
+    paintCall(call);
+  }
+
+  function makePeer(call) {
+    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    call.pc = pc;
+    call.remote = new MediaStream();
+    call.pendingIce = [];
+    call.local.getTracks().forEach((t) => pc.addTrack(t, call.local));
+    pc.onicecandidate = (e) => { if (e.candidate) sendSignal("ice", JSON.stringify(e.candidate.toJSON())); };
+    pc.ontrack = (e) => {
+      call.remote.addTrack(e.track);
+      if (e.track.kind === "audio") {
+        if (!call.audio) {
+          call.audio = el("audio", { autoplay: "", playsinline: "" });
+          call.audio.volume = call.speaker ? 1 : 0.6;
+          document.body.append(call.audio);
+        }
+        call.audio.srcObject = call.remote;
+        call.audio.play().catch(() => {});
+      }
+      if (e.track.kind === "video" && call.refs) call.refs.remoteVideo.srcObject = call.remote;
     };
-    const paintSpeaker = () => spkBtn.classList.toggle("on", speakerOn);
-    const showNotice = (text) => { notice.textContent = text; notice.hidden = false; };
-    const showPicture = () => {
-      const live = video && !!stream && camOn;
-      videoEl.hidden = !live;
-      avatar.hidden = live;
+    pc.onconnectionstatechange = () => {
+      if (!live || live !== call) return;
+      if (pc.connectionState === "connected" && !call.connectedAt) {
+        call.connectedAt = Date.now();
+        call.clock = setInterval(() => { if (call.refs) call.refs.status.textContent = fmtClock(Math.round((Date.now() - call.connectedAt) / 1000)); }, 1000);
+        if (call.refs) call.refs.status.textContent = "00:00";
+        paintCall(call);
+      }
+      if (pc.connectionState === "failed") finishCall("The connection was lost.", true);
     };
-    const stopCamera = () => {
-      if (stream) stream.getTracks().forEach((t) => t.stop());
-      stream = null;
-      videoEl.srcObject = null;
-    };
-    const applyTracks = () => {
-      if (!stream) return;
-      stream.getAudioTracks().forEach((t) => { t.enabled = !muted; });
-      stream.getVideoTracks().forEach((t) => { t.enabled = camOn; });
-    };
-    async function startCamera() {
-      if (!video) return;
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        showNotice("This browser cannot open the camera.");
-        showPicture();
+    return pc;
+  }
+
+  async function applySignal(call, sig) {
+    if (sig.kind === "end") { finishCall("Call ended.", false); return; }
+    const pc = call.pc;
+    if (sig.kind === "ice") {
+      const candidate = JSON.parse(sig.payload);
+      if (pc && pc.remoteDescription) await pc.addIceCandidate(candidate).catch(() => {});
+      else call.pendingIce.push(candidate);
+      return;
+    }
+    if (!pc) return;
+    if (sig.kind === "offer" && call.role === "callee") {
+      await pc.setRemoteDescription(JSON.parse(sig.payload));
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      sendSignal("answer", JSON.stringify(pc.localDescription));
+    } else if (sig.kind === "answer" && call.role === "caller") {
+      await pc.setRemoteDescription(JSON.parse(sig.payload));
+    }
+    if (pc.remoteDescription) {
+      while (call.pendingIce.length) await pc.addIceCandidate(call.pendingIce.shift()).catch(() => {});
+    }
+  }
+
+  // Watches the call: the other phone's answer and network details, and whether the call is still on
+  function watchCall(call) {
+    call.lastId = 0;
+    call.poll = setInterval(async () => {
+      if (live !== call) return;
+      let data;
+      try {
+        data = await api(`/calls/${call.id}/poll?after=${call.lastId}`);
+      } catch (_) {
+        return; // a dropped request is tried again next second
+      }
+      if (live !== call) return;
+      if (["missed", "declined", "ended", "cancelled"].includes(data.status) && !call.connectedAt) {
+        const reason = { missed: "No answer.", declined: "The call was declined.", cancelled: "The call was cancelled.", ended: "The call ended." }[data.status];
+        finishCall(reason, false);
         return;
       }
-      stopCamera();
-      let s = null;
-      try {
-        s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing } }, audio: true });
-      } catch (_) {
-        try {
-          s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing } } });
-        } catch (err) {
-          if (!ended) showNotice("Camera is blocked. Allow the camera for Zynk in your browser settings.");
-          showPicture();
-          return;
-        }
+      if (data.status === "active" && call.role === "caller" && !call.offered) {
+        call.offered = true;
+        if (call.refs) call.refs.status.textContent = "Connecting…";
+        const pc = makePeer(call);
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        sendSignal("offer", JSON.stringify(pc.localDescription));
       }
-      if (ended) { s.getTracks().forEach((t) => t.stop()); return; }
-      stream = s;
-      videoEl.srcObject = s;
-      videoEl.classList.toggle("mirror", facing === "user");
-      videoEl.play().catch(() => {});
-      notice.hidden = true;
-      applyTracks();
-      showPicture();
-    }
-
-    spkBtn.addEventListener("click", () => { speakerOn = !speakerOn; paintSpeaker(); });
-    micBtn.addEventListener("click", () => { muted = !muted; paintMute(); applyTracks(); });
-    camBtn.addEventListener("click", () => { camOn = !camOn; paintCam(); applyTracks(); showPicture(); });
-    flipBtn.addEventListener("click", () => { facing = facing === "user" ? "environment" : "user"; startCamera(); });
-    const tick = setInterval(() => { secs += 1; timer.textContent = fmtClock(secs); }, 1000);
-    endBtn.addEventListener("click", () => {
-      ended = true;
-      clearInterval(tick);
-      stopCamera();
-      recordCall(name, video, started, secs);
-      overlay.remove();
-      document.body.classList.remove("in-call");
-    });
-    paintMute();
-    paintCam();
-    paintSpeaker();
-    showPicture();
-    document.body.append(overlay);
-    startCamera();
+      for (const sig of data.signals) {
+        call.lastId = Math.max(call.lastId, sig.id);
+        await applySignal(call, sig).catch(() => {});
+        if (live !== call) return;
+      }
+    }, CALL_POLL_MS);
   }
+
+  // You call a friend. Their phone rings; the call screen waits until they answer.
+  async function openCall(name, video, username) {
+    if (live || ringing) return;
+    if (!username) {
+      // Zynk AI has its own voice conversation; the camera buttons do not start a call with it.
+      if (window.zynkAiCall && !video) window.zynkAiCall();
+      else notifyProfile("Zynk AI talks by voice. Use the call button.");
+      return;
+    }
+    const call = { name, username, video: !!video, role: "caller", startedAt: Date.now(), cameraOn: !!video, muted: false, speaker: false, facing: "user", id: 0 };
+    live = call;
+    document.body.classList.add("in-call");
+    try {
+      call.local = await localMedia(!!video);
+    } catch (err) {
+      live = null;
+      document.body.classList.remove("in-call");
+      notifyProfile(err.message);
+      return;
+    }
+    call.avatar = null;
+    const overlay = buildCallScreen(call);
+    document.body.append(overlay);
+    try {
+      const data = await api(`/calls/${encodeURIComponent(username)}`, { method: "POST", body: JSON.stringify({ video: !!video }) });
+      if (live !== call) return;
+      call.id = data.call.id;
+      call.avatar = data.call.callee.avatar;
+      call.name = data.call.callee.name || name;
+      if (call.refs) call.refs.status.textContent = "Ringing…";
+      watchCall(call);
+    } catch (err) {
+      finishCall(err.message, false);
+    }
+  }
+
+  // Someone is calling this phone: a full-screen ring with a slide to answer
+  function showRinging(call) {
+    const caller = call.caller;
+    const who = caller.name || caller.username;
+    const track = el("div", { class: "ic-slide" });
+    const handle = el("div", { class: "ic-handle", "aria-label": "Slide to answer", role: "slider", tabindex: "0" }, [el("span", { html: CI.chevrons })]);
+    const hint = el("span", { class: "ic-slide-text", text: "slide to answer" });
+    track.append(hint, handle);
+    const decline = el("button", { type: "button", class: "ic-end", "aria-label": "Decline", html: CI.hang });
+    const overlay = el("div", { class: "ic-call is-incoming" + (call.video ? " is-video" : " is-voice"), role: "dialog", "aria-label": "Incoming call" }, [
+      el("div", { class: "ic-top" }, [
+        el("p", { class: "ic-kicker", text: call.video ? "Incoming video call" : "Incoming voice call" }),
+        el("h2", { class: "ic-name", text: who }),
+        el("p", { class: "ic-status", text: "Zynk" }),
+      ]),
+      el("div", { class: "ic-avatar" }, [avatarEl(caller.avatar || null, who, 150)]),
+      el("div", { class: "ic-pad" }),
+      el("div", { class: "ic-incoming-actions" }, [
+        el("div", { class: "ic-cell" }, [decline, el("span", { class: "ic-label", text: "Decline" })]),
+      ]),
+      track,
+    ]);
+    ringing = { call, overlay };
+    document.body.append(overlay);
+    document.body.classList.add("in-call");
+
+    decline.addEventListener("click", () => dismissRinging(true));
+    let drag = null;
+    const travel = () => Math.max(0, track.clientWidth - handle.offsetWidth - 8);
+    handle.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, id: e.pointerId }; handle.setPointerCapture(e.pointerId); handle.classList.add("dragging"); });
+    handle.addEventListener("pointermove", (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dx = Math.min(travel(), Math.max(0, e.clientX - drag.x));
+      handle.style.transform = `translateX(${dx}px)`;
+      hint.style.opacity = String(1 - dx / Math.max(1, travel()));
+    });
+    const release = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dx = e.clientX - drag.x;
+      drag = null;
+      handle.classList.remove("dragging");
+      if (dx >= travel() * 0.85) answerCall(call);
+      else { handle.style.transform = ""; hint.style.opacity = ""; }
+    };
+    handle.addEventListener("pointerup", release);
+    handle.addEventListener("pointercancel", release);
+  }
+
+  function dismissRinging(declineIt) {
+    if (!ringing) return;
+    const { call, overlay } = ringing;
+    ringing = null;
+    overlay.remove();
+    document.body.classList.remove("in-call");
+    if (declineIt) api(`/calls/${call.id}/decline`, { method: "POST", body: "{}" }).catch(() => {});
+  }
+
+  // You slid to answer: connect your microphone (and camera), then the caller's offer arrives and you reply
+  async function answerCall(incoming) {
+    if (live) return;
+    const call = { id: incoming.id, name: incoming.caller.name || incoming.caller.username, username: incoming.caller.username, avatar: incoming.caller.avatar, video: incoming.video, role: "callee", startedAt: Date.now(), cameraOn: !!incoming.video, muted: false, speaker: false, facing: "user" };
+    try {
+      await api(`/calls/${incoming.id}/accept`, { method: "POST", body: "{}" });
+    } catch (err) {
+      dismissRinging(false);
+      notifyProfile(err.message);
+      return;
+    }
+    try {
+      call.local = await localMedia(!!incoming.video);
+    } catch (err) {
+      api(`/calls/${incoming.id}/end`, { method: "POST", body: "{}" }).catch(() => {});
+      dismissRinging(false);
+      notifyProfile(err.message);
+      return;
+    }
+    dismissRinging(false);
+    live = call;
+    document.body.classList.add("in-call");
+    const overlay = buildCallScreen(call);
+    call.refs.status.textContent = "Connecting…";
+    document.body.append(overlay);
+    makePeer(call);
+    watchCall(call);
+  }
+
+  // Looks every few seconds for a call ringing this phone
+  async function checkRinging() {
+    if (!session() || live || !document.body) return;
+    let data;
+    try {
+      data = await api("/calls/state");
+    } catch (_) {
+      return;
+    }
+    if (ringing && !(data && data.incoming)) { dismissRinging(false); return; }
+    const inc = data && data.incoming;
+    if (inc && inc.caller && !ringing && !live) showRinging(inc);
+  }
+
+  function startRingWatch() {
+    if (ringTimer) return;
+    ringTimer = setInterval(checkRinging, RING_CHECK_MS);
+  }
+  startRingWatch();
 
   // ---------- Call log: calls you end are kept on this device ----------
   const CALLLOG_KEY = "zynk.calllog";
@@ -721,8 +1027,8 @@
         const name = displayName(friend);
         const voiceCall = el("button", { type: "button", class: "soc-call-start", "aria-label": "Voice call " + name, title: "Voice call", html: ICON_PHONE });
         const videoCall = el("button", { type: "button", class: "soc-call-start", "aria-label": "Video call " + name, title: "Video call", html: ICON_CAMERA });
-        voiceCall.addEventListener("click", () => openCall(name, false));
-        videoCall.addEventListener("click", () => openCall(name, true));
+        voiceCall.addEventListener("click", () => openCall(name, false, friend.username));
+        videoCall.addEventListener("click", () => openCall(name, true, friend.username));
         people.append(el("div", { class: "soc-call-person" }, [
           avatarEl(friend.avatar, name, 42),
           el("span", { class: "soc-call-person-name", text: name }),
@@ -866,6 +1172,7 @@
   // ---------- Bottom bar: one liquid pill that stretches and flows to the tab you press ----------
 
   let liquidLast = null;
+  const PILL_PAD = 6;
   const reduceMotion = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // True while a tab press is closing the open sheet, so that close does not count as leaving the Profile
@@ -881,7 +1188,8 @@
     const blob = tabsEl.querySelector(".soc-liquid-blob");
     const active = tabsEl.querySelector(".soc-tab.active");
     if (!blob || !active) return;
-    const to = { left: active.offsetLeft, width: active.offsetWidth };
+    // The pill sits a little inside its tab, so it never runs out to the edge of the bar
+    const to = { left: active.offsetLeft + PILL_PAD, width: active.offsetWidth - PILL_PAD * 2 };
     const from = liquidLast || to;
     liquidLast = to;
     blob.style.left = to.left + "px";
@@ -1080,7 +1388,22 @@
     }).catch(() => { memNote.textContent = "Memory is not available right now."; });
 
     const section = (title, note, children) => el("div", { class: "soc-zynk-section" }, [el("h4", { text: title }), note, ...children]);
+    // The assistant's name: change it to anything you like. The letter in its avatar stays Z.
+    const nameField = el("input", { type: "text", maxlength: "24", placeholder: "zynk_ai", "aria-label": "Assistant name" });
+    nameField.value = readKey("zynk.aiName");
+    const nameStatus = el("p", { class: "soc-note" });
+    const saveName = el("button", { type: "button", class: "soc-btn", text: "Save name" });
+    saveName.addEventListener("click", () => {
+      const clean = nameField.value.trim().slice(0, 24);
+      try {
+        if (clean) localStorage.setItem("zynk.aiName", clean);
+        else localStorage.removeItem("zynk.aiName");
+        nameStatus.textContent = clean ? "Saved. Your assistant is now " + clean + "." : "Reset to zynk_ai.";
+        window.dispatchEvent(new CustomEvent("zynk:bot-name"));
+      } catch (_) { nameStatus.textContent = "Could not save on this device."; }
+    });
     wrap.append(
+      section("Assistant name", el("p", { class: "soc-note", text: "Name shown on your assistant's chat. Leave it empty to use zynk_ai." }), [nameField, saveName, nameStatus]),
       section("Custom prompts", el("p", { class: "soc-note", text: "Tell Zynk how to answer. Zynk follows these instructions in every chat on this device." }), [promptBox, savePrompt, promptStatus]),
       section("Voice", el("p", { class: "soc-note", text: "When this is on, each reply from Zynk is read aloud on this device." }), [voice]),
       section("Memory", memNote, [memList, forgetAll]),
@@ -1181,8 +1504,8 @@
     ]);
     const settings = el("div", { class: "soc-settings-card" }, [
       profileRow(ICON_LOCK, "Account & Security", localStorage.getItem(LOCK_KEY) ? "PIN lock is on" : "PIN lock is off", () => openSheetWith("Account & Security", el("div", { class: "soc-account-panel" }, [appLockPanel(), logoutButton()]))),
-      profileRow(ICON_EYE, "Privacy", "Last seen, disappearing messages, location", () => { const p = el("div", { class: "soc-profile" }); attachPrivacy(p); p.append(locationBlock()); openSheetWith("Privacy", p); }),
-      profileRow(ICON_BRUSH, "Appearance", "Chat colour, layout, wallpaper", () => { const p = el("div", { class: "soc-profile" }); attachSettings(p); openSheetWith("Appearance", p); }),
+      profileRow(ICON_EYE, "Privacy", "Last seen, disappearing messages, location", () => openSheetWith("Privacy", privacyPanel())),
+      profileRow(ICON_BRUSH, "Appearance", "Theme, accent colour, wallpaper, text size", () => openSheetWith("Appearance", appearancePanel())),
       profileRow(ICON_PEOPLE, "Accounts", "Switch or add an account", () => { $("sheet").hidden = true; const b = $("accounts-btn"); if (b) b.click(); if (window.zynkSetSheetBack) window.zynkSetSheetBack(openProfile); }),
       profileRow(ICON_GEAR, "Settings", "App settings", () => { $("sheet").hidden = true; const b = $("settings-btn"); if (b) b.click(); if (window.zynkSetSheetBack) window.zynkSetSheetBack(openProfile); }),
       profileRow(ICON_DB, "Archived chats", "Chats you put away", openArchived),
@@ -1290,26 +1613,120 @@
   }
 
 
-  // Settings live inside Profile: the same panel the app uses, drawn at the bottom of the profile.
-  function attachSettings(container) {
-    const box = el("div", { class: "soc-profile-settings" });
-    container.append(el("p", { class: "soc-label soc-center", text: "Settings" }), box);
-    window.dispatchEvent(new CustomEvent("zynk:settings-into", { detail: box }));
-    attachPrivacy(container);
+  // Privacy: last seen, disappearing messages and location, then the account section and the privacy notice
+  function privacyPanel() {
+    const body = el("div", { class: "soc-profile soc-privacy-panel" });
+    let state = { last_seen_visible: true, disappear_seconds: 0 };
+    const status = el("p", { class: "soc-note", role: "status" });
+    const seenRow = el("div", { class: "theme-choice", role: "group", "aria-label": "Last seen" });
+    const timerRow = el("div", { class: "theme-choice", role: "group", "aria-label": "Disappearing messages" });
+    const paint = () => {
+      seenRow.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.value === String(state.last_seen_visible))));
+      timerRow.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.value) === Number(state.disappear_seconds))));
+    };
+    const save = (patch) => {
+      const before = state;
+      state = { ...state, ...patch };
+      paint();
+      api("/me/privacy", { method: "PUT", body: JSON.stringify(patch) })
+        .then((data) => { state = data; paint(); status.textContent = ""; })
+        .catch((err) => { state = before; paint(); status.textContent = err.message; });
+    };
+    [["true", "Everyone"], ["false", "Nobody"]].forEach(([value, label]) => {
+      const b = el("button", { type: "button", class: "theme-choice-btn", text: label });
+      b.dataset.value = value;
+      b.addEventListener("click", () => save({ last_seen_visible: value === "true" }));
+      seenRow.append(b);
+    });
+    [["0", "Off"], ["86400", "24 hours"], ["604800", "7 days"], ["7776000", "90 days"]].forEach(([value, label]) => {
+      const b = el("button", { type: "button", class: "theme-choice-btn", text: label });
+      b.dataset.value = value;
+      b.addEventListener("click", () => save({ disappear_seconds: Number(value) }));
+      timerRow.append(b);
+    });
+    body.append(
+      el("p", { class: "soc-label", text: "Last seen" }),
+      el("p", { class: "soc-note", text: "Who can see when you were last online. Choosing Nobody also hides it from everyone." }),
+      seenRow,
+      el("p", { class: "soc-label", text: "Disappearing messages" }),
+      el("p", { class: "soc-note", text: "New messages you send disappear after this time. Messages already sent stay until their time runs out." }),
+      timerRow,
+      status,
+      locationBlock(),
+    );
+    attachPrivacy(body);
+    paint();
+    if (session()) api("/me/privacy").then((data) => { state = data; paint(); }).catch(() => {});
+    return body;
   }
 
-  // Privacy and cookies link, and deleting the signed-in account (with a typed confirmation).
-  function attachPrivacy(container) {
-    const box = el("div", { class: "soc-profile-settings soc-privacy" });
-    box.append(
-      el("p", { class: "soc-label soc-center", text: "Privacy" }),
-      el("a", { class: "soc-btn soc-ghost", href: "/privacy", target: "_blank", rel: "noopener", text: "Privacy and cookies" })
+  // Appearance: theme, accent colour, text size, bubble corners and wallpaper, with a live preview
+  const BUBBLE_KEY = "zynk.bubbles";
+  function setBubbleStyle(value) {
+    const style = value === "square" ? "square" : "round";
+    document.documentElement.setAttribute("data-bubble", style);
+    try { localStorage.setItem(BUBBLE_KEY, style); } catch (_) { /* storage blocked */ }
+  }
+  function bubbleStyle() {
+    try { return localStorage.getItem(BUBBLE_KEY) === "square" ? "square" : "round"; } catch (_) { return "round"; }
+  }
+  setBubbleStyle(bubbleStyle());
+
+  function appearancePanel() {
+    const A = window.zynkAppearance;
+    const body = el("div", { class: "soc-profile soc-appearance-panel" });
+    const look = el("div", { class: "soc-look", "aria-hidden": "true" }, [
+      el("div", { class: "soc-look-in", text: "How does this look?" }),
+      el("div", { class: "soc-look-out", text: "Looks good to me." }),
+    ]);
+    const choiceRow = (label, options, current, onPick) => {
+      const row = el("div", { class: "theme-choice", role: "group", "aria-label": label });
+      const paint = () => row.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.value === String(current()))));
+      options.forEach(([value, text]) => {
+        const b = el("button", { type: "button", class: "theme-choice-btn", text });
+        b.dataset.value = String(value);
+        b.addEventListener("click", () => { onPick(value); paint(); });
+        row.append(b);
+      });
+      paint();
+      return row;
+    };
+    const swatches = el("div", { class: "swatch-row", role: "group", "aria-label": "Accent colour" });
+    const paintSwatches = () => swatches.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.value === A.chatColour())));
+    A.CHAT_COLOURS.forEach((option) => {
+      const b = el("button", { type: "button", class: "swatch", "aria-label": option.name, title: option.name });
+      b.dataset.value = option.name;
+      b.style.background = option.value;
+      b.addEventListener("click", () => { A.setChatColour(option.name); paintSwatches(); });
+      swatches.append(b);
+    });
+    paintSwatches();
+    body.append(
+      look,
+      el("p", { class: "soc-label", text: "Theme" }),
+      el("p", { class: "soc-note", text: "Light, dark, or the same as your phone." }),
+      choiceRow("Theme", [["system", "System"], ["light", "Light"], ["dark", "Dark"]], () => A.themeChoice(), (v) => A.applyTheme(v)),
+      el("p", { class: "soc-label", text: "Accent colour" }),
+      el("p", { class: "soc-note", text: "Colour of your messages and the send button." }),
+      swatches,
+      el("p", { class: "soc-label", text: "Text size" }),
+      choiceRow("Text size", [[14, "Small"], [16, "Medium"], [18, "Large"], [20, "Largest"]], () => A.chatFontSize(), (v) => A.setChatFontSize(Number(v))),
+      el("p", { class: "soc-label", text: "Bubble corners" }),
+      choiceRow("Bubble corners", [["round", "Rounded"], ["square", "Square"]], () => bubbleStyle(), (v) => setBubbleStyle(v)),
+      el("p", { class: "soc-label", text: "Chat wallpaper" }),
+      wallpaperBox(),
     );
+    return body;
+  }
+
+  // The account section and the privacy notice. The notice is plain text at the bottom, not in a box.
+  function attachPrivacy(container) {
     const account = session();
     if (account) {
-      const note = el("p", { class: "soc-note soc-center", text: "Deleting your account removes your chats, statuses, photos, voice notes and location from Zynk. This cannot be undone." });
+      const box = el("div", { class: "soc-delete-box" });
+      const note = el("p", { class: "soc-note", text: "Deleting your account removes your chats, statuses, photos, voice notes and location from Zynk. This cannot be undone." });
       const field = el("input", { type: "text", autocomplete: "off", autocapitalize: "characters", placeholder: "Type DELETE", "aria-label": "Type DELETE to confirm" });
-      const status = el("p", { class: "soc-note soc-center", role: "status" });
+      const status = el("p", { class: "soc-note", role: "status" });
       const go = el("button", { type: "button", class: "soc-btn soc-danger", text: "Delete my account" });
       go.addEventListener("click", async () => {
         status.textContent = "Deleting…";
@@ -1323,8 +1740,9 @@
         location.reload();
       });
       box.append(note, field, go, status);
+      container.append(box);
     }
-    container.append(box);
+    container.append(el("p", { class: "soc-privacy-foot" }, [el("a", { href: "/privacy", target: "_blank", rel: "noopener", text: "Privacy and cookies" })]));
   }
 
   // Removes an account and its local copy of the chats from this browser.
@@ -1520,6 +1938,7 @@
   // ---------- Shared chat pieces: rows, photos and videos, reactions, voice notes, sending ----------
   const REACTION_EMOJI = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
   const MORE_REACTIONS = ["🔥", "👏", "🎉", "😡", "🤔", "💯", "😍", "😎", "🥳", "🙌", "👌", "🤣", "😭", "💀", "✅", "❌", "🤝", "🫡"];
+  const ICON_VIDEO = svg('<rect x="3" y="7" width="12" height="10" rx="2"/><path d="M15 11l6-3.5v9L15 13"/>');
   const ICON_CAMERA = svg('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>');
   const CHAT_POLL_MS = 2000;
   let reactPop = null;
@@ -2043,12 +2462,15 @@
     const menuBtn = el("button", { class: "icon-btn", type: "button", "aria-label": "Contact options", title: "Contact options", html: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="12" cy="19" r="1.9"/></svg>' });
     const avatarBox = presenceAvatar(tapToView(ringAvatar(avatarEl(user.avatar, displayName(user), 38), user.username), user), user);
     const callBtn = el("button", { class: "icon-btn", type: "button", "aria-label": "Voice call", title: "Voice call", html: ICON_PHONE });
-    callBtn.addEventListener("click", () => openCall(displayName(user), false));
+    callBtn.addEventListener("click", () => openCall(displayName(user), false, user.username));
+    const videoBtn = el("button", { class: "icon-btn", type: "button", "aria-label": "Video call", title: "Video call", html: ICON_VIDEO });
+    videoBtn.addEventListener("click", () => openCall(displayName(user), true, user.username));
     const header = el("header", { class: "chat-header" }, [
       back,
       avatarBox,
       el("div", { class: "chat-title" }, [nameEl, handleEl]),
       callBtn,
+      videoBtn,
       menuBtn,
     ]);
     const list = el("main", { class: "messages" });
@@ -2632,7 +3054,6 @@
         const box = screen.querySelector(".soc-group-search");
         if (box) { box.hidden = !box.hidden; if (!box.hidden) box.focus(); }
       }),
-      headIcon("Explore channels", ICON_SPARK, () => openSheetWith("Explore channels", el("div", { class: "soc-channel-list" }, channelCards()))),
     ]));
     paintUpdates(screen.querySelector(".soc-screen-body"));
     refreshStatuses();
@@ -2702,14 +3123,7 @@
       search,
       el("p", { class: "soc-label", text: "Recent updates" }),
       feed,
-      el("div", { class: "soc-section-head" }, [
-        el("p", { class: "soc-label", text: "Channels" }),
-        el("button", { type: "button", class: "soc-link", text: "Explore", onclick: null }),
-      ]),
-      el("div", { class: "soc-channel-list" }, channelCards()),
     );
-    const explore = body.querySelector(".soc-link");
-    if (explore) explore.addEventListener("click", () => openSheetWith("Explore channels", el("div", { class: "soc-channel-list" }, channelCards())));
   }
 
   function pickUpdate() {
@@ -3152,7 +3566,7 @@
 
   function paintGroups(body) {
     if (!body) return;
-    const chips = el("div", { class: "soc-chips soc-screen-chips" }, [["all", "All"], ["communities", "Communities"], ["pinned", "Pinned"], ["muted", "Muted"]].map(([key, label]) => {
+    const chips = el("div", { class: "soc-chips soc-screen-chips" }, [["all", "All"], ["pinned", "Pinned"], ["muted", "Muted"]].map(([key, label]) => {
       const btn = el("button", { type: "button", class: "soc-chip", text: label });
       btn.setAttribute("aria-pressed", String(groupFilter === key));
       btn.addEventListener("click", () => { groupFilter = key; paintGroups(body); });
@@ -3163,7 +3577,6 @@
     const matches = (group) => {
       const key = "group:" + group.id;
       if (groupQuery && !String(group.name).toLowerCase().includes(groupQuery)) return false;
-      if (groupFilter === "communities") return (group.members || 0) >= 10;
       if (groupFilter === "pinned") return isPinned(key);
       if (groupFilter === "muted") return isMuted(key);
       return true;
@@ -3611,6 +4024,8 @@
   let mapsPromise = null;
   let sharingNow = false; // am I sharing my location right now
   let myLabel = "";
+  let myLat = null; // my real position, once it is found
+  let myLng = null;
 
   // The person's picture with a green dot when they are online.
   function presenceAvatar(node, person) {
@@ -3626,6 +4041,13 @@
   }
 
   // Keeps the chat header's dot and location line in step with the latest friends list.
+  // "today at 21:14" or "3 Dec at 09:05"
+  function lastSeenText(iso) {
+    const d = new Date(iso);
+    const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    return d.toDateString() === new Date().toDateString() ? `today at ${time}` : `${d.toLocaleDateString([], { day: "numeric", month: "short" })} at ${time}`;
+  }
+
   function paintHeader(user, avatarBox, handleEl, composer, blockNote) {
     const fresh = convos.find((f) => f.username === user.username) || user;
     const dot = avatarBox.querySelector(".soc-dot");
@@ -3637,7 +4059,8 @@
       handleEl.classList.remove("tappable");
       handleEl.onclick = null;
     } else {
-      handleEl.textContent = place ? `@${user.username} · ${place}` : "@" + user.username;
+      const status = fresh.online ? "online" : fresh.last_seen ? "last seen " + lastSeenText(fresh.last_seen) : "@" + user.username;
+      handleEl.textContent = place ? `${status} · ${place}` : status;
       handleEl.classList.toggle("tappable", !!place);
       handleEl.onclick = place ? () => openMap(user.username) : null;
     }
@@ -3690,6 +4113,8 @@
       navigator.geolocation.getCurrentPosition((pos) => {
         const lat = pos.coords.latitude;
         const lng = pos.coords.longitude;
+        myLat = lat;
+        myLng = lng;
         const labelReady = withLabel ? labelFor(lat, lng) : Promise.resolve(myLabel || `${lat.toFixed(3)}, ${lng.toFixed(3)}`);
         labelReady
           .then((label) => api("/me/location", { method: "PUT", body: JSON.stringify({ lat, lng, label }) })
@@ -3710,34 +4135,73 @@
       const mine = (data.people || []).find((p) => p.me);
       sharingNow = !!mine;
       myLabel = mine ? mine.location.label : "";
+      if (mine) { myLat = mine.location.lat; myLng = mine.location.lng; }
     }).catch(() => {});
   }
 
-  // The profile sheet's location section: share, stop, or open the map.
-  // A simple demo map: streets, a river, parks and a pin
-  const DEMO_MAP_SVG = '<svg viewBox="0 0 320 170" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' +
-    '<rect width="320" height="170" fill="#dfe7ef"/>' +
-    '<rect x="20" y="16" width="72" height="46" rx="8" fill="#cfe8d2"/>' +
-    '<rect x="228" y="102" width="76" height="50" rx="8" fill="#cfe8d2"/>' +
-    '<rect x="104" y="112" width="50" height="38" rx="6" fill="#f3e9d2"/>' +
-    '<path d="M0 62 C80 40 140 92 220 72 S300 40 320 52" fill="none" stroke="#b9d7ea" stroke-width="12"/>' +
-    '<g stroke="#ffffff" stroke-width="7" fill="none" stroke-linecap="round"><path d="M-5 132 L325 112"/><path d="M160 -5 L166 175"/><path d="M58 175 L282 -5"/><path d="M0 22 L320 32"/></g>' +
-    '<circle class="demo-pulse" cx="160" cy="85" r="24" fill="#2f4bc4"/>' +
-    '<circle cx="160" cy="85" r="9" fill="#2f4bc4" stroke="#ffffff" stroke-width="3"/>' +
-    '</svg>';
+  // Map tiles from OpenStreetMap around the real position, with a pin on it
+  function osmMap(lat, lng) {
+    const z = 15;
+    const n = 2 ** z;
+    const xf = ((lng + 180) / 360) * n;
+    const latR = (lat * Math.PI) / 180;
+    const yf = ((1 - Math.log(Math.tan(latR) + 1 / Math.cos(latR)) / Math.PI) / 2) * n;
+    const cx = Math.floor(xf);
+    const cy = Math.floor(yf);
+    const tiles = [];
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        tiles.push(el("img", { src: `https://tile.openstreetmap.org/${z}/${cx + dx}/${cy + dy}.png`, alt: "", draggable: "false" }));
+      }
+    }
+    const pin = el("span", { class: "soc-loc-pin", "aria-hidden": "true" });
+    pin.style.left = ((1 + (xf - cx)) / 3) * 100 + "%";
+    pin.style.top = ((1 + (yf - cy)) / 3) * 100 + "%";
+    return el("div", { class: "soc-loc-tiles" }, [...tiles, pin]);
+  }
 
+  // Finds the real position on this device. Nothing reaches friends until you share it.
+  function locateMe() {
+    return new Promise((resolve, reject) => {
+      if (!navigator.geolocation) { reject(new Error("This device cannot find your location.")); return; }
+      navigator.geolocation.getCurrentPosition((pos) => {
+        myLat = pos.coords.latitude;
+        myLng = pos.coords.longitude;
+        resolve();
+      }, () => reject(new Error("Allow location access to see where you are.")), { timeout: 15000, maximumAge: 60000 });
+    });
+  }
+
+  // The location section: the real map, find me, share, stop, and the full map
   function locationBlock() {
     const status = el("p", { class: "soc-note" });
+    const mapBox = el("div", { class: "soc-loc-map" });
+    const caption = el("p", { class: "soc-loc-caption" });
+    const find = el("button", { type: "button", class: "soc-btn soc-ghost", text: "Find me" });
     const share = el("button", { type: "button", class: "soc-btn", text: "Share my location" });
     const stop = el("button", { type: "button", class: "soc-btn soc-ghost", text: "Stop sharing" });
     const seeMap = el("button", { type: "button", class: "soc-btn soc-ghost", text: "Open map" });
-    let paint = () => {
+    const drawMap = () => {
+      if (myLat === null || myLng === null) {
+        mapBox.replaceChildren(el("p", { class: "soc-note", text: "Tap Find me to see your real position on the map." }));
+        caption.textContent = "";
+        return;
+      }
+      mapBox.replaceChildren(osmMap(myLat, myLng));
+      caption.textContent = `${myLat.toFixed(5)}, ${myLng.toFixed(5)} · © OpenStreetMap contributors`;
+    };
+    const paint = () => {
       share.hidden = sharingNow;
       stop.hidden = !sharingNow;
       status.textContent = sharingNow
         ? `Friends can see you at ${myLabel || "your location"}.`
         : "Your location stays private until you share it.";
+      drawMap();
     };
+    find.addEventListener("click", () => {
+      status.textContent = "Finding you…";
+      locateMe().then(paint).catch((err) => { status.textContent = err.message; });
+    });
     share.addEventListener("click", () => {
       status.textContent = "Finding you…";
       pushLocation(true).then(paint).catch((err) => { status.textContent = err.message; });
@@ -3749,18 +4213,13 @@
     });
     seeMap.addEventListener("click", () => openMap(null));
     paint();
-    const map = el("div", { class: "soc-demo-map" });
-    map.innerHTML = DEMO_MAP_SVG;
-    const caption = el("p", { class: "soc-demo-caption", text: "Demo map. Your pin appears here once you share." });
-    const row = el("div", { class: "soc-loc-actions" }, [share, stop, seeMap]);
-    const paintBase = paint;
-    paint = () => {
-      paintBase();
-      map.classList.toggle("is-sharing", sharingNow);
-      caption.textContent = sharingNow ? "Your pin is on the map for friends." : "Demo map. Your pin appears here once you share.";
-    };
-    paint();
-    return el("div", { class: "soc-loc" }, [el("h3", { text: "Location" }), map, caption, status, row]);
+    return el("div", { class: "soc-loc" }, [
+      el("h3", { text: "Location" }),
+      mapBox,
+      caption,
+      status,
+      el("div", { class: "soc-loc-actions" }, [find, share, stop, seeMap]),
+    ]);
   }
 
   function personPlace(person) {
