@@ -8,11 +8,11 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#0b1230" />
   <title>Zynk</title>
-  <link rel="icon" href="/static/icon.svg?v=23" />
-  <link rel="manifest" href="/static/manifest.json?v=23" />
-  <link rel="apple-touch-icon" href="/static/icon.svg?v=23" />
-  <link rel="stylesheet" href="/static/style.css?v=23" />
-  <link rel="stylesheet" href="/static/social.css?v=23" />
+  <link rel="icon" href="/static/icon.svg?v=24" />
+  <link rel="manifest" href="/static/manifest.json?v=24" />
+  <link rel="apple-touch-icon" href="/static/icon.svg?v=24" />
+  <link rel="stylesheet" href="/static/style.css?v=24" />
+  <link rel="stylesheet" href="/static/social.css?v=24" />
 </head>
 <body>
   <!-- Filter for the liquid navigation indicator -->
@@ -79,10 +79,10 @@
           <div class="name-row"><div class="name" id="chat-name">Zynk</div><span class="ai-badge" id="ai-badge" hidden>AI</span></div>
           <div class="status" id="chat-status">online</div>
         </div>
-        <button class="icon-btn" id="call-btn" title="Voice call" aria-label="Voice call">📞</button>
+        <button class="icon-btn" id="call-btn" title="Voice call" aria-label="Voice call"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg></button>
         <button class="icon-btn" id="video-btn" title="Video call" aria-label="Video call"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2.5"/><path d="M16 10.5l5-3v9l-5-3"/></svg></button>
         <div class="menu-wrap">
-          <button class="icon-btn" id="menu-btn" aria-label="Chat menu">⋮</button>
+          <button class="icon-btn" id="menu-btn" aria-label="Chat menu"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="12" cy="19" r="1.9"/></svg></button>
           <div class="menu" id="menu" hidden>
             <button data-action="rename">Rename chat</button>
             <button data-action="export">Export chat</button>
@@ -102,7 +102,7 @@
         </div>
         <button class="icon-btn attach-btn" id="attach-btn" aria-label="Add attachment" title="Add attachment"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
         <textarea id="input" rows="1" placeholder="Message"></textarea>
-        <button class="send-btn" id="send-btn" aria-label="Send">➤</button>
+        <button class="send-btn" id="send-btn" aria-label="Send"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l16-8-5 16-3-7z"/></svg></button>
       </footer>
     </section>
   </div>
@@ -124,8 +124,8 @@
       <div class="call-lines" id="call-lines"></div>
     </div>
     <div class="call-controls">
-      <button class="call-btn" id="call-mute" type="button" aria-pressed="false"><span class="round">🎙</span><span class="label">Mute</span></button>
-      <button class="call-btn call-end" id="call-end" type="button"><span class="round">📞</span><span class="label">End</span></button>
+      <button class="call-btn" id="call-mute" type="button" aria-pressed="false"><span class="round"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></span><span class="label">Mute</span></button>
+      <button class="call-btn call-end" id="call-end" type="button"><span class="round"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 14c5-4.6 13-4.6 18 0l-2.4 2.9-3.4-1.5v-2.3a11 11 0 0 0-5.6 0v2.3l-3.4 1.5z"/></svg></span><span class="label">End</span></button>
     </div>
   </div>
 
@@ -207,7 +207,7 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=23"></script>
-  <script src="/static/social.js?v=23"></script>
+  <script src="/static/app.js?v=24"></script>
+  <script src="/static/social.js?v=24"></script>
 </body>
 </html>

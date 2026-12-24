@@ -1909,3 +1909,33 @@ body .sheet { z-index: 90 !important; }
 }
 .soc-eye:hover, .soc-eye:focus-visible { color: #fff; }
 .soc-eye svg { width: 20px; height: 20px; }
+
+/* ===== Call screen: WhatsApp-style video and voice call ===== */
+.soc-call { position: fixed; inset: 0; z-index: 9998; background: #0b0f1a; color: #fff; overflow: hidden; display: flex; flex-direction: column; }
+.soc-call-stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: radial-gradient(60% 45% at 15% 0%, rgba(99,102,241,.32), transparent 70%), radial-gradient(55% 40% at 100% 70%, rgba(6,182,212,.18), transparent 70%), #0b0f1a; }
+.soc-call-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
+.soc-call-video.mirror { transform: scaleX(-1); }
+.soc-call-video[hidden], .soc-call-avatar[hidden], .soc-call-notice[hidden] { display: none !important; }
+.soc-call-avatar { width: 140px; height: 140px; border-radius: 50%; display: grid; place-items: center; font-size: 56px; font-weight: 800; background: linear-gradient(135deg, #6366f1, #06b6d4); box-shadow: 0 0 50px rgba(99,102,241,.4); }
+.soc-call-top { position: relative; z-index: 2; padding: calc(env(safe-area-inset-top) + 20px) 20px 36px; text-align: center; background: linear-gradient(rgba(0,0,0,.6), rgba(0,0,0,0)); }
+.soc-call-top h2 { margin: 0; font-size: 26px; font-weight: 700; }
+.soc-call-status { margin: 4px 0 0; color: #cbd5e1; font-size: 15px; }
+.soc-call-timer { display: block; margin-top: 4px; font-size: 16px; color: #e2e8f0; font-variant-numeric: tabular-nums; }
+.soc-call-notice { position: absolute; z-index: 2; left: 20px; right: 20px; top: 50%; transform: translateY(-50%); margin: 0; text-align: center; font-size: 15px; line-height: 1.45; background: rgba(0,0,0,.55); padding: 14px 16px; border-radius: 16px; }
+.soc-call-bar { position: relative; z-index: 2; margin-top: auto; display: flex; justify-content: space-evenly; align-items: center; gap: 8px; padding: 26px 14px calc(30px + env(safe-area-inset-bottom)); background: linear-gradient(rgba(0,0,0,0), rgba(0,0,0,.6)); }
+.soc-call-btn { width: 58px; height: 58px; border-radius: 50%; border: 0; padding: 0; display: grid; place-items: center; color: #fff; background: rgba(255,255,255,.18); cursor: pointer; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.soc-call-btn.on { background: #fff; color: #0b0f1a; }
+.soc-call-btn.end { width: 70px; height: 70px; background: #ef4444; }
+.soc-call-btn svg { width: 26px; height: 26px; }
+.soc-call-btn:active { transform: scale(.94); }
+
+/* ===== Page headers: back, centred title, icons on the right, nothing pushed off-screen ===== */
+.soc-screen-head { display: flex !important; align-items: center !important; gap: 8px !important; grid-template-columns: none !important; padding: 14px 14px 8px 12px !important; }
+.soc-screen-head .soc-screen-title { flex: 1 1 auto; min-width: 0; margin: 0; text-align: center; font-size: 30px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.soc-screen-head .soc-screen-back, .soc-screen-head .soc-head-icon { flex: 0 0 40px; width: 40px !important; height: 40px !important; }
+.soc-screen-head .soc-head-icon svg { width: 20px; height: 20px; }
+.soc-screen-head .soc-screen-back { display: grid !important; place-items: center; }
+
+/* Notes and lines of text show in full, never cut off */
+.soc-note { height: auto !important; max-height: none !important; overflow: visible !important; white-space: normal !important; line-height: 1.45 !important; }
+.soc-convo-line { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }

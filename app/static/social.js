@@ -575,32 +575,118 @@
     pane.insertBefore(down, parts.composer);
   }
 
-  // The call screen: timer and controls. Live audio and video are not connected yet.
+  // The call screen, laid out like the WhatsApp video call: the camera fills the screen and the controls sit at the bottom.
+  // The camera and microphone are this phone's own. The other side is not connected yet.
   function openCall(name, video) {
     if (document.querySelector(".soc-call")) return;
     const started = Date.now();
-    let secs = 0;
-    let muted = false;
-    let speaker = false;
+    const I = {
+      mic: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>'),
+      micOff: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M3 3l18 18"/>'),
+      cam: svg('<rect x="2.5" y="6.5" width="13" height="11" rx="2.5"/><path d="M15.5 10.5l6-3.5v10l-6-3.5"/>'),
+      camOff: svg('<rect x="2.5" y="6.5" width="13" height="11" rx="2.5"/><path d="M15.5 10.5l6-3.5v10l-6-3.5"/><path d="M3 3l18 18"/>'),
+      flip: svg('<path d="M4 9a8 8 0 0 1 14-3.5L20 7.5"/><path d="M20 3.5v4h-4"/><path d="M20 15a8 8 0 0 1-14 3.5L4 16.5"/><path d="M4 20.5v-4h4"/>'),
+      speaker: svg('<path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.3 6.5a8 8 0 0 1 0 11"/>'),
+      end: svg('<path d="M3 14c5-4.6 13-4.6 18 0l-2.4 2.9-3.4-1.5v-2.3a11 11 0 0 0-5.6 0v2.3l-3.4 1.5z"/>'),
+    };
+    let secs = 0, muted = false, speakerOn = false, camOn = true, facing = "user", stream = null, ended = false;
+    const status = el("p", { class: "soc-call-status", text: video ? "Video call" : "Voice call" });
     const timer = el("span", { class: "soc-call-timer", text: "00:00" });
-    const mute = el("button", { type: "button", class: "soc-call-btn", text: "Mute" });
-    mute.addEventListener("click", () => { muted = !muted; mute.textContent = muted ? "Unmute" : "Mute"; mute.classList.toggle("on", muted); });
-    const spk = el("button", { type: "button", class: "soc-call-btn", text: "Speaker" });
-    spk.addEventListener("click", () => { speaker = !speaker; spk.classList.toggle("on", speaker); });
-    const end = el("button", { type: "button", class: "soc-call-btn end", text: "End" });
+    const videoEl = el("video", { class: "soc-call-video mirror", autoplay: "", playsinline: "" });
+    videoEl.muted = true;
+    videoEl.hidden = true;
+    const avatar = el("div", { class: "soc-call-avatar", text: String(name).slice(0, 1).toUpperCase() });
+    const notice = el("p", { class: "soc-call-notice" });
+    notice.hidden = true;
+    const stage = el("div", { class: "soc-call-stage" }, [videoEl, avatar]);
+    const top = el("div", { class: "soc-call-top" }, [el("h2", { text: name }), status, timer]);
+    const btn = (label, icon, cls) => el("button", { type: "button", class: "soc-call-btn" + (cls ? " " + cls : ""), "aria-label": label, title: label, html: icon });
+    const spkBtn = btn("Speaker", I.speaker);
+    const micBtn = btn("Mute", I.mic);
+    const camBtn = btn("Turn camera off", I.cam);
+    const flipBtn = btn("Flip camera", I.flip);
+    const endBtn = btn("End call", I.end, "end");
+    const bar = el("div", { class: "soc-call-bar" }, video ? [spkBtn, camBtn, micBtn, flipBtn, endBtn] : [spkBtn, micBtn, endBtn]);
+    const overlay = el("div", { class: "soc-call " + (video ? "is-video" : "is-voice"), role: "dialog", "aria-label": video ? "Video call" : "Voice call" }, [stage, notice, top, bar]);
+
+    const paintMute = () => {
+      micBtn.innerHTML = muted ? I.micOff : I.mic;
+      micBtn.classList.toggle("on", muted);
+      micBtn.setAttribute("aria-label", muted ? "Unmute" : "Mute");
+      micBtn.title = muted ? "Unmute" : "Mute";
+    };
+    const paintCam = () => {
+      camBtn.innerHTML = camOn ? I.cam : I.camOff;
+      camBtn.classList.toggle("on", !camOn);
+      const label = camOn ? "Turn camera off" : "Turn camera on";
+      camBtn.setAttribute("aria-label", label);
+      camBtn.title = label;
+    };
+    const paintSpeaker = () => spkBtn.classList.toggle("on", speakerOn);
+    const showNotice = (text) => { notice.textContent = text; notice.hidden = false; };
+    const showPicture = () => {
+      const live = video && !!stream && camOn;
+      videoEl.hidden = !live;
+      avatar.hidden = live;
+    };
+    const stopCamera = () => {
+      if (stream) stream.getTracks().forEach((t) => t.stop());
+      stream = null;
+      videoEl.srcObject = null;
+    };
+    const applyTracks = () => {
+      if (!stream) return;
+      stream.getAudioTracks().forEach((t) => { t.enabled = !muted; });
+      stream.getVideoTracks().forEach((t) => { t.enabled = camOn; });
+    };
+    async function startCamera() {
+      if (!video) return;
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showNotice("This browser cannot open the camera.");
+        showPicture();
+        return;
+      }
+      stopCamera();
+      let s = null;
+      try {
+        s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing } }, audio: true });
+      } catch (_) {
+        try {
+          s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing } } });
+        } catch (err) {
+          if (!ended) showNotice("Camera is blocked. Allow the camera for Zynk in your browser settings.");
+          showPicture();
+          return;
+        }
+      }
+      if (ended) { s.getTracks().forEach((t) => t.stop()); return; }
+      stream = s;
+      videoEl.srcObject = s;
+      videoEl.classList.toggle("mirror", facing === "user");
+      videoEl.play().catch(() => {});
+      notice.hidden = true;
+      applyTracks();
+      showPicture();
+    }
+
+    spkBtn.addEventListener("click", () => { speakerOn = !speakerOn; paintSpeaker(); });
+    micBtn.addEventListener("click", () => { muted = !muted; paintMute(); applyTracks(); });
+    camBtn.addEventListener("click", () => { camOn = !camOn; paintCam(); applyTracks(); showPicture(); });
+    flipBtn.addEventListener("click", () => { facing = facing === "user" ? "environment" : "user"; startCamera(); });
     const tick = setInterval(() => { secs += 1; timer.textContent = fmtClock(secs); }, 1000);
-    const overlay = el("div", { class: "soc-call", role: "dialog", "aria-label": video ? "Video call" : "Voice call" }, [
-      el("div", { class: "soc-call-card" }, [
-        el("div", { class: "soc-call-avatar", text: String(name).slice(0, 1).toUpperCase() }),
-        el("h2", { text: name }),
-        el("p", { class: "soc-call-status", text: video ? "Video call" : "Voice call" }),
-        timer,
-        el("div", { class: "soc-call-row" }, [mute, spk, end]),
-        el("p", { class: "soc-call-note", text: "Calls are not connected yet. This screen shows the call controls only." }),
-      ]),
-    ]);
-    end.addEventListener("click", () => { clearInterval(tick); recordCall(name, video, started, secs); overlay.remove(); });
+    endBtn.addEventListener("click", () => {
+      ended = true;
+      clearInterval(tick);
+      stopCamera();
+      recordCall(name, video, started, secs);
+      overlay.remove();
+    });
+    paintMute();
+    paintCam();
+    paintSpeaker();
+    showPicture();
     document.body.append(overlay);
+    startCamera();
   }
 
   // ---------- Call log: calls you end are kept on this device ----------
@@ -928,6 +1014,8 @@
         headIcon("Show your handle", ICON_QR, () => openSheetWith("Your handle", el("p", { class: "soc-note", text: `Friends can find you with @${who.username}.` }))),
         headIcon("Edit profile", ICON_PENCIL, () => openEditProfile()),
       ]));
+      const close = $("sheet-close");
+      if (close) head.append(close);
     }
   }
 
@@ -1696,7 +1784,7 @@
     const input = el("textarea", { rows: "1", placeholder: "Message" });
     const camera = el("button", { class: "soc-camera", type: "button", "aria-label": "Camera", title: "Camera", html: ICON_CAMERA });
     const mic = el("button", { class: "soc-mic", type: "button", "aria-label": "Record a voice note", title: "Voice note", html: ICON_MIC });
-    const send = el("button", { class: "send-btn", type: "button", "aria-label": "Send", text: "➤" });
+    const send = el("button", { class: "send-btn", type: "button", "aria-label": "Send", html: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l16-8-5 16-3-7z"/></svg>' });
     // Hidden pickers: one opens the camera, the other the photo and video gallery.
     const fileCam = el("input", { type: "file", accept: "image/*", capture: "environment", hidden: "" });
     const fileIn = el("input", { type: "file", accept: "image/*,video/*", hidden: "" });
@@ -1770,7 +1858,7 @@
     const back = el("button", { class: "icon-btn back-btn", type: "button", "aria-label": "Back", html: BACK_SVG });
     const nameEl = el("div", { class: "name", text: displayName(user) });
     const handleEl = el("div", { class: "status", text: "@" + user.username });
-    const menuBtn = el("button", { class: "icon-btn", type: "button", "aria-label": "Contact options", title: "Contact options", text: "⋮" });
+    const menuBtn = el("button", { class: "icon-btn", type: "button", "aria-label": "Contact options", title: "Contact options", html: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="12" cy="19" r="1.9"/></svg>' });
     const avatarBox = presenceAvatar(tapToView(ringAvatar(avatarEl(user.avatar, displayName(user), 38), user.username), user), user);
     const callBtn = el("button", { class: "icon-btn", type: "button", "aria-label": "Voice call", title: "Voice call", html: ICON_PHONE });
     callBtn.addEventListener("click", () => openCall(displayName(user), false));
