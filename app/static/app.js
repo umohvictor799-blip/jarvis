@@ -348,6 +348,8 @@
   function renderHeader() {
     const chat = activeChat();
     chatNameEl.textContent = BOT_NAME;
+    const aiBadge = $("ai-badge");
+    if (aiBadge) aiBadge.hidden = false;
     chatStatusEl.textContent = pending.has(chat.id) ? "typing…" : "online";
   }
 
@@ -1502,7 +1504,8 @@
     const option = CHAT_COLOURS.find((c) => c.name === name) || CHAT_COLOURS[0];
     const style = document.documentElement.style;
     style.setProperty("--bubble-out", option.value);
-    style.setProperty("--bubble-out-text", option.text);
+    // The text colour is worked out from the bubble colour, so text stays readable whatever colour is picked.
+    style.setProperty("--bubble-out-text", readableOn(option.value));
     try { localStorage.setItem(CHAT_COLOUR_KEY, option.name); } catch (_) { /* storage blocked */ }
   }
   function chatFontSize() {

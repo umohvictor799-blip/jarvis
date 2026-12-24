@@ -660,6 +660,11 @@
   }
 
   function wireCallButtons() {
+    const vb = $("video-btn");
+    if (vb && !vb.dataset.wired) {
+      vb.dataset.wired = "1";
+      vb.addEventListener("click", () => openCall("zynk_ai", true));
+    }
     const cb = $("call-btn");
     if (cb && !cb.dataset.wired) {
       cb.dataset.wired = "1";

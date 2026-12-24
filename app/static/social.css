@@ -1871,3 +1871,10 @@ body .sheet { z-index: 90 !important; }
 .soc-call-entry-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .soc-call-entry-text strong { font-size: 16px; }
 .soc-call-entry-text small { color: #94a3b8; font-size: 13px; }
+
+/* ===== Chat header and bubble text: text always readable on the chosen colour ===== */
+.name-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ai-badge { flex: 0 0 auto; padding: 3px 8px; border-radius: 8px; background: #22d3ee; color: #0b0f1a; font-size: 11px; font-weight: 800; letter-spacing: .04em; line-height: 1; }
+.ai-badge[hidden] { display: none; }
+.msg-row .bubble .footer { color: inherit !important; opacity: .75; }
+.msg-row.out .bubble .text, .msg-row.out .bubble .soc-quote-name, .msg-row.out .bubble .soc-quote-text { color: var(--bubble-out-text, #ffffff) !important; }
