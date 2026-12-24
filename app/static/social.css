@@ -1522,3 +1522,82 @@ html[data-theme] .soc-plus {
   background: linear-gradient(135deg, #6366f1, #06b6d4) !important;
   box-shadow: 0 0 0 6px #0B0F1A, 0 12px 26px rgba(6,182,212,.35) !important;
 }
+
+/* ===== Chat layout: Midnight Glass conversation view ===== */
+#chat .chat-header {
+  background: rgba(11,15,26,.72) !important;
+  -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+  border-bottom: 1px solid rgba(255,255,255,.08) !important;
+  box-shadow: 0 1px 0 rgba(6,182,212,.35);
+}
+#chat .chat-header .name { font-weight: 700; color: #f4f6ff; }
+#chat .chat-header .status { color: #10B981; }
+
+/* Incoming: frosted glass. Outgoing: indigo to blue gradient. */
+#chat .msg-row .bubble {
+  border-radius: 22px !important;
+  padding: 10px 14px !important;
+  max-width: 78% !important;
+  box-shadow: 0 6px 18px rgba(0,0,0,.25);
+}
+#chat .msg-row.in .bubble {
+  background: rgba(255,255,255,.07) !important;
+  border: 1px solid rgba(255,255,255,.12) !important;
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  color: #f4f6ff !important;
+}
+#chat .msg-row.out .bubble {
+  background: linear-gradient(135deg, #4f5fe0 0%, #6366f1 55%, #7c4dff 100%) !important;
+  border: 1px solid rgba(147,197,253,.35) !important;
+  color: #fff !important;
+}
+#chat .msg-row.out .bubble { border-bottom-right-radius: 8px !important; }
+#chat .msg-row.in .bubble { border-bottom-left-radius: 8px !important; }
+
+/* Reaction chips sit under the bubble, glass style */
+#chat .soc-react {
+  background: rgba(17,26,46,.85) !important;
+  border: 1px solid rgba(255,255,255,.14) !important;
+  border-radius: 999px !important;
+}
+
+/* Typing dots: glass pill */
+#chat .typing-bubble {
+  background: rgba(255,255,255,.07);
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 999px;
+  padding: 8px 12px;
+}
+
+/* Composer: one floating glass pill, mic and send as gradient circles */
+#chat .composer {
+  margin: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+  padding: 8px 8px 8px 12px !important;
+  border-radius: 32px !important;
+  background: rgba(14,20,40,.78) !important;
+  border: 1px solid rgba(255,255,255,.12) !important;
+  -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+  align-items: center !important;
+}
+#chat .composer textarea,
+#chat .composer input[type="text"] {
+  background: rgba(255,255,255,.07) !important;
+  border: 1px solid rgba(255,255,255,.10) !important;
+  border-radius: 22px !important;
+  color: #f4f6ff !important;
+  padding: 10px 14px !important;
+}
+#chat .composer textarea::placeholder,
+#chat .composer input::placeholder { color: #94a3b8; }
+#chat .composer > button:not(.soc-camera) {
+  width: 44px; height: 44px; border-radius: 50%;
+  border: none !important;
+  background: linear-gradient(135deg, #6366f1, #06b6d4) !important;
+  color: #fff !important;
+  box-shadow: 0 0 16px rgba(6,182,212,.35);
+  flex: 0 0 auto;
+}
+#chat .composer .soc-camera {
+  background: transparent !important; box-shadow: none !important;
+  color: #94a3b8 !important;
+}
