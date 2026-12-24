@@ -6,6 +6,7 @@ Everything here needs a signed-in account. Friends can message each other; stran
 from app import db, llm, presence, push
 
 MAX_AVATAR_CHARS = 250_000  # a 256px JPEG is far smaller; this only stops abuse
+MAX_COVER_CHARS = 400_000  # the background picture, a resized JPEG; this only stops abuse
 MAX_DM_CHARS = 2000
 AVATAR_PREFIXES = ("data:image/jpeg;base64,", "data:image/png;base64,", "data:image/webp;base64,")
 PRESET_AVATARS = {f"preset:{n}" for n in range(1, 13)}
@@ -23,14 +24,16 @@ def _card(row) -> dict:
 def profile(account_id: int) -> dict:
     with db.connect() as conn:
         row = conn.execute(
-            "SELECT id, username, name, avatar FROM accounts WHERE id = %s", (account_id,)
+            "SELECT id, username, name, avatar, cover FROM accounts WHERE id = %s", (account_id,)
         ).fetchone()
     if not row:
         raise SocialError("That account no longer exists.")
-    return _card(row)
+    card = _card(row)
+    card["cover"] = row[4]
+    return card
 
 
-def update_profile(account_id: int, name: str | None, avatar: str | None) -> dict:
+def update_profile(account_id: int, name: str | None, avatar: str | None, cover: str | None = None) -> dict:
     with db.connect() as conn:
         if name is not None:
             clean = name.strip()[:40]
@@ -46,6 +49,13 @@ def update_profile(account_id: int, name: str | None, avatar: str | None) -> dic
                 conn.execute("UPDATE accounts SET avatar = %s WHERE id = %s", (avatar, account_id))
             else:
                 raise SocialError("Pick a picture under 250 KB, or one of the avatars.")
+        if cover is not None:
+            if cover == "":
+                conn.execute("UPDATE accounts SET cover = NULL WHERE id = %s", (account_id,))
+            elif cover.startswith(AVATAR_PREFIXES) and len(cover) <= MAX_COVER_CHARS:
+                conn.execute("UPDATE accounts SET cover = %s WHERE id = %s", (cover, account_id))
+            else:
+                raise SocialError("Pick a picture under 400 KB for the background.")
     return profile(account_id)
 
 

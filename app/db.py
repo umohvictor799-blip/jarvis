@@ -106,6 +106,7 @@ def _create_tables(conn) -> None:
     )
     # Profile pictures, friends and direct messages (added later, so kept separate and idempotent).
     conn.execute("ALTER TABLE accounts ADD COLUMN IF NOT EXISTS avatar TEXT")
+    conn.execute("ALTER TABLE accounts ADD COLUMN IF NOT EXISTS cover TEXT")
     conn.execute(
         "CREATE TABLE IF NOT EXISTS friendships ("
         " id SERIAL PRIMARY KEY,"

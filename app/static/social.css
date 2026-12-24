@@ -2241,3 +2241,121 @@ body.in-calls #sheet-body { padding-bottom: 104px; }
 .soc-set-row small { font-size: 12.5px !important; }
 /* During a call the bottom bar shows (even when the call began from a chat) and sits above the call screen */
 body.in-call > #soc-tabs { display: flex !important; z-index: 10000 !important; }
+
+/* ===== Final bottom bar: five equal columns on one line; the liquid pill sits exactly over the active column ===== */
+body nav#soc-tabs.soc-tabs {
+  position: fixed !important;
+  top: auto !important;
+  left: max(12px, env(safe-area-inset-left, 0px)) !important;
+  right: max(12px, env(safe-area-inset-right, 0px)) !important;
+  bottom: max(10px, env(safe-area-inset-bottom, 0px)) !important;
+  width: auto !important;
+  max-width: none !important;
+  height: 66px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  box-sizing: border-box !important;
+  display: grid !important;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  align-items: stretch !important;
+  border-radius: 33px !important;
+  overflow: hidden !important;
+  transform: none !important;
+}
+body nav#soc-tabs.soc-tabs .soc-liquid {
+  position: absolute !important;
+  inset: 0 !important;
+  pointer-events: none;
+}
+body nav#soc-tabs.soc-tabs .soc-liquid-blob {
+  position: absolute !important;
+  top: 7px !important;
+  bottom: 7px !important;
+  height: auto !important;
+  border-radius: 26px !important;
+  transform: none;
+  transition: none;
+}
+body nav#soc-tabs.soc-tabs .soc-liquid-blob.pressed { transform: scale(1.04, 0.92) !important; }
+body nav#soc-tabs.soc-tabs .soc-tab {
+  position: relative !important;
+  z-index: 1 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 4px !important;
+  width: auto !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 0 2px !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  transform: none !important;
+  font: 600 11px/12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif !important;
+  white-space: nowrap !important;
+}
+body nav#soc-tabs.soc-tabs .soc-tab-icon {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 24px !important;
+  height: 24px !important;
+  line-height: 0 !important;
+  transform: none !important;
+}
+body nav#soc-tabs.soc-tabs .soc-tab-icon svg { width: 22px !important; height: 22px !important; display: block; }
+body nav#soc-tabs.soc-tabs .soc-tab > span:last-child {
+  display: block !important;
+  max-width: 100% !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  line-height: 12px !important;
+}
+
+/* ===== Profile top: the background picture fills the top edge to edge; the profile picture sits on its lower left ===== */
+body .soc-profile-home { align-items: stretch !important; text-align: left !important; max-width: none !important; padding: 0 2px 8px !important; }
+body .soc-profile-home .soc-hero2 {
+  position: relative !important;
+  margin: -4px -22px 0 !important;
+  padding: 0 0 14px !important;
+  border-radius: 0 0 24px 24px !important;
+  overflow: visible !important;
+}
+body .soc-profile-home .soc-cover {
+  display: block !important;
+  position: relative !important;
+  width: 100% !important;
+  height: 200px !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
+  background-size: cover !important;
+  background-position: center !important;
+  cursor: pointer;
+}
+body .soc-profile-home .soc-hero2-avatar {
+  position: absolute !important;
+  left: 22px !important;
+  top: 144px !important;
+  transform: none !important;
+  width: 112px !important;
+  height: 112px !important;
+  margin: 0 !important;
+  cursor: pointer;
+  z-index: 2;
+}
+body .soc-profile-home .soc-hero2-name {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+  padding: 68px 22px 0 22px !important;
+}
+body .soc-profile-home .soc-hero2-title { margin: 0 !important; text-align: left !important; font-size: 22px !important; }
+body .soc-profile-home .soc-hero2-handle { margin: 2px 22px 0 !important; text-align: left !important; }
+body .soc-profile-home .soc-hero2-stats { display: flex !important; gap: 8px !important; flex-wrap: wrap !important; padding: 12px 22px 0 22px !important; justify-content: flex-start !important; }
+body .soc-profile-home .soc-hero2 { width: calc(100% + 44px) !important; max-width: none !important; margin-left: -22px !important; margin-right: 0 !important; }
+body .soc-profile-home .soc-hero2-stats { margin: 0 !important; width: auto !important; }
+body .soc-profile-home .soc-hero2-stats > * { margin: 0 !important; }
+body .soc-profile-home .soc-hero2 { width: calc(100% + 36px) !important; margin-left: -18px !important; }

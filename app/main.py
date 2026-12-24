@@ -449,6 +449,8 @@ class ProfileRequest(BaseModel):
     name: str | None = Field(default=None, max_length=40)
     # A data:image URL from the gallery, a preset:N avatar, or "" to remove the picture.
     avatar: str | None = Field(default=None, max_length=260_000)
+    # The background picture: a data:image URL, or "" to remove it.
+    cover: str | None = Field(default=None, max_length=420_000)
 
 
 class UsernameRequest(BaseModel):
@@ -486,7 +488,7 @@ def my_profile(authorization: str | None = Header(default=None)) -> dict:
 @app.put("/me/profile")
 def update_my_profile(request: ProfileRequest, authorization: str | None = Header(default=None)) -> dict:
     account = _require_account(authorization)
-    return {"profile": _social(lambda: social.update_profile(account["id"], request.name, request.avatar))}
+    return {"profile": _social(lambda: social.update_profile(account["id"], request.name, request.avatar, request.cover))}
 
 
 @app.get("/users/search")

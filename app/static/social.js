@@ -1094,6 +1094,59 @@
 
   // ---------- Your profile ----------
 
+  // Resizes a background picture to fit the profile upload limit
+  function shrinkCover(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("That picture could not be opened."));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error("Choose a picture (JPEG, PNG or WebP)."));
+        img.onload = () => {
+          const scale = Math.min(1, 960 / Math.max(img.width, img.height));
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+          let url = canvas.toDataURL("image/jpeg", 0.72);
+          if (url.length > 380000) url = canvas.toDataURL("image/jpeg", 0.5);
+          if (url.length > 400000) reject(new Error("That picture is too large. Choose a smaller one."));
+          else resolve(url);
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  // Picks a new profile picture or background picture, saves it, and redraws the Profile
+  function pickProfilePicture(kind) {
+    const input = el("input", { type: "file", accept: "image/*", hidden: "" });
+    document.body.append(input);
+    input.addEventListener("change", async () => {
+      const file = input.files && input.files[0];
+      input.remove();
+      if (!file) return;
+      try {
+        const url = kind === "cover" ? await shrinkCover(file) : await shrinkPhoto(file);
+        const data = await api("/me/profile", { method: "PUT", body: JSON.stringify(kind === "cover" ? { cover: url } : { avatar: url }) });
+        me = data.profile;
+        refreshMyAvatar();
+        openProfile();
+      } catch (err) {
+        notifyProfile(err.message);
+      }
+    });
+    input.click();
+  }
+
+  // A short message over the Profile, for a failed upload
+  function notifyProfile(text) {
+    const note = el("div", { class: "zy-toast", role: "status", text });
+    document.body.append(note);
+    setTimeout(() => note.remove(), 2800);
+  }
+
   function openProfile() {
     if (!session()) {
       const guestBody = el("div", { class: "soc-profile" }, [signedOutNote()]);
@@ -1103,14 +1156,21 @@
     }
     const who = session();
     const stat = (value, label) => el("span", { class: "soc-stat-pill" }, [el("strong", { text: String(value) }), el("span", { text: " " + label })]);
-    // Cover picture across the top, the photo on the left overlapping it, name and actions on the left below
+    // Full-width background picture across the top; the profile picture sits on its lower left.
+    // Tap the background to change it, tap the picture to change it.
+    const cover = el("div", { class: "soc-cover", role: "button", "aria-label": "Change background picture", title: "Change background picture" });
+    if (me && me.cover) cover.style.backgroundImage = `url("${me.cover}")`;
+    cover.addEventListener("click", () => pickProfilePicture("cover"));
+    const picture = el("div", { class: "soc-hero2-avatar", role: "button", "aria-label": "Change profile picture", title: "Change profile picture" }, [
+      avatarEl(me && me.avatar, me ? me.name : who.name, 112),
+    ]);
+    picture.addEventListener("click", () => pickProfilePicture("avatar"));
     const hero = el("div", { class: "soc-hero2" }, [
-      el("div", { class: "soc-cover" }),
-      el("div", { class: "soc-hero2-avatar" }, [avatarEl(me && me.avatar, me ? me.name : who.name, 104)]),
+      cover,
+      picture,
       el("div", { class: "soc-hero2-name" }, [
         el("h3", { class: "soc-hero2-title", text: me ? me.name : who.name }),
         headIcon("Edit name", ICON_PENCIL, () => openEditProfile()),
-        headIcon("Add an update", ICON_PLUS, () => pickUpdate()),
       ]),
       el("p", { class: "soc-hero2-handle", text: "@" + who.username }),
       el("div", { class: "soc-hero2-stats" }, [
