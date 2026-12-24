@@ -608,6 +608,7 @@
     const endBtn = btn("End call", I.end, "end");
     const bar = el("div", { class: "soc-call-bar" }, video ? [spkBtn, camBtn, micBtn, flipBtn, endBtn] : [spkBtn, micBtn, endBtn]);
     const overlay = el("div", { class: "soc-call " + (video ? "is-video" : "is-voice"), role: "dialog", "aria-label": video ? "Video call" : "Voice call" }, [stage, notice, top, bar]);
+    document.body.classList.add("in-call");
 
     const paintMute = () => {
       micBtn.innerHTML = muted ? I.micOff : I.mic;
@@ -680,6 +681,7 @@
       stopCamera();
       recordCall(name, video, started, secs);
       overlay.remove();
+      document.body.classList.remove("in-call");
     });
     paintMute();
     paintCam();
@@ -710,8 +712,29 @@
   function openCallLog() {
     const list = readCallLog();
     const body = el("div", { class: "soc-calllog" });
+    // Contacts to call straight from here
+    const people = el("div", { class: "soc-call-people" });
+    if (!convos.length) {
+      people.append(el("p", { class: "soc-note", text: "Add a contact with the + on Chats, then call them from here." }));
+    } else {
+      convos.forEach((friend) => {
+        const name = displayName(friend);
+        const voiceCall = el("button", { type: "button", class: "soc-call-start", "aria-label": "Voice call " + name, title: "Voice call", html: ICON_PHONE });
+        const videoCall = el("button", { type: "button", class: "soc-call-start", "aria-label": "Video call " + name, title: "Video call", html: ICON_CAMERA });
+        voiceCall.addEventListener("click", () => openCall(name, false));
+        videoCall.addEventListener("click", () => openCall(name, true));
+        people.append(el("div", { class: "soc-call-person" }, [
+          avatarEl(friend.avatar, name, 42),
+          el("span", { class: "soc-call-person-name", text: name }),
+          voiceCall,
+          videoCall,
+        ]));
+      });
+    }
+    body.append(el("p", { class: "soc-label", text: "Call someone" }), people);
+
     if (!list.length) {
-      body.append(el("p", { class: "soc-note", text: "No calls yet. Calls you start from a chat are listed here." }));
+      body.append(el("p", { class: "soc-note", text: "No calls yet. Calls you make will be listed here." }));
     } else {
       body.append(el("div", { class: "soc-action-list" }, list.map((c) => el("div", { class: "soc-call-entry" }, [
         el("span", { class: "soc-call-entry-icon", html: ICON_PHONE }),
@@ -828,6 +851,15 @@
     const tabs = el("nav", { class: "soc-tabs", id: "soc-tabs", "aria-label": "Main" }, [chatsTab, groupsTab, updatesTab, callsTab, profileTab]);
     document.body.append(tabs);
     setupLiquidTabs(tabs);
+    // Closing the Profile sheet by any means (its own rows, a backdrop tap) moves the bar back to Chats.
+    // Pressing another tab also closes the sheet, but that tab is already active, so nothing changes.
+    const sheetEl = $("sheet");
+    if (sheetEl && window.MutationObserver) {
+      new MutationObserver(() => {
+        const active = tabs.querySelector(".soc-tab.active");
+        if (!tabSwitching && sheetEl.hidden && active && active.getAttribute("aria-label") === "Profile") showChatsTab();
+      }).observe(sheetEl, { attributes: true, attributeFilter: ["hidden"] });
+    }
     refreshMyAvatar();
   }
 
@@ -836,8 +868,13 @@
   let liquidLast = null;
   const reduceMotion = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+  // True while a tab press is closing the open sheet, so that close does not count as leaving the Profile
+  let tabSwitching = false;
   function selectTab(tab) {
     tab.parentElement.querySelectorAll(".soc-tab").forEach((t) => t.classList.toggle("active", t === tab));
+    const label = tab.getAttribute("aria-label");
+    document.body.classList.toggle("in-profile", label === "Profile");
+    document.body.classList.toggle("in-calls", label === "Calls");
   }
 
   function moveLiquid(tabsEl, animate) {
@@ -947,12 +984,16 @@
         });
       }
       const label = tab.getAttribute("aria-label");
+      const live = document.querySelector(".soc-call .soc-call-btn.end");
+      if (live) live.click(); // leaving for another tab hangs up, so no call is left running behind it
+      tabSwitching = true;
       closeOverlays();
       if (label === "Chats") { /* the chat list is already in view */ }
       else if (label === "Groups") openGroups();
       else if (label === "Updates") openUpdates();
       else if (label === "Calls") openCallLog();
       else if (label === "Profile") openProfile();
+      tabSwitching = false;
     }
     if (window.ResizeObserver) new ResizeObserver(() => moveLiquid(tabsEl, false)).observe(tabsEl);
   }
@@ -978,6 +1019,73 @@
     $("sheet-title").textContent = title;
     $("sheet-body").replaceChildren(body);
     $("sheet").hidden = false;
+    // Panels opened from the Profile return to the Profile with the back arrow, not to the chats
+    if (document.body.classList.contains("in-profile") && title !== "Profile" && window.zynkSetSheetBack) {
+      window.zynkSetSheetBack(openProfile);
+    }
+  }
+
+  // zynk_ai Settings, drawn inside the Profile: custom prompts, voice replies and memory
+  function zynkSettingsPanel() {
+    const wrap = el("div", { class: "soc-profile soc-zynk-settings" });
+    const readKey = (key) => { try { return localStorage.getItem(key) || ""; } catch (_) { return ""; } };
+
+    const promptBox = el("textarea", { class: "soc-zynk-prompt", rows: "4", maxlength: "1200", placeholder: "For example: answer in short sentences, in plain English." });
+    promptBox.value = readKey("zynk.prompt");
+    const promptStatus = el("p", { class: "soc-note" });
+    const savePrompt = el("button", { type: "button", class: "soc-btn", text: "Save instructions" });
+    savePrompt.addEventListener("click", () => {
+      try { localStorage.setItem("zynk.prompt", promptBox.value.trim()); promptStatus.textContent = "Saved. Zynk follows these in every chat."; }
+      catch (_) { promptStatus.textContent = "Could not save on this device."; }
+    });
+
+    const voiceOn = () => readKey("zynk.voice") === "on";
+    const voice = el("button", { type: "button", class: "soc-btn soc-ghost" });
+    const paintVoice = () => {
+      voice.textContent = voiceOn() ? "Read replies aloud: on" : "Read replies aloud: off";
+      voice.setAttribute("aria-pressed", String(voiceOn()));
+    };
+    voice.addEventListener("click", () => {
+      try { localStorage.setItem("zynk.voice", voiceOn() ? "off" : "on"); } catch (_) { /* storage blocked */ }
+      paintVoice();
+    });
+    paintVoice();
+
+    const memNote = el("p", { class: "soc-note", text: "Loading memory…" });
+    const memList = el("div", { class: "soc-memory-list" });
+    const forgetAll = el("button", { type: "button", class: "soc-btn soc-ghost", text: "Forget everything" });
+    forgetAll.hidden = true;
+    forgetAll.addEventListener("click", async () => {
+      try {
+        await api("/memory", { method: "DELETE" });
+        memList.replaceChildren();
+        forgetAll.hidden = true;
+        memNote.textContent = "Nothing yet. Tell Zynk about yourself and it will remember.";
+      } catch (err) { memNote.textContent = err.message; }
+    });
+    api("/memory").then((data) => {
+      if (!data.enabled) { memNote.textContent = "Memory is off. Add a database to turn it on."; return; }
+      if (!data.facts || !data.facts.length) { memNote.textContent = "Nothing yet. Tell Zynk about yourself and it will remember."; return; }
+      memNote.textContent = "Zynk remembers these things about you. Forget any you do not want kept.";
+      forgetAll.hidden = false;
+      data.facts.forEach((item) => {
+        const forget = el("button", { type: "button", class: "soc-btn soc-ghost soc-memory-forget", text: "Forget" });
+        const row = el("div", { class: "soc-memory-row" }, [el("span", { text: item.fact }), forget]);
+        forget.addEventListener("click", async () => {
+          try { await api(`/memory/${item.id}`, { method: "DELETE" }); row.remove(); }
+          catch (err) { memNote.textContent = err.message; }
+        });
+        memList.append(row);
+      });
+    }).catch(() => { memNote.textContent = "Memory is not available right now."; });
+
+    const section = (title, note, children) => el("div", { class: "soc-zynk-section" }, [el("h4", { text: title }), note, ...children]);
+    wrap.append(
+      section("Custom prompts", el("p", { class: "soc-note", text: "Tell Zynk how to answer. Zynk follows these instructions in every chat on this device." }), [promptBox, savePrompt, promptStatus]),
+      section("Voice", el("p", { class: "soc-note", text: "When this is on, each reply from Zynk is read aloud on this device." }), [voice]),
+      section("Memory", memNote, [memList, forgetAll]),
+    );
+    return wrap;
   }
 
   function signedOutNote() {
@@ -995,11 +1103,17 @@
     }
     const who = session();
     const stat = (value, label) => el("span", { class: "soc-stat-pill" }, [el("strong", { text: String(value) }), el("span", { text: " " + label })]);
-    const hero = el("div", { class: "soc-hero" }, [
-      el("div", { class: "soc-hero-ring" }, [avatarEl(me && me.avatar, me ? me.name : who.name, 104)]),
-      el("h3", { class: "soc-hero-name", text: me ? me.name : who.name }),
-      el("p", { class: "soc-hero-handle", text: "@" + who.username }),
-      el("div", { class: "soc-hero-stats" }, [
+    // Cover picture across the top, the photo on the left overlapping it, name and actions on the left below
+    const hero = el("div", { class: "soc-hero2" }, [
+      el("div", { class: "soc-cover" }),
+      el("div", { class: "soc-hero2-avatar" }, [avatarEl(me && me.avatar, me ? me.name : who.name, 104)]),
+      el("div", { class: "soc-hero2-name" }, [
+        el("h3", { class: "soc-hero2-title", text: me ? me.name : who.name }),
+        headIcon("Edit name", ICON_PENCIL, () => openEditProfile()),
+        headIcon("Add an update", ICON_PLUS, () => pickUpdate()),
+      ]),
+      el("p", { class: "soc-hero2-handle", text: "@" + who.username }),
+      el("div", { class: "soc-hero2-stats" }, [
         stat(convos.length, "Chats"),
         stat(groupsData.length, "Groups"),
         stat((statusData.mine || []).length, "Updates"),
@@ -1009,10 +1123,10 @@
       profileRow(ICON_LOCK, "Account & Security", localStorage.getItem(LOCK_KEY) ? "PIN lock is on" : "PIN lock is off", () => openSheetWith("Account & Security", el("div", { class: "soc-account-panel" }, [appLockPanel(), logoutButton()]))),
       profileRow(ICON_EYE, "Privacy", "Last seen, disappearing messages, location", () => { const p = el("div", { class: "soc-profile" }); attachPrivacy(p); p.append(locationBlock()); openSheetWith("Privacy", p); }),
       profileRow(ICON_BRUSH, "Appearance", "Chat colour, layout, wallpaper", () => { const p = el("div", { class: "soc-profile" }); attachSettings(p); openSheetWith("Appearance", p); }),
-      profileRow(ICON_PEOPLE, "Accounts", "Switch or add an account", () => { $("sheet").hidden = true; const b = $("accounts-btn"); if (b) b.click(); }),
+      profileRow(ICON_PEOPLE, "Accounts", "Switch or add an account", () => { $("sheet").hidden = true; const b = $("accounts-btn"); if (b) b.click(); if (window.zynkSetSheetBack) window.zynkSetSheetBack(openProfile); }),
       profileRow(ICON_GEAR, "Settings", "App settings", () => { $("sheet").hidden = true; const b = $("settings-btn"); if (b) b.click(); if (window.zynkSetSheetBack) window.zynkSetSheetBack(openProfile); }),
       profileRow(ICON_DB, "Archived chats", "Chats you put away", openArchived),
-      profileRow(ICON_SPARK, "zynk_ai Settings", "Custom prompts, voice, memory", () => { $("sheet").hidden = true; openZynk(); }),
+      profileRow(ICON_SPARK, "zynk_ai Settings", "Custom prompts, voice, memory", () => openSheetWith("zynk_ai Settings", zynkSettingsPanel())),
       profileRow(ICON_BELL, "Notifications & Sounds", "Alerts, tones, vibration", () => openSheetWith("Notifications & Sounds", notifyPanel())),
       profileRow(ICON_DB, "Storage & Data", "Call log, drafts, saved data", () => openStorage()),
     ]);
@@ -1024,8 +1138,6 @@
         headIcon("Show your handle", ICON_QR, () => openSheetWith("Your handle", el("p", { class: "soc-note", text: `Friends can find you with @${who.username}.` }))),
         headIcon("Edit profile", ICON_PENCIL, () => openEditProfile()),
       ]));
-      const close = $("sheet-close");
-      if (close) head.append(close);
     }
   }
 
@@ -3540,12 +3652,24 @@
   }
 
   // The profile sheet's location section: share, stop, or open the map.
+  // A simple demo map: streets, a river, parks and a pin
+  const DEMO_MAP_SVG = '<svg viewBox="0 0 320 170" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' +
+    '<rect width="320" height="170" fill="#dfe7ef"/>' +
+    '<rect x="20" y="16" width="72" height="46" rx="8" fill="#cfe8d2"/>' +
+    '<rect x="228" y="102" width="76" height="50" rx="8" fill="#cfe8d2"/>' +
+    '<rect x="104" y="112" width="50" height="38" rx="6" fill="#f3e9d2"/>' +
+    '<path d="M0 62 C80 40 140 92 220 72 S300 40 320 52" fill="none" stroke="#b9d7ea" stroke-width="12"/>' +
+    '<g stroke="#ffffff" stroke-width="7" fill="none" stroke-linecap="round"><path d="M-5 132 L325 112"/><path d="M160 -5 L166 175"/><path d="M58 175 L282 -5"/><path d="M0 22 L320 32"/></g>' +
+    '<circle class="demo-pulse" cx="160" cy="85" r="24" fill="#2f4bc4"/>' +
+    '<circle cx="160" cy="85" r="9" fill="#2f4bc4" stroke="#ffffff" stroke-width="3"/>' +
+    '</svg>';
+
   function locationBlock() {
     const status = el("p", { class: "soc-note" });
     const share = el("button", { type: "button", class: "soc-btn", text: "Share my location" });
     const stop = el("button", { type: "button", class: "soc-btn soc-ghost", text: "Stop sharing" });
     const seeMap = el("button", { type: "button", class: "soc-btn soc-ghost", text: "Open map" });
-    const paint = () => {
+    let paint = () => {
       share.hidden = sharingNow;
       stop.hidden = !sharingNow;
       status.textContent = sharingNow
@@ -3563,7 +3687,18 @@
     });
     seeMap.addEventListener("click", () => openMap(null));
     paint();
-    return el("div", { class: "soc-loc" }, [el("h3", { text: "Location" }), status, share, stop, seeMap]);
+    const map = el("div", { class: "soc-demo-map" });
+    map.innerHTML = DEMO_MAP_SVG;
+    const caption = el("p", { class: "soc-demo-caption", text: "Demo map. Your pin appears here once you share." });
+    const row = el("div", { class: "soc-loc-actions" }, [share, stop, seeMap]);
+    const paintBase = paint;
+    paint = () => {
+      paintBase();
+      map.classList.toggle("is-sharing", sharingNow);
+      caption.textContent = sharingNow ? "Your pin is on the map for friends." : "Demo map. Your pin appears here once you share.";
+    };
+    paint();
+    return el("div", { class: "soc-loc" }, [el("h3", { text: "Location" }), map, caption, status, row]);
   }
 
   function personPlace(person) {

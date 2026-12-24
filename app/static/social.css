@@ -2098,3 +2098,144 @@ html body nav.soc-tabs.soc-tabs {
 }
 @keyframes msg-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes msg-pop { from { opacity: 0; transform: scale(0.94) translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* ===== Profile header: cover picture, photo on the left, name and actions below ===== */
+.soc-hero2 { position: relative; border-radius: 24px; background: var(--bubble-in, rgba(255,255,255,.05)); margin: 0 0 14px; padding-bottom: 16px; overflow: visible; }
+.soc-cover {
+  height: 132px; border-radius: 24px 24px 0 0; overflow: hidden;
+  background:
+    radial-gradient(circle at 18% 30%, rgba(255,255,255,.28), transparent 38%),
+    radial-gradient(circle at 84% 80%, rgba(6,182,212,.55), transparent 46%),
+    linear-gradient(135deg, #4f46e5 0%, #7c3aed 52%, #0e7490 100%);
+}
+.soc-hero2-avatar {
+  position: absolute; left: 18px; top: 132px; transform: translateY(-50%);
+  width: 112px; height: 112px; border-radius: 50%; padding: 4px; background: var(--bubble-in, #1c1f2b);
+  box-sizing: border-box; overflow: hidden;
+}
+.soc-hero2-avatar > * { display: flex !important; align-items: center; justify-content: center; width: 100% !important; height: 100% !important; border-radius: 50% !important; }
+.soc-hero2-name { display: flex; align-items: center; gap: 8px; padding: 68px 18px 0; }
+.soc-hero2-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 22px; font-weight: 800; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text, #f2f3f7); }
+.soc-hero2-name .icon-btn, .soc-hero2-name button {
+  flex: none; width: 36px; height: 36px; border: 0; border-radius: 50%; padding: 0; cursor: pointer;
+  background: rgba(127,127,127,.16); color: var(--text, #f2f3f7); display: inline-flex; align-items: center; justify-content: center;
+}
+.soc-hero2-name svg { width: 18px; height: 18px; }
+.soc-hero2-handle { margin: 2px 18px 0; text-align: left; color: #06b6d4; font-weight: 600; }
+.soc-hero2-stats { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-start; margin: 14px 18px 0; }
+
+/* The Profile sheet keeps the bottom bar on top, so the user moves to other tabs from here */
+body:has(.soc-profile-home) #sheet-close { display: none !important; }
+body:has(#sheet:not([hidden]) .soc-profile-home) #soc-tabs { z-index: 100 !important; }
+.soc-profile-home { padding-bottom: 104px; }
+
+/* Location: demo map, then the buttons side by side with room between them */
+.soc-demo-map {
+  position: relative; width: 100%; height: 150px; border-radius: 18px; overflow: hidden; margin: 8px 0 6px;
+  border: 1px solid rgba(127,127,127,.2);
+}
+.soc-demo-map svg { width: 100%; height: 100%; display: block; }
+.soc-demo-map .demo-pulse { opacity: 0; transform-origin: 160px 85px; }
+.soc-demo-map.is-sharing .demo-pulse { opacity: .3; animation: soc-pulse 1.6s ease-out infinite; }
+.soc-demo-caption { margin: 4px 2px 10px; font-size: 13px; opacity: .75; }
+.soc-loc-actions { display: flex; gap: 14px; margin-top: 8px; }
+.soc-loc-actions > * { flex: 1 1 0; min-width: 0; white-space: nowrap; }
+
+/* ===== Profile area: back arrow instead of ×, and the bottom bar stays on top ===== */
+body.in-profile #sheet-close[data-mode="close"] { display: none !important; }
+body.in-profile #soc-tabs { z-index: 100 !important; }
+body.in-profile #sheet-body { padding-bottom: 104px; }
+#sheet-close svg { display: block; margin: auto; }
+
+/* zynk_ai Settings: prompts, voice and memory sections */
+.soc-zynk-settings { display: flex; flex-direction: column; gap: 14px; }
+.soc-zynk-section {
+  display: flex; flex-direction: column; gap: 10px; padding: 16px;
+  border-radius: 20px; background: rgba(127,127,127,.10); border: 1px solid rgba(127,127,127,.18);
+}
+.soc-zynk-section h4 { margin: 0; font-size: 16px; font-weight: 700; color: var(--text, inherit); }
+.soc-zynk-section .soc-note { margin: 0; font-size: 13px; line-height: 1.4; opacity: .8; }
+.soc-zynk-section .soc-btn { align-self: flex-start; }
+.soc-zynk-prompt {
+  width: 100%; box-sizing: border-box; resize: vertical; min-height: 92px; padding: 12px 14px;
+  border-radius: 14px; border: 1px solid rgba(127,127,127,.25); background: rgba(127,127,127,.08);
+  color: var(--text, inherit); font: inherit; font-size: 15px; line-height: 1.4;
+}
+.soc-memory-list { display: flex; flex-direction: column; gap: 8px; }
+.soc-memory-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 12px; border-radius: 14px; background: rgba(127,127,127,.10);
+}
+.soc-memory-row > span { font-size: 14px; min-width: 0; overflow-wrap: anywhere; }
+.soc-memory-forget { flex: none; }
+
+/* ===== FINAL: iOS-style chat bubbles, flat colour with a tail on the corner ===== */
+#chat .msg-row .bubble, .msg-row .bubble {
+  position: relative !important; max-width: 78% !important; padding: 8px 12px 6px !important;
+  border-radius: 18px !important; background-image: none !important; box-shadow: 0 1px 1px rgba(0,0,0,.18) !important;
+}
+#chat .msg-row.in .bubble, .msg-row.in .bubble {
+  background: var(--bubble-in) !important; background-image: none !important; color: var(--bubble-in-text, var(--text)) !important;
+  border-bottom-left-radius: 4px !important;
+}
+#chat .msg-row.out .bubble, .msg-row.out .bubble {
+  background: var(--bubble-out) !important; background-image: none !important; color: var(--bubble-out-text, #ffffff) !important;
+  border-bottom-right-radius: 4px !important;
+}
+.msg-row .bubble .text, .msg-row.out .bubble .text, .msg-row.in .bubble .text { color: inherit !important; }
+.msg-row .bubble::before { content: none !important; }
+.msg-row.out .bubble::after, .msg-row.in .bubble::after {
+  content: "" !important; position: absolute !important; bottom: 0 !important; width: 12px !important; height: 12px !important;
+  border: 0 !important; background: currentColor !important; background-color: inherit !important; display: block !important;
+}
+.msg-row.out .bubble::after { right: -6px !important; left: auto !important; background-color: var(--bubble-out) !important; clip-path: polygon(0 0, 100% 100%, 0 100%); }
+.msg-row.in .bubble::after { left: -6px !important; right: auto !important; background-color: var(--bubble-in) !important; clip-path: polygon(100% 0, 0 100%, 100% 100%); }
+
+/* Composer: icons only, no coloured circles behind them */
+#chat .composer > button:not(.soc-camera), .composer .comp-btn, .composer .attach-btn, .composer .send-btn, .composer #mic-btn, .composer #emoji-btn {
+  width: 40px !important; height: 40px !important; min-width: 40px !important; padding: 0 !important;
+  background: transparent !important; background-image: none !important; box-shadow: none !important; border: 0 !important;
+  border-radius: 50% !important; color: var(--muted) !important; display: inline-flex !important; align-items: center !important; justify-content: center !important;
+}
+.composer .send-btn { color: #6d7cff !important; }
+.composer .send-btn svg, .composer .attach-btn svg, .composer .comp-btn svg { width: 26px !important; height: 26px !important; }
+.composer .comp-btn.recording { background: transparent !important; color: #ef4444 !important; animation: soc-pulse 0.9s ease-in-out infinite; }
+
+/* Recording: the message field is replaced by a recording bar, like WhatsApp */
+.rec-bar[hidden], .emoji-tray[hidden] { display: none !important; }
+.rec-bar { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 14px; border-radius: 22px; background: var(--input); color: var(--text); }
+.rec-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #ef4444; animation: soc-pulse 1s ease-in-out infinite; }
+.rec-time { flex: none; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.rec-hint { flex: 1; min-width: 0; text-align: center; font-size: 14px; color: var(--muted); white-space: nowrap; }
+.rec-bar.cancel .rec-hint { color: #ef4444; font-weight: 700; }
+.composer.recording #input, .composer.recording #attach-btn, .composer.recording #emoji-btn, .composer.recording #send-btn,
+.composer.recording .emoji-tray, .composer.recording .reply-bar, .composer.recording .attach-bar { display: none !important; }
+.composer.recording .rec-bar { display: flex !important; }
+#mic-btn { touch-action: none; -webkit-touch-callout: none; user-select: none; }
+.emoji-tray { max-height: 230px; overflow-y: auto; grid-template-columns: repeat(8, 1fr) !important; }
+
+/* Composer icons carry no background at all, whatever class they have */
+#chat .composer .icon-btn, .composer .icon-btn, #chat .composer button { background: transparent !important; background-image: none !important; box-shadow: none !important; }
+#chat .composer .send-btn { background: transparent !important; }
+/* No glass disc behind composer icons: they sit on the bar itself */
+.composer .icon-btn, #chat .composer button, .composer .send-btn { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+
+/* ===== Calls sheet and call screen: the bottom bar stays on top; no × on the Calls sheet ===== */
+body.in-calls #sheet-close[data-mode="close"] { display: none !important; }
+body.in-calls #soc-tabs, body.in-call #soc-tabs { z-index: 1000 !important; }
+body.in-calls #sheet-body { padding-bottom: 104px; }
+.soc-call-people { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+.soc-call-person {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 16px;
+  background: rgba(127,127,127,.10); border: 1px solid rgba(127,127,127,.16);
+}
+.soc-call-person-name { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.soc-call-start {
+  flex: none; width: 36px; height: 36px; border: 0; border-radius: 50%; padding: 0; cursor: pointer;
+  background: rgba(127,127,127,.18); color: var(--text, inherit); display: inline-flex; align-items: center; justify-content: center;
+}
+.soc-call-start svg { width: 18px; height: 18px; }
+
+/* ===== Profile text: a little smaller so rows do not crowd ===== */
+.soc-set-row strong { font-size: 15px !important; }
+.soc-set-row small { font-size: 12.5px !important; }

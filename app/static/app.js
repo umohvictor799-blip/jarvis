@@ -715,6 +715,24 @@
   }
 
   // Short excerpts from the three most recently active other chats, sent with each request.
+  // The custom instructions from zynk_ai Settings go with every chat request on this device
+  function withCustomPrompt(text) {
+    let prompt = "";
+    try { prompt = (localStorage.getItem("zynk.prompt") || "").trim(); } catch (_) { /* storage blocked */ }
+    return [prompt ? "Custom instructions from the user: " + prompt : "", text].filter(Boolean).join("\n\n");
+  }
+
+  // Voice replies: when the voice setting is on, each reply is read aloud on this device
+  function speakReply(text) {
+    let on = false;
+    try { on = localStorage.getItem("zynk.voice") === "on"; } catch (_) { /* storage blocked */ }
+    if (!on || !text || !("speechSynthesis" in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+    } catch (_) { /* speech is not available here */ }
+  }
+
   function buildRecall(current) {
     const lastTime = (c) => (c.messages.length ? c.messages[c.messages.length - 1].time || 0 : 0);
     const others = state.chats
@@ -791,7 +809,7 @@
       const response = await fetch(API_CHAT, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...authHeaders() },
-        body: JSON.stringify({ messages: history, context: buildRecall(chat), chat_id: chat.id }),
+        body: JSON.stringify({ messages: history, context: withCustomPrompt(buildRecall(chat)), chat_id: chat.id }),
         signal: controller.signal,
       });
       const data = await response.json().catch(() => ({}));
@@ -809,6 +827,7 @@
       chat.messages.push({ id: uid(), role: "assistant", content: data.reply, time: Date.now() });
       if (chat.id !== state.activeId || document.hidden) chat.unread = (chat.unread || 0) + 1;
       respond(data.reply);
+      speakReply(data.reply);
       notifyIfAway(data.reply);
 
       const usage = usageToday();
@@ -859,7 +878,11 @@
   function paintSheetClose() {
     const b = $("sheet-close");
     if (!b) return;
-    b.textContent = sheetBackFn ? "‹" : "×";
+    // A back arrow when the sheet returns to the page under it; a × only when it simply closes
+    b.dataset.mode = sheetBackFn ? "back" : "close";
+    b.innerHTML = sheetBackFn
+      ? '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>'
+      : '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
     b.setAttribute("aria-label", sheetBackFn ? "Back" : "Close");
     b.title = sheetBackFn ? "Back" : "Close";
   }
@@ -1987,10 +2010,10 @@
   $("reply-cancel").addEventListener("click", () => { pendingReply = null; renderReplyBar(); });
 
   // Emoji tray: tap an emoji to put it at the cursor
-  const tray = $("emoji-tray");
+  const EMOJI_MORE = ["😃","😄","😁","😆","🤣","🙂","😉","😇","🥰","😘","😋","😜","🤪","🤗","🤭","🤫","🫡","🤨","😐","😌","😔","😴","😷","🤒","🥵","🥶","🥺","😎","🤓","🧐","😕","😟","😮","😲","😳","😭","😱","😖","😤","😡","🤬","😈","💀","🤡","👻","👽","🤖","🙈","👌","✌️","🤞","🤟","🤙","👋","🫶","🧡","💛","💚","💙","💜","🖤","💔","✨","⭐","🎂","🎁","✅","❌","⚡","🌟","💪","🍕","🍔","🍟","🍰","☕","🍺","🌙","☀️","🌧️","🌈","🐶","🐱","🦁","🌹","🌸"];
   $("emoji-btn").addEventListener("click", () => {
     if (!tray.childElementCount) {
-      EMOJIS.forEach((emoji) => {
+      [...EMOJIS, ...EMOJI_MORE].forEach((emoji) => {
         const pick = el("button", { class: "emoji-pick", type: "button", text: emoji, "aria-label": "Insert " + emoji });
         pick.addEventListener("click", () => {
           const start = input.selectionStart ?? input.value.length;
@@ -2006,18 +2029,42 @@
     tray.hidden = !tray.hidden;
   });
 
-  // Voice note: tap the mic to start, tap again to stop and keep the note in the chat
+  // Voice note, WhatsApp style: press and hold the mic to record, let go to send.
+  // Slide left to cancel. While recording, the message field is replaced by the recording bar.
   let recorder = null;
   let recChunks = [];
   let recStart = 0;
+  let recCancelled = false;
+  let recTimer = null;
+  let recDownX = 0;
+  let holding = false;
   const micBtn = $("mic-btn");
+  const recBar = $("rec-bar");
+  const recTime = $("rec-time");
+  const composerEl = document.querySelector(".composer");
+  const clock = (secs) => Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0");
   function setRecording(on) {
+    composerEl.classList.toggle("recording", on);
     micBtn.classList.toggle("recording", on);
-    input.placeholder = on ? "Recording… tap the mic to stop" : "Message";
+    recBar.hidden = !on;
+    recBar.classList.remove("cancel");
+    clearInterval(recTimer);
+    recTimer = null;
+    if (on) {
+      recTime.textContent = "0:00";
+      recTimer = setInterval(() => { recTime.textContent = clock(Math.floor((Date.now() - recStart) / 1000)); }, 250);
+    }
   }
-  micBtn.addEventListener("click", async () => {
-    if (recorder) { recorder.stop(); return; }
+  micBtn.addEventListener("pointerdown", async (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    e.preventDefault();
+    if (recorder || holding) return;
+    holding = true;
+    recDownX = e.clientX;
+    recCancelled = false;
+    try { micBtn.setPointerCapture(e.pointerId); } catch (_) { /* not needed */ }
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      holding = false;
       notice("Voice notes are not supported in this browser.");
       return;
     }
@@ -2025,26 +2072,43 @@
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (_) {
+      holding = false;
       notice("Allow the microphone to record a voice note.");
       return;
     }
+    if (!holding) { stream.getTracks().forEach((t) => t.stop()); return; } // let go before the mic was ready
     recChunks = [];
     recorder = new MediaRecorder(stream);
-    recorder.addEventListener("dataavailable", (e) => { if (e.data && e.data.size) recChunks.push(e.data); });
+    recorder.addEventListener("dataavailable", (ev) => { if (ev.data && ev.data.size) recChunks.push(ev.data); });
     recorder.addEventListener("stop", () => {
       stream.getTracks().forEach((t) => t.stop());
-      const secs = Math.max(1, Math.round((Date.now() - recStart) / 1000));
-      const blob = new Blob(recChunks, { type: recorder.mimeType || "audio/webm" });
+      const secs = Math.round((Date.now() - recStart) / 1000);
+      const cancelled = recCancelled;
+      const type = recorder.mimeType || "audio/webm";
       recorder = null;
       setRecording(false);
+      if (cancelled) return;
+      if (secs < 1) { notice("Hold the mic to record a voice note."); return; }
       const reader = new FileReader();
       reader.addEventListener("load", () => sendVoice(reader.result, secs));
-      reader.readAsDataURL(blob);
+      reader.readAsDataURL(new Blob(recChunks, { type }));
     });
     recStart = Date.now();
     recorder.start();
     setRecording(true);
   });
+  micBtn.addEventListener("pointermove", (e) => {
+    if (!recorder) return;
+    recCancelled = recDownX - e.clientX > 80; // slid left: cancel
+    recBar.classList.toggle("cancel", recCancelled);
+  });
+  const releaseMic = () => {
+    if (!holding) return;
+    holding = false;
+    if (recorder && recorder.state !== "inactive") recorder.stop();
+  };
+  micBtn.addEventListener("pointerup", releaseMic);
+  micBtn.addEventListener("pointercancel", () => { recCancelled = true; releaseMic(); });
 
   function sendVoice(dataUrl, secs) {
     const chat = activeChat();
