@@ -1983,3 +1983,10 @@ html body nav.soc-tabs.soc-tabs {
 /* ===== Round 7: call screen fills the phone (no boxed gradients); call-log circle visible in the header ===== */
 .soc-call { align-items: stretch !important; justify-content: flex-start !important; }
 .sidebar-header .header-actions .soc-calllog-btn { display: grid !important; }
+
+/* ===== iOS WhatsApp-style chat bubbles, in every chat: tail corner, snug padding, time and ticks inside ===== */
+.msg-row .bubble { max-width: 78% !important; padding: 8px 12px 6px !important; border-radius: 18px !important; box-shadow: 0 1px 1px rgba(0,0,0,.2) !important; }
+.msg-row.out .bubble { border-bottom-right-radius: 5px !important; }
+.msg-row.in .bubble { border-bottom-left-radius: 5px !important; }
+.msg-row .bubble .text { line-height: 1.32 !important; }
+.msg-row .bubble .footer { font-size: 11px !important; line-height: 1 !important; margin-top: 4px; }
