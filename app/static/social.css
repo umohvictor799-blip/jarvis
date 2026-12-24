@@ -2239,3 +2239,5 @@ body.in-calls #sheet-body { padding-bottom: 104px; }
 /* ===== Profile text: a little smaller so rows do not crowd ===== */
 .soc-set-row strong { font-size: 15px !important; }
 .soc-set-row small { font-size: 12.5px !important; }
+/* During a call the bottom bar shows (even when the call began from a chat) and sits above the call screen */
+body.in-call > #soc-tabs { display: flex !important; z-index: 10000 !important; }
