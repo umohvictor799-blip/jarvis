@@ -567,6 +567,7 @@
   // The call screen: timer and controls. Live audio and video are not connected yet.
   function openCall(name, video) {
     if (document.querySelector(".soc-call")) return;
+    const started = Date.now();
     let secs = 0;
     let muted = false;
     let speaker = false;
@@ -587,8 +588,75 @@
         el("p", { class: "soc-call-note", text: "Calls are not connected yet. This screen shows the call controls only." }),
       ]),
     ]);
-    end.addEventListener("click", () => { clearInterval(tick); overlay.remove(); });
+    end.addEventListener("click", () => { clearInterval(tick); recordCall(name, video, started, secs); overlay.remove(); });
     document.body.append(overlay);
+  }
+
+  // ---------- Call log: calls you end are kept on this device ----------
+  const CALLLOG_KEY = "zynk.calllog";
+  function readCallLog() {
+    try { const v = JSON.parse(localStorage.getItem(CALLLOG_KEY) || "[]"); return Array.isArray(v) ? v : []; } catch (_) { return []; }
+  }
+  function saveCallLog(list) {
+    try { localStorage.setItem(CALLLOG_KEY, JSON.stringify(list.slice(0, 200))); } catch (_) { /* storage blocked */ }
+  }
+  function recordCall(name, video, startedAt, secs) {
+    const list = readCallLog();
+    list.unshift({ name: String(name), video: !!video, at: startedAt, secs: secs || 0 });
+    saveCallLog(list);
+  }
+  function fmtCallWhen(ts) {
+    const d = new Date(ts);
+    const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    return d.toDateString() === new Date().toDateString() ? time : d.toLocaleDateString([], { month: "short", day: "numeric" }) + " " + time;
+  }
+  function openCallLog() {
+    const list = readCallLog();
+    const body = el("div", { class: "soc-calllog" });
+    if (!list.length) {
+      body.append(el("p", { class: "soc-note", text: "No calls yet. Calls you start from a chat are listed here." }));
+    } else {
+      body.append(el("div", { class: "soc-action-list" }, list.map((c) => el("div", { class: "soc-call-entry" }, [
+        el("span", { class: "soc-call-entry-icon", html: ICON_PHONE }),
+        el("span", { class: "soc-call-entry-text" }, [
+          el("strong", { text: c.name }),
+          el("small", { text: fmtCallWhen(c.at) + " · " + fmtClock(c.secs || 0) }),
+        ]),
+      ]))));
+      const clear = el("button", { type: "button", class: "soc-btn soc-danger", text: "Clear call log" });
+      clear.addEventListener("click", () => { saveCallLog([]); openCallLog(); });
+      body.append(clear);
+    }
+    openSheetWith("Calls", body);
+  }
+  function openStorage() {
+    const count = (key) => {
+      try {
+        const v = JSON.parse(localStorage.getItem(key) || "null");
+        return Array.isArray(v) ? v.length : v && typeof v === "object" ? Object.keys(v).length : 0;
+      } catch (_) { return 0; }
+    };
+    const body = el("div", { class: "soc-storage" }, [
+      el("p", { class: "soc-note", text: `Saved on this device: ${count(CALLLOG_KEY)} calls, ${count("zynk.drafts")} drafts, ${count("zynk.pinned")} pinned chats, ${count("zynk.archived")} archived chats.` }),
+    ]);
+    const clearLog = el("button", { type: "button", class: "soc-btn soc-ghost", text: "Clear call log" });
+    clearLog.addEventListener("click", () => { saveCallLog([]); openStorage(); });
+    const clearDrafts = el("button", { type: "button", class: "soc-btn soc-ghost", text: "Clear saved drafts" });
+    clearDrafts.addEventListener("click", () => { try { localStorage.removeItem("zynk.drafts"); } catch (_) { /* blocked */ } openStorage(); });
+    body.append(clearLog, clearDrafts);
+    openSheetWith("Storage & Data", body);
+  }
+  // Header of Chats: search (in the page), new message next to it, and the call log in the corner.
+  function renderHeaderActions() {
+    const bar = document.querySelector(".sidebar-header .header-actions");
+    if (!bar || bar.querySelector(".soc-new-msg")) return;
+    const compose = el("button", { type: "button", class: "icon-btn soc-new-msg", "aria-label": "New message", title: "New message", html: ICON_CHAT_NEW });
+    compose.addEventListener("click", () => openPeople());
+    const log = el("button", { type: "button", class: "icon-btn soc-calllog-btn", "aria-label": "Call log", title: "Call log", html: ICON_PHONE });
+    log.addEventListener("click", () => openCallLog());
+    const search = $("search-btn");
+    if (search) search.after(compose); else bar.prepend(compose);
+    bar.append(log);
   }
 
   function wireCallButtons() {
@@ -655,11 +723,7 @@
     const updatesTab = el("button", { class: "soc-tab", type: "button", "aria-label": "Updates" }, [
       el("span", { class: "soc-tab-icon", html: ICON_UPDATES }), el("span", { text: "Updates" }),
     ]);
-    // The big plus in the middle of the bar starts a new message. It is not a tab, so the pill never moves to it.
-    const plusBtn = el("button", { class: "soc-plus", type: "button", "aria-label": "New message", title: "New message", html: ICON_PLUS });
-    plusBtn.addEventListener("click", (e) => { e.stopPropagation(); openPlusSheet(); });
-    const plusSlot = el("span", { class: "soc-plus-slot" }, [plusBtn]);
-    const tabs = el("nav", { class: "soc-tabs", id: "soc-tabs", "aria-label": "Main" }, [chatsTab, groupsTab, plusSlot, updatesTab, profileTab]);
+    const tabs = el("nav", { class: "soc-tabs", id: "soc-tabs", "aria-label": "Main" }, [chatsTab, groupsTab, updatesTab, profileTab]);
     document.body.append(tabs);
     setupLiquidTabs(tabs);
     refreshMyAvatar();
@@ -693,7 +757,7 @@
         { left: left + "px", width: right - left + "px", offset: 0.42 },
         { left: to.left + "px", width: to.width + "px" },
       ],
-      { duration: 620, easing: "cubic-bezier(.2,.85,.25,1)" }
+      { duration: 380, easing: "cubic-bezier(.2,.85,.25,1)" }
     );
   }
 
@@ -830,14 +894,14 @@
     ]);
     const settings = el("div", { class: "soc-settings-card" }, [
       profileRow(ICON_LOCK, "Account & Security", localStorage.getItem(LOCK_KEY) ? "PIN lock is on" : "PIN lock is off", () => openSheetWith("Account & Security", appLockPanel())),
-      profileRow(ICON_EYE, "Privacy", "Last seen, disappearing messages", () => { const p = el("div", { class: "soc-profile" }); attachPrivacy(p); openSheetWith("Privacy", p); }),
+      profileRow(ICON_EYE, "Privacy", "Last seen, disappearing messages, location", () => { const p = el("div", { class: "soc-profile" }); attachPrivacy(p); p.append(locationBlock()); openSheetWith("Privacy", p); }),
       profileRow(ICON_BRUSH, "Appearance", "Chat colour, layout, wallpaper", () => { const p = el("div", { class: "soc-profile" }); attachSettings(p); openSheetWith("Appearance", p); }),
       profileRow(ICON_PEOPLE, "Accounts", "Switch or add an account", () => { $("sheet").hidden = true; const b = $("accounts-btn"); if (b) b.click(); }),
       profileRow(ICON_GEAR, "Settings", "App settings", () => { $("sheet").hidden = true; const b = $("settings-btn"); if (b) b.click(); }),
       profileRow(ICON_DB, "Archived chats", "Chats you put away", openArchived),
       profileRow(ICON_SPARK, "zynk_ai Settings", "Custom prompts, voice, memory", () => { $("sheet").hidden = true; openZynk(); }),
       profileRow(ICON_BELL, "Notifications & Sounds", "Alerts, tones, vibration", () => openSheetWith("Notifications & Sounds", notifyPanel())),
-      profileRow(ICON_DB, "Storage & Data", "Location sharing", () => { const p = el("div", { class: "soc-profile" }); p.append(locationBlock()); openSheetWith("Storage & Data", p); }),
+      profileRow(ICON_DB, "Storage & Data", "Call log, drafts, saved data", () => openStorage()),
     ]);
     openSheetWith("Profile", el("div", { class: "soc-profile soc-profile-home" }, [hero, settings]));
     const head = $("sheet").querySelector(".sheet-head");
@@ -1682,7 +1746,7 @@
     const back = el("button", { class: "icon-btn back-btn", type: "button", "aria-label": "Back", html: BACK_SVG });
     const nameEl = el("div", { class: "name", text: displayName(user) });
     const handleEl = el("div", { class: "status", text: "@" + user.username });
-    const menuBtn = el("button", { class: "icon-btn", type: "button", "aria-label": "Edit contact name", title: "Edit contact name", text: "⋮" });
+    const menuBtn = el("button", { class: "icon-btn", type: "button", "aria-label": "Contact options", title: "Contact options", text: "⋮" });
     const avatarBox = presenceAvatar(tapToView(ringAvatar(avatarEl(user.avatar, displayName(user), 38), user.username), user), user);
     const callBtn = el("button", { class: "icon-btn", type: "button", "aria-label": "Voice call", title: "Voice call", html: ICON_PHONE });
     callBtn.addEventListener("click", () => openCall(displayName(user), false));
@@ -3538,6 +3602,7 @@
     renderFilterChips();
     showLockIfNeeded();
     wireCallButtons();
+    renderHeaderActions();
     wireEdgeBack();
     loadMe().then(refreshMyAvatar);
     const sheetObserver = new MutationObserver(() => {

@@ -1856,3 +1856,18 @@ body .soc-plus svg { width: 28px; height: 28px; }
 .soc-call-btn.on { background: linear-gradient(135deg, #6366f1, #06b6d4); border-color: transparent; }
 .soc-call-btn.end { background: #ef4444; border-color: transparent; }
 .soc-call-note { color: #64748b; font-size: 13px; }
+
+/* ===== Round 2: dock on every page, header buttons, call log, storage ===== */
+body .soc-tabs { z-index: 75 !important; }
+body .sheet { z-index: 90 !important; }
+.sidebar-header .header-actions { gap: 10px !important; align-items: center !important; }
+.sidebar-header .header-actions .soc-new-msg,
+.sidebar-header .header-actions .soc-calllog-btn { display: grid !important; }
+.sidebar-header .header-actions .soc-calllog-btn { width: 40px !important; height: 40px !important; border-radius: 50% !important; }
+.soc-calllog, .soc-storage { display: flex; flex-direction: column; gap: 12px; }
+.soc-call-entry { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 18px; border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.05); color: #fff; }
+.soc-call-entry-icon { color: #06b6d4; display: inline-flex; }
+.soc-call-entry-icon svg { width: 22px; height: 22px; }
+.soc-call-entry-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.soc-call-entry-text strong { font-size: 16px; }
+.soc-call-entry-text small { color: #94a3b8; font-size: 13px; }
