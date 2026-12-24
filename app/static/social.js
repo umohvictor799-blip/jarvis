@@ -969,6 +969,12 @@
 
   function openSheetWith(title, body) {
     if (window.zynkSetSheetBack) window.zynkSetSheetBack(null);
+    // Icons that belong to one sheet (such as the Profile's QR and edit) do not carry over to the next one.
+    const sheetHead = $("sheet").querySelector(".sheet-head");
+    if (sheetHead) {
+      sheetHead.classList.remove("soc-sheet-head-profile");
+      sheetHead.querySelectorAll(".soc-head-actions").forEach((node) => node.remove());
+    }
     $("sheet-title").textContent = title;
     $("sheet-body").replaceChildren(body);
     $("sheet").hidden = false;

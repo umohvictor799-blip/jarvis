@@ -1973,3 +1973,9 @@ html body nav.soc-tabs.soc-tabs {
   -webkit-backdrop-filter: blur(16px) saturate(170%) !important;
   backdrop-filter: blur(16px) saturate(170%) !important;
 }
+
+/* ===== Round 6: search bar always shown on home (plus beside it); updates note shown in full; sheet titles on one line ===== */
+.sidebar .search-wrap { display: flex !important; }
+.soc-glass-card { height: auto !important; max-height: none !important; }
+.soc-glass-card > .soc-note { display: block; margin: 0; height: auto !important; padding: 16px 18px; line-height: 1.45; }
+.sheet-head h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
