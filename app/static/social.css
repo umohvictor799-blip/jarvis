@@ -1878,3 +1878,14 @@ body .sheet { z-index: 90 !important; }
 .ai-badge[hidden] { display: none; }
 .msg-row .bubble .footer { color: inherit !important; opacity: .75; }
 .msg-row.out .bubble .text, .msg-row.out .bubble .soc-quote-name, .msg-row.out .bubble .soc-quote-text { color: var(--bubble-out-text, #ffffff) !important; }
+
+/* ===== Sheet close / back button, always visible in the sheet header ===== */
+.sheet-head { display: flex !important; align-items: center !important; gap: 12px; }
+.sheet-head h2 { flex: 1 1 auto; min-width: 0; }
+.sheet-close {
+  flex: 0 0 auto; width: 40px !important; height: 40px !important; border-radius: 50% !important;
+  font-size: 26px !important; line-height: 1 !important; padding: 0 !important;
+  display: grid !important; place-items: center; color: #fff !important;
+  background: rgba(255,255,255,.1) !important; border: 1px solid rgba(255,255,255,.16) !important;
+}
+.sheet-close:active { transform: scale(.94); }

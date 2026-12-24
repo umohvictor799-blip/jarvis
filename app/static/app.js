@@ -702,7 +702,20 @@
 
   // ---------- Sheets: settings, dashboard, saved ideas, add photo, create picture ----------
 
+  // The sheet's top button: "×" closes it; "‹" goes back to the screen that opened it (for example Profile).
+  let sheetBackFn = null;
+  function paintSheetClose() {
+    const b = $("sheet-close");
+    if (!b) return;
+    b.textContent = sheetBackFn ? "‹" : "×";
+    b.setAttribute("aria-label", sheetBackFn ? "Back" : "Close");
+    b.title = sheetBackFn ? "Back" : "Close";
+  }
+  window.zynkSetSheetBack = (fn) => { sheetBackFn = typeof fn === "function" ? fn : null; paintSheetClose(); };
+
   function openSheet(title, build) {
+    sheetBackFn = null;
+    paintSheetClose();
     sheetTitle.textContent = title;
     sheetBody.innerHTML = "";
     build(sheetBody);
@@ -710,6 +723,8 @@
   }
 
   function closeSheet() {
+    sheetBackFn = null;
+    paintSheetClose();
     sheet.hidden = true;
     sheetBody.innerHTML = "";
   }
@@ -822,6 +837,7 @@
   // Settings hold three things only: chat layout, font size and the chat wallpaper (added by social.js).
   function buildSettings(body) {
     const layoutBox = sectionBox("Chat layout", body);
+    layoutBox.append(el("p", { class: "soc-note", text: "Comfortable spaces messages out. Compact fits more messages on the screen." }));
     const layoutRow = el("div", { class: "theme-choice", role: "group", "aria-label": "Chat layout" });
     const paintLayout = () => {
       const now = chatLayout();
@@ -837,6 +853,7 @@
     layoutBox.append(layoutRow);
 
     const colourBox = sectionBox("Bubble colour", body);
+    colourBox.append(el("p", { class: "soc-note", text: "Colour of your messages. The text turns black or white so it stays readable." }));
     const swatches = el("div", { class: "swatch-row", role: "group", "aria-label": "Bubble colour" });
     const paintSwatches = () => {
       const now = chatColour();
@@ -853,6 +870,7 @@
     colourBox.append(swatches);
 
     const fontBox = sectionBox("Font size", body);
+    fontBox.append(el("p", { class: "soc-note", text: "Size of the message text in chats. It changes straight away." }));
     const readout = el("p", { class: "soc-note", text: `${chatFontSize()} px` });
     const range = el("input", { type: "range", min: "14", max: "20", step: "1", value: String(chatFontSize()), "aria-label": "Font size" });
     range.addEventListener("input", () => {
@@ -1860,6 +1878,15 @@
   document.addEventListener("click", () => toggleMenu(false));
 
   $("settings-btn").addEventListener("click", openSettings);
+  $("sheet-close").addEventListener("click", () => {
+    if (!sheetBackFn) { closeSheet(); return; }
+    const back = sheetBackFn;
+    sheetBackFn = null;
+    paintSheetClose();
+    sheet.hidden = true;
+    sheetBody.innerHTML = "";
+    back();
+  });
   sheet.addEventListener("click", (e) => {
     if (e.target === sheet) closeSheet();
   });

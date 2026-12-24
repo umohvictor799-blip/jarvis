@@ -867,6 +867,7 @@
   // ---------- Sheet helpers (the sheet is shared with app.js) ----------
 
   function openSheetWith(title, body) {
+    if (window.zynkSetSheetBack) window.zynkSetSheetBack(null);
     $("sheet-title").textContent = title;
     $("sheet-body").replaceChildren(body);
     $("sheet").hidden = false;
@@ -902,7 +903,7 @@
       profileRow(ICON_EYE, "Privacy", "Last seen, disappearing messages, location", () => { const p = el("div", { class: "soc-profile" }); attachPrivacy(p); p.append(locationBlock()); openSheetWith("Privacy", p); }),
       profileRow(ICON_BRUSH, "Appearance", "Chat colour, layout, wallpaper", () => { const p = el("div", { class: "soc-profile" }); attachSettings(p); openSheetWith("Appearance", p); }),
       profileRow(ICON_PEOPLE, "Accounts", "Switch or add an account", () => { $("sheet").hidden = true; const b = $("accounts-btn"); if (b) b.click(); }),
-      profileRow(ICON_GEAR, "Settings", "App settings", () => { $("sheet").hidden = true; const b = $("settings-btn"); if (b) b.click(); }),
+      profileRow(ICON_GEAR, "Settings", "App settings", () => { $("sheet").hidden = true; const b = $("settings-btn"); if (b) b.click(); if (window.zynkSetSheetBack) window.zynkSetSheetBack(openProfile); }),
       profileRow(ICON_DB, "Archived chats", "Chats you put away", openArchived),
       profileRow(ICON_SPARK, "zynk_ai Settings", "Custom prompts, voice, memory", () => { $("sheet").hidden = true; openZynk(); }),
       profileRow(ICON_BELL, "Notifications & Sounds", "Alerts, tones, vibration", () => openSheetWith("Notifications & Sounds", notifyPanel())),
