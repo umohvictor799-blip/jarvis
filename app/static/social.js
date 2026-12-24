@@ -3231,9 +3231,12 @@
     } catch (_) { return; }
     if ($("soc-notify-bar")) return;
     const btn = el("button", { class: "soc-notify-btn", type: "button", text: "Turn on" });
+    const close = el("button", { class: "soc-notify-x", type: "button", "aria-label": "Dismiss", html: svg('<path d="M18 6 6 18M6 6l12 12"/>') });
+    close.addEventListener("click", () => bar.remove());
     const bar = el("div", { class: "soc-notify-bar", id: "soc-notify-bar", role: "status" }, [
       el("span", { text: "Turn on notifications so new messages reach you when Zynk is closed." }),
       btn,
+      close,
     ]);
     btn.addEventListener("click", async () => {
       try {
