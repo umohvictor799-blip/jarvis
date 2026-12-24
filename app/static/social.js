@@ -135,6 +135,320 @@
   const MIC_INLINE = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/><path d="M9 21h6"/></svg>';
   const ICON_PENCIL = svg('<path d="M4 20l1.1-4.2L15.6 5.3a2 2 0 0 1 2.8 0l.3.3a2 2 0 0 1 0 2.8L8.2 18.9z"/><path d="M13.8 7.1l3.1 3.1"/>');
 
+
+  // ---------- Local state: pins, mutes, drafts, hidden and pinned messages, follows, app lock ----------
+  const PIN_KEY = "zynk.pinned";
+  const MUTE_KEY = "zynk.muted";
+  const DRAFT_KEY = "zynk.drafts";
+  const MSGPIN_KEY = "zynk.msgpins";
+  const HIDDEN_KEY = "zynk.hidden";
+  const FOLLOW_KEY = "zynk.follows";
+  const LOCK_KEY = "zynk.lockhash";
+  const UNLOCK_KEY = "zynk.unlocked";
+
+  function readSet(key) {
+    try { return new Set(JSON.parse(localStorage.getItem(key) || "[]")); } catch (_) { return new Set(); }
+  }
+  function writeSet(key, set) {
+    try { localStorage.setItem(key, JSON.stringify([...set])); } catch (_) { /* storage blocked */ }
+  }
+  function toggleIn(key, item) {
+    const set = readSet(key);
+    if (set.has(item)) set.delete(item); else set.add(item);
+    writeSet(key, set);
+    return set.has(item);
+  }
+  function readMap(key) {
+    try { return JSON.parse(localStorage.getItem(key) || "{}") || {}; } catch (_) { return {}; }
+  }
+  function writeMap(key, map) {
+    try { localStorage.setItem(key, JSON.stringify(map)); } catch (_) { /* storage blocked */ }
+  }
+  const isPinned = (key) => readSet(PIN_KEY).has(key);
+  const isMuted = (key) => readSet(MUTE_KEY).has(key);
+  const getDraft = (key) => readMap(DRAFT_KEY)[key] || "";
+  function setDraft(key, text) {
+    const map = readMap(DRAFT_KEY);
+    if (text && text.trim()) map[key] = text; else delete map[key];
+    writeMap(DRAFT_KEY, map);
+  }
+  let activeDraft = null;
+  function wireDraft(input, key, composer) {
+    input.value = getDraft(key);
+    input.addEventListener("input", () => setDraft(key, input.value));
+    composer.addEventListener("submit", () => setDraft(key, ""));
+    activeDraft = { input, key };
+  }
+  function flushDraft() {
+    if (!activeDraft) return;
+    setDraft(activeDraft.key, activeDraft.input.value);
+    activeDraft = null;
+    renderConvos();
+  }
+
+  const ICON_PIN = svg('<path d="M9 4h6l-1 5 3 3v1H7v-1l3-3z"/><path d="M12 13v7"/>');
+  const ICON_MUTE = svg('<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M16 9l5 6M21 9l-5 6"/>');
+  const ICON_SEARCH = svg('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>');
+  const ICON_MENU_DOTS = svg('<circle cx="12" cy="5" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="19" r="1.6" fill="currentColor"/>');
+  const ICON_CHAT_NEW = svg('<path d="M4 5h16v11H9l-5 4z"/><path d="M12 8v5M9.5 10.5h5"/>');
+  const ICON_GROUP_ADD = svg('<circle cx="9" cy="9" r="3.2"/><path d="M3.5 19c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/><path d="M17 8v6M14 11h6"/>');
+  const ICON_STATUS = svg('<circle cx="12" cy="12" r="8.5" stroke-dasharray="3 2.5"/><path d="M12 8.5v7M8.5 12h7"/>');
+  const ICON_SPARK = svg('<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>');
+  const ICON_CHEV = svg('<path d="M9 6l6 6-6 6"/>');
+  const ICON_LOCK = svg('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>');
+  const ICON_EYE = svg('<path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/>');
+  const ICON_BRUSH = svg('<path d="M4 20c2-.4 3-1.6 3.4-3.2L9 13l2.5 2.5-1.8 1.6C8.6 18.1 6.6 20 4 20z"/><path d="M11 12l7-7 2 2-7 7"/>');
+  const ICON_BELL = svg('<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>');
+  const ICON_DB = svg('<ellipse cx="12" cy="6" rx="7.5" ry="3"/><path d="M4.5 6v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3V6"/><path d="M4.5 12v6c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3v-6"/>');
+  const ICON_GLOBE = svg('<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 3 2.5 14 0 17M12 3.5c-2.5 3-2.5 14 0 17"/>');
+  const ICON_PALETTE = svg('<path d="M12 3.5a8.5 8.5 0 0 0 0 17c1.2 0 1.8-.8 1.4-1.9-.4-1 .2-2.1 1.4-2.1H17a3.5 3.5 0 0 0 3.5-3.5C20.5 7 16.8 3.5 12 3.5z"/><circle cx="7.5" cy="10" r="1"/><circle cx="11" cy="7" r="1"/><circle cx="15.5" cy="8.5" r="1"/>');
+  const ICON_QR = svg('<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2M20 14v6M14 20h4"/>');
+  const CHANNELS = [
+    { id: "news", name: "Zynk News", desc: "Official product news & feature announcements", followers: "1.2M followers", icon: ICON_GLOBE },
+    { id: "ai", name: "AI Tips & Tricks", desc: "Master prompts, workflows, and zynk_ai guides", followers: "450K followers", icon: ICON_SPARK },
+    { id: "design", name: "Design Inspiration", desc: "Daily UI/UX showcases, trends & ideas", followers: "320K followers", icon: ICON_PALETTE },
+  ];
+  let groupFilter = "all";
+  let groupQuery = "";
+  let updatesQuery = "";
+
+  // Long press (about half a second) on a chat row opens its pin and mute actions; a short tap opens the chat.
+  function rowPress(row, key, title, onTap) {
+    let timer = 0;
+    let held = false;
+    const cancel = () => { clearTimeout(timer); timer = 0; };
+    row.addEventListener("pointerdown", (event) => {
+      if (event.button > 0) return;
+      held = false;
+      cancel();
+      timer = setTimeout(() => {
+        timer = 0;
+        held = true;
+        if (navigator.vibrate) navigator.vibrate(12);
+        openRowActions(key, title);
+      }, 550);
+    });
+    row.addEventListener("pointerup", cancel);
+    row.addEventListener("pointerleave", cancel);
+    row.addEventListener("pointercancel", cancel);
+    row.addEventListener("contextmenu", (event) => event.preventDefault());
+    row.addEventListener("click", (event) => {
+      if (held) { held = false; event.preventDefault(); event.stopPropagation(); return; }
+      onTap();
+    });
+  }
+
+  function openRowActions(key, title) {
+    const pinned = isPinned(key);
+    const muted = isMuted(key);
+    const item = (label, run) => {
+      const btn = el("button", { type: "button", class: "soc-action-btn", text: label });
+      btn.addEventListener("click", () => { $("sheet").hidden = true; run(); renderConvos(); });
+      return btn;
+    };
+    openSheetWith(title, el("div", { class: "soc-action-list" }, [
+      item(pinned ? "Unpin chat" : "Pin chat", () => toggleIn(PIN_KEY, key)),
+      item(muted ? "Unmute chat" : "Mute chat", () => toggleIn(MUTE_KEY, key)),
+    ]));
+  }
+
+  function headIcon(label, icon, onClick) {
+    const btn = el("button", { type: "button", class: "soc-head-icon", "aria-label": label, title: label, html: icon });
+    btn.addEventListener("click", (event) => onClick(event));
+    return btn;
+  }
+
+  function statusItem(label, avatarNode, onClick, mineItem) {
+    const btn = el("button", { type: "button", class: "soc-status-item" }, [
+      el("span", { class: "soc-status-ring" + (mineItem ? " mine" : "") }, [avatarNode]),
+      mineItem ? el("span", { class: "soc-status-plus", html: ICON_PLUS }) : null,
+      el("span", { class: "soc-status-name", text: label }),
+    ]);
+    btn.addEventListener("click", onClick);
+    return btn;
+  }
+
+  function menuButton(item) {
+    const btn = el("button", { type: "button", class: "soc-react-reply", text: item.label });
+    btn.addEventListener("click", (event) => { event.stopPropagation(); closeReactPop(); item.run(); });
+    return btn;
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard) navigator.clipboard.writeText(String(text || "")).catch(() => {});
+  }
+
+  // Message actions shown in the hold menu. Each gets the row and bubble it was opened from.
+  function messageMenu(msg) {
+    const id = String(msg.id);
+    const items = [{ label: "Copy", run: () => copyText(msg.text || quoteText(msg)) }];
+    items.push({
+      label: readSet(MSGPIN_KEY).has(id) ? "Unpin" : "Pin",
+      run: (row, bubble) => { const on = toggleIn(MSGPIN_KEY, id); bubble.classList.toggle("soc-msg-pinned", on); },
+    });
+    if (msg.kind === "text" || msg.kind === "bot" || !msg.kind) items.push({ label: "Forward", run: () => openForward(msg.text) });
+    items.push({
+      label: "Delete",
+      run: (row) => { toggleIn(HIDDEN_KEY, id); row.remove(); },
+    });
+    return items;
+  }
+
+  function forwardButton(label, send) {
+    const btn = el("button", { type: "button", class: "soc-action-btn", text: label });
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      try { await send(); $("sheet").hidden = true; } catch (err) { btn.textContent = err.message; btn.disabled = false; }
+    });
+    return btn;
+  }
+
+  async function openForward(text) {
+    if (!text) return;
+    let friends = [];
+    try {
+      friends = (await api("/friends")).friends || [];
+    } catch (err) {
+      openSheetWith("Forward", el("p", { class: "soc-note", text: err.message }));
+      return;
+    }
+    const items = [
+      ...friends.map((friend) => forwardButton(displayName(friend), () => api(`/dm/${encodeURIComponent(friend.username)}`, { method: "POST", body: JSON.stringify({ kind: "text", text, reply_to: null }) }))),
+      ...groupsData.map((group) => forwardButton(group.name, () => api(`/groups/${group.id}/messages`, { method: "POST", body: JSON.stringify({ kind: "text", text, reply_to: null }) }))),
+    ];
+    openSheetWith("Forward to", el("div", { class: "soc-action-list" }, items.length ? items : [el("p", { class: "soc-note", text: "Add friends or join a group first." })]));
+  }
+
+  // Start sheet behind the centre plus: the four ways to begin.
+  function openPlusSheet() {
+    const go = (fn) => () => { $("sheet").hidden = true; fn(); };
+    const item = (icon, label, sub, fn) => {
+      const btn = el("button", { type: "button", class: "soc-plus-item" }, [
+        el("span", { class: "soc-set-icon", html: icon }),
+        el("span", { class: "soc-set-text" }, [el("strong", { text: label }), el("small", { text: sub })]),
+      ]);
+      btn.addEventListener("click", go(fn));
+      return btn;
+    };
+    openSheetWith("Start", el("div", { class: "soc-plus-list" }, [
+      item(ICON_CHAT_NEW, "New chat", "Message a friend", () => openPeople()),
+      item(ICON_GROUP_ADD, "New group", "Chat with several friends", () => openNewGroup()),
+      item(ICON_STATUS, "New status update", "Share a photo or video for 24 hours", () => pickUpdate()),
+      item(ICON_SPARK, "Ask zynk_ai", "Your built-in assistant", () => openZynk()),
+    ]));
+  }
+
+  function openZynk() {
+    const first = document.querySelector("#chat-list .chat-item");
+    if (first) first.click();
+  }
+
+  // Old header buttons (accounts and settings) move under one menu button.
+  function wireSidebarMenu() {
+    const actions = document.querySelector(".sidebar-header .header-actions");
+    if (!actions || actions.querySelector(".soc-head-menu")) return;
+    const menu = el("button", { type: "button", class: "icon-btn soc-head-menu", "aria-label": "Menu", title: "Menu", html: ICON_MENU_DOTS });
+    const pick = (id, label) => {
+      const btn = el("button", { type: "button", class: "soc-action-btn", text: label });
+      btn.addEventListener("click", () => { $("sheet").hidden = true; const original = $(id); if (original) original.click(); });
+      return btn;
+    };
+    menu.addEventListener("click", () => openSheetWith("Menu", el("div", { class: "soc-action-list" }, [pick("accounts-btn", "Accounts"), pick("settings-btn", "Settings")])));
+    actions.append(menu);
+  }
+
+  // ---------- App lock: a 4-digit PIN, stored as a SHA-256 hash ----------
+  async function sha256(text) {
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+    return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  function showLockIfNeeded() {
+    if (!localStorage.getItem(LOCK_KEY) || sessionStorage.getItem(UNLOCK_KEY)) return;
+    let typed = "";
+    const dots = el("div", { class: "soc-lock-dots" }, [0, 1, 2, 3].map(() => el("span")));
+    const note = el("p", { class: "soc-lock-note", text: "Enter your PIN" });
+    const paintDots = () => Array.from(dots.children).forEach((dot, i) => dot.classList.toggle("on", i < typed.length));
+    const press = async (key) => {
+      if (key === "back") typed = typed.slice(0, -1);
+      else if (typed.length < 4) typed += key;
+      paintDots();
+      if (typed.length === 4) {
+        const ok = (await sha256(typed)) === localStorage.getItem(LOCK_KEY);
+        if (ok) {
+          sessionStorage.setItem(UNLOCK_KEY, "1");
+          overlay.remove();
+        } else {
+          typed = "";
+          paintDots();
+          note.textContent = "Wrong PIN. Try again.";
+        }
+      }
+    };
+    const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "back"].map((k) => {
+      if (!k) return el("span");
+      const btn = el("button", { type: "button", class: "soc-key", text: k === "back" ? "⌫" : k, "aria-label": k === "back" ? "Delete" : k });
+      btn.addEventListener("click", () => press(k));
+      return btn;
+    });
+    const overlay = el("div", { class: "soc-lock", role: "dialog", "aria-label": "Zynk is locked" }, [
+      el("div", { class: "soc-lock-card" }, [
+        el("h2", { text: "Zynk is locked" }),
+        dots,
+        note,
+        el("div", { class: "soc-keypad" }, keys),
+      ]),
+    ]);
+    document.body.append(overlay);
+  }
+
+  function appLockPanel() {
+    const panel = el("div", { class: "soc-lock-panel" });
+    const paint = () => {
+      const on = !!localStorage.getItem(LOCK_KEY);
+      const status = el("p", { class: "soc-note" });
+      const pin1 = el("input", { type: "password", inputmode: "numeric", maxlength: "4", placeholder: "New 4-digit PIN", autocomplete: "off" });
+      const pin2 = el("input", { type: "password", inputmode: "numeric", maxlength: "4", placeholder: "Confirm PIN", autocomplete: "off" });
+      const save = el("button", { type: "button", class: "soc-btn", text: on ? "Change PIN" : "Turn on app lock" });
+      save.addEventListener("click", async () => {
+        if (!/^\d{4}$/.test(pin1.value) || pin1.value !== pin2.value) { status.textContent = "Enter the same 4-digit PIN twice."; return; }
+        localStorage.setItem(LOCK_KEY, await sha256(pin1.value));
+        sessionStorage.setItem(UNLOCK_KEY, "1");
+        status.textContent = "App lock is on.";
+        paint();
+      });
+      const nodes = [
+        el("p", { class: "soc-note", text: "Zynk asks for this PIN when it opens. Fingerprint or Face ID needs the installed app, so it is not available in the browser." }),
+        pin1, pin2, save,
+      ];
+      if (on) {
+        const off = el("button", { type: "button", class: "soc-btn soc-ghost", text: "Remove app lock" });
+        off.addEventListener("click", () => { localStorage.removeItem(LOCK_KEY); status.textContent = "App lock is off."; paint(); });
+        nodes.push(off);
+      }
+      nodes.push(status);
+      panel.replaceChildren(...nodes);
+    };
+    paint();
+    return panel;
+  }
+
+  function profileRow(icon, title, sub, onOpen) {
+    const row = el("button", { type: "button", class: "soc-set-row" }, [
+      el("span", { class: "soc-set-icon", html: icon }),
+      el("span", { class: "soc-set-text" }, [el("strong", { text: title }), el("small", { text: sub })]),
+      el("span", { class: "soc-set-chev", html: ICON_CHEV }),
+    ]);
+    row.addEventListener("click", onOpen);
+    return row;
+  }
+
+  function notifyPanel() {
+    const btn = el("button", { type: "button", class: "soc-btn", text: "Turn on notifications" });
+    btn.addEventListener("click", () => { try { notifyOn(); } catch (_) { /* browser refused */ } });
+    return el("div", { class: "soc-profile" }, [el("p", { class: "soc-note", text: "Get a phone notification when a message arrives while Zynk is in the background." }), btn]);
+  }
+
   function renderTabBar() {
     const sidebar = document.querySelector(".sidebar");
     if (!sidebar || $("soc-tabs")) return;
@@ -153,7 +467,7 @@
     ]);
     // The big plus in the middle of the bar starts a new message. It is not a tab, so the pill never moves to it.
     const plusBtn = el("button", { class: "soc-plus", type: "button", "aria-label": "New message", title: "New message", html: ICON_PLUS });
-    plusBtn.addEventListener("click", (e) => { e.stopPropagation(); openPeople(); });
+    plusBtn.addEventListener("click", (e) => { e.stopPropagation(); openPlusSheet(); });
     const plusSlot = el("span", { class: "soc-plus-slot" }, [plusBtn]);
     const tabs = el("nav", { class: "soc-tabs", id: "soc-tabs", "aria-label": "Main" }, [chatsTab, groupsTab, plusSlot, updatesTab, profileTab]);
     document.body.append(tabs);
@@ -312,6 +626,43 @@
       attachPrivacy(guestBody);
       return;
     }
+    const who = session();
+    const stat = (value, label) => el("span", { class: "soc-stat-pill" }, [el("strong", { text: String(value) }), el("span", { text: " " + label })]);
+    const top = el("div", { class: "soc-profile-top" }, [
+      el("h3", { class: "soc-profile-title", text: "Profile" }),
+      el("div", { class: "soc-head-actions" }, [
+        headIcon("Show your handle", ICON_QR, () => openSheetWith("Your handle", el("p", { class: "soc-note", text: `Friends can find you with @${who.username}.` }))),
+        headIcon("Edit profile", ICON_PENCIL, () => openEditProfile()),
+      ]),
+    ]);
+    const hero = el("div", { class: "soc-hero" }, [
+      el("div", { class: "soc-hero-ring" }, [avatarEl(me && me.avatar, me ? me.name : who.name, 104)]),
+      el("h3", { class: "soc-hero-name", text: me ? me.name : who.name }),
+      el("p", { class: "soc-hero-handle", text: "@" + who.username }),
+      el("div", { class: "soc-hero-stats" }, [
+        stat(convos.length, "Chats"),
+        stat(groupsData.length, "Groups"),
+        stat((statusData.mine || []).length, "Updates"),
+      ]),
+    ]);
+    const settings = el("div", { class: "soc-settings-card" }, [
+      profileRow(ICON_LOCK, "Account & Security", localStorage.getItem(LOCK_KEY) ? "PIN lock is on" : "PIN lock is off", () => openSheetWith("Account & Security", appLockPanel())),
+      profileRow(ICON_EYE, "Privacy", "Last seen, disappearing messages", () => { const p = el("div", { class: "soc-profile" }); attachPrivacy(p); openSheetWith("Privacy", p); }),
+      profileRow(ICON_BRUSH, "Appearance", "Chat colour, layout, wallpaper", () => { const p = el("div", { class: "soc-profile" }); attachSettings(p); openSheetWith("Appearance", p); }),
+      profileRow(ICON_SPARK, "zynk_ai Settings", "Custom prompts, voice, memory", () => { $("sheet").hidden = true; openZynk(); }),
+      profileRow(ICON_BELL, "Notifications & Sounds", "Alerts, tones, vibration", () => openSheetWith("Notifications & Sounds", notifyPanel())),
+      profileRow(ICON_DB, "Storage & Data", "Location sharing", () => { const p = el("div", { class: "soc-profile" }); p.append(locationBlock()); openSheetWith("Storage & Data", p); }),
+    ]);
+    openSheetWith("Profile", el("div", { class: "soc-profile soc-profile-home" }, [top, hero, settings]));
+  }
+
+  function openEditProfile() {
+    if (!session()) {
+      const guestBody = el("div", { class: "soc-profile" }, [signedOutNote()]);
+      openSheetWith("Your profile", guestBody);
+      attachPrivacy(guestBody);
+      return;
+    }
     const body = el("div", { class: "soc-profile" });
     const preview = el("div", { class: "soc-big" });
     const fileInput = el("input", { type: "file", accept: "image/*", hidden: "" });
@@ -390,9 +741,9 @@
       fileInput,
     );
     paintPreview();
-    openSheetWith("Your profile", body);
-    attachPrivacy(body);
+    openSheetWith("Edit profile", body);
   }
+
 
   // Settings live inside Profile: the same panel the app uses, drawn at the bottom of the profile.
   function attachSettings(container) {
@@ -672,7 +1023,7 @@
     return String(msg.text || "").slice(0, 140);
   }
 
-  function showReactPop(anchor, msg, pick, reply) {
+  function showReactPop(anchor, msg, pick, reply, menuItems = []) {
     closeReactPop();
     const choose = (emoji) => { closeReactPop(); pick(emoji); };
     const emojiButton = (emoji) => {
@@ -695,7 +1046,7 @@
       place();
     });
     const pop = el("div", { class: "soc-react-pop", role: "menu", "aria-label": "React to this message" },
-      [...quick, more, replyBtn, extra]);
+      [...quick, more, replyBtn, ...menuItems.map(menuButton), extra]);
     document.body.append(pop);
     reactPop = pop;
     function place() {
@@ -710,7 +1061,7 @@
 
   // One gesture layer per message row: hold for 2 seconds for reactions,
   // or swipe the message to the right to reply to it.
-  function holdToReact(row, bubble, msg, pick, reply) {
+  function holdToReact(row, bubble, msg, pick, reply, menuItems = []) {
     let timer = 0;
     let down = null; // {x, y, dx} while a finger is on the row
     const cancel = () => { clearTimeout(timer); timer = 0; };
@@ -722,7 +1073,7 @@
         timer = 0;
         down = null;
         lastHoldAt = Date.now();
-        showReactPop(bubble, msg, pick, reply);
+        showReactPop(bubble, msg, pick, reply, menuItems.map((item) => ({ label: item.label, run: () => item.run(row, bubble) })));
         if (navigator.vibrate) navigator.vibrate(15);
       }, 2000);
     });
@@ -812,6 +1163,7 @@
   }
 
   function messageRow(msg, opts) {
+    if (readSet(HIDDEN_KEY).has(String(msg.id))) return el("div", { hidden: "" });
     if (msg.kind === "added") {
       return el("div", { class: "soc-event", text: opts.eventText ? opts.eventText(msg) : "" });
     }
@@ -844,7 +1196,8 @@
       el("div", { class: "footer" }, [el("span", { text: timeOf(msg.at) }), ticks]),
     ].filter(Boolean));
     const row = el("div", { class: "msg-row " + (mine ? "out" : "in") + (msg.pending ? " pending" : "") }, [bubble]);
-    holdToReact(row, bubble, msg, pick, opts.reply);
+    if (readSet(MSGPIN_KEY).has(String(msg.id))) bubble.classList.add("soc-msg-pinned");
+    holdToReact(row, bubble, msg, pick, opts.reply, messageMenu(msg));
     return row;
   }
 
@@ -1138,6 +1491,7 @@
     const list = el("main", { class: "messages" });
     const error = el("p", { class: "error-text" });
     const parts = buildComposer();
+    wireDraft(parts.input, "dm:" + user.username, parts.composer);
     pane.append(header, list, error, parts.composer);
     app.append(pane);
     app.classList.add("show-chat", "soc-open");
@@ -1199,6 +1553,7 @@
   }
 
   function closeDm() {
+    flushDraft();
     if (!dm) return;
     clearInterval(dm.timer);
     if (dm.stopRecording) dm.stopRecording();
@@ -1306,7 +1661,16 @@
     const barEls = Array.from({ length: BAR_COUNT }, () => el("span", { class: "soc-voice-bar" }));
     const bars = el("div", { class: "soc-voice-bars" }, barEls);
     const time = el("span", { class: "soc-voice-time", text: "0:00" });
-    const box = el("div", { class: "soc-voice" + (mine ? " mine" : "") }, [playBtn, bars, time]);
+    const speedBtn = el("button", { class: "soc-voice-speed", type: "button", "aria-label": "Playback speed", text: "1x" });
+    let rate = 1;
+    speedBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      rate = rate === 1 ? 1.5 : rate === 1.5 ? 2 : 1;
+      speedBtn.textContent = rate + "x";
+      if (source) source.playbackRate.value = rate;
+      if (fallback) fallback.playbackRate = rate;
+    });
+    const box = el("div", { class: "soc-voice" + (mine ? " mine" : "") }, [playBtn, bars, time, speedBtn]);
 
     let buffer = null;
     let ctx = null;
@@ -1320,7 +1684,7 @@
 
     const fmt = (secs) => `${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)).padStart(2, "0")}`;
     const position = () => {
-      if (buffer) return playing ? Math.min(length, ctx.currentTime - startedAt) : offset;
+      if (buffer) return playing ? Math.min(length, (ctx.currentTime - startedAt) * rate) : offset;
       return fallback ? fallback.currentTime : offset;
     };
     function paint(pos) {
@@ -1383,12 +1747,14 @@
         if (ctx.state === "suspended") ctx.resume();
         const node = ctx.createBufferSource();
         node.buffer = buffer;
+        node.playbackRate.value = rate;
         node.connect(ctx.destination);
         node.onended = () => { if (source === node) finish(); };
         source = node;
-        startedAt = ctx.currentTime - pos;
+        startedAt = ctx.currentTime - pos / rate;
         node.start(0, pos);
       } else if (fallback) {
+        fallback.playbackRate = rate;
         fallback.currentTime = pos;
         fallback.play().catch(finish);
       }
@@ -1452,18 +1818,24 @@
   }
 
   function convoRow(friend) {
+    const key = "dm:" + friend.username;
     const last = friend.last;
     const unread = friend.unread || 0;
-    const badge = unread > 0 ? el("span", { class: "soc-badge", text: unread > 99 ? "99+" : String(unread) }) : null;
+    const muted = isMuted(key);
+    const pinned = isPinned(key);
+    const draft = getDraft(key);
+    const badge = unread > 0 && !muted ? el("span", { class: "soc-badge", text: unread > 99 ? "99+" : String(unread) }) : null;
     const line = friend.typing ? typingDots()
-      : last && last.kind === "voice"
-        ? el("span", { html: (last.mine ? "You: " : "") + MIC_INLINE + " Voice note" })
-        : el("span", { text: last ? lineFor(friend, last) : "Say hello" });
-    const row = el("button", { class: "soc-convo" + (unread > 0 ? " unseen" : ""), type: "button", "data-search": `${displayName(friend)} ${friend.username}`.toLowerCase() }, [
+      : draft ? el("span", { class: "soc-draft", text: "Draft: " + draft })
+      : last && last.kind === "voice" ? el("span", { html: (last.mine ? "You: " : "") + MIC_INLINE + " Voice note" })
+      : el("span", { text: last ? lineFor(friend, last) : "Say hello" });
+    const row = el("button", { class: "soc-convo" + (unread > 0 ? " unseen" : "") + (pinned ? " pinned" : ""), type: "button", "data-search": `${displayName(friend)} ${friend.username}`.toLowerCase() }, [
       presenceAvatar(tapToView(ringAvatar(avatarEl(friend.avatar, displayName(friend), 56), friend.username), friend), friend),
       el("div", { class: "soc-convo-body" }, [
         el("div", { class: "soc-convo-top" }, [
           el("span", { class: "soc-convo-name", text: displayName(friend) }),
+          pinned ? el("span", { class: "soc-pin", html: ICON_PIN, "aria-label": "Pinned" }) : null,
+          muted ? el("span", { class: "soc-mute", html: ICON_MUTE, "aria-label": "Muted" }) : null,
           friend.blocked ? el("span", { class: "soc-blocked-tag", text: "Blocked" }) : null,
         ]),
         el("div", { class: "soc-convo-line" }, [line]),
@@ -1473,11 +1845,11 @@
         badge,
       ]),
     ]);
-    row.addEventListener("click", () => openFriend(friend));
+    rowPress(row, key, displayName(friend), () => openFriend(friend));
     return row;
   }
 
-  // Friends with a chat appear straight in the list, under Zynk, like the app's chat list.
+  // Friends and groups in one list. Pinned chats float to the top.
   function renderConvos() {
     const list = $("chat-list");
     if (!list) return;
@@ -1487,7 +1859,12 @@
       list.after(box); // friends come after Zynk's own chats
     }
     box.hidden = !session() || (convos.length === 0 && groupsData.length === 0);
-    box.replaceChildren(...groupsData.map(groupRow), ...convos.map(convoRow));
+    const rows = [
+      ...groupsData.map((group) => ({ key: "group:" + group.id, node: groupRow(group) })),
+      ...convos.map((friend) => ({ key: "dm:" + friend.username, node: convoRow(friend) })),
+    ];
+    rows.sort((a, b) => (isPinned(b.key) ? 1 : 0) - (isPinned(a.key) ? 1 : 0));
+    box.replaceChildren(...rows.map((row) => row.node));
   }
 
   function openFriend(friend) {
@@ -1679,8 +2056,35 @@
     }
     const screen = openScreen("Updates", el("div", { class: "soc-updates" }));
     screen.classList.add("soc-screen-updates");
+    const head = screen.querySelector(".soc-screen-head");
+    head.append(el("div", { class: "soc-head-actions" }, [
+      headIcon("Add an update", ICON_CAMERA, () => pickUpdate()),
+      headIcon("Search updates", ICON_SEARCH, () => {
+        const box = screen.querySelector(".soc-group-search");
+        if (box) { box.hidden = !box.hidden; if (!box.hidden) box.focus(); }
+      }),
+      headIcon("Explore channels", ICON_SPARK, () => openSheetWith("Explore channels", el("div", { class: "soc-channel-list" }, channelCards()))),
+    ]));
     paintUpdates(screen.querySelector(".soc-screen-body"));
     refreshStatuses();
+  }
+
+  function channelCards() {
+    return CHANNELS.map((channel) => {
+      const follow = el("button", { type: "button", class: "soc-follow", text: "Follow" });
+      const paint = () => {
+        const on = readSet(FOLLOW_KEY).has(channel.id);
+        follow.textContent = on ? "Following" : "Follow";
+        follow.classList.toggle("on", on);
+      };
+      follow.addEventListener("click", () => { toggleIn(FOLLOW_KEY, channel.id); paint(); });
+      paint();
+      return el("div", { class: "soc-channel" }, [
+        el("span", { class: "soc-channel-icon", html: channel.icon }),
+        el("div", { class: "soc-channel-body" }, [el("strong", { text: channel.name }), el("span", { text: channel.desc }), el("small", { text: channel.followers })]),
+        follow,
+      ]);
+    });
   }
 
   function paintUpdates(body) {
@@ -1688,40 +2092,47 @@
     const mine = statusData.mine || [];
     const who = session();
     const profile = me || who || {};
-    const addBtn = el("button", { type: "button", class: "soc-add", "aria-label": "Add an update", text: "+ Add" });
-    addBtn.addEventListener("click", (event) => { event.stopPropagation(); pickUpdate(); });
-    const myRow = el("button", { class: "soc-convo soc-my-update", type: "button" }, [
-      ringAvatar(avatarEl(profile.avatar, profile.name || (who && who.name) || "", 56), who ? who.username : ""),
-      el("div", { class: "soc-convo-body" }, [
-        el("div", { class: "soc-convo-top" }, [el("span", { class: "soc-convo-name", text: "My update" })]),
-        el("div", { class: "soc-convo-line" }, [
-          el("span", { text: mine.length ? `${mine.length} posted · tap to view` : "Tap to add a photo or video" }),
-        ]),
-      ]),
-      addBtn,
+    const friends = statusData.friends || [];
+    const nameOf = (user) => user.name || user.username;
+    const rings = el("div", { class: "soc-status-row" }, [
+      statusItem("My Status", avatarEl(profile.avatar, profile.name || (who && who.name) || "", 60), () => (mine.length ? openStory(mine, 0, profile) : pickUpdate()), true),
+      ...friends.map((entry) => statusItem(nameOf(entry.user).split(" ")[0], ringAvatar(avatarEl(entry.user.avatar, nameOf(entry.user), 60), entry.user.username), () => openStory(entry.items, 0, entry.user), false)),
     ]);
-    myRow.addEventListener("click", () => (mine.length ? openStory(mine, 0, profile) : pickUpdate()));
-    const friendRows = (statusData.friends || []).map((entry) => {
-      const newest = entry.items[entry.items.length - 1];
-      const row = el("button", { class: "soc-convo", type: "button" }, [
-        ringAvatar(avatarEl(entry.user.avatar, entry.user.name || entry.user.username, 56), entry.user.username),
-        el("div", { class: "soc-convo-body" }, [
-          el("div", { class: "soc-convo-top" }, [
-            el("span", { class: "soc-convo-name", text: entry.user.name || entry.user.username }),
-            el("span", { class: "soc-convo-time", text: newest ? timeAgo(newest.at) : "" }),
+    const feed = el("div", { class: "soc-glass-card" });
+    const search = el("input", { type: "search", class: "soc-group-search", placeholder: "Search updates", hidden: "", value: updatesQuery });
+    const paintFeed = () => {
+      const shown = friends.filter((entry) => !updatesQuery || nameOf(entry.user).toLowerCase().includes(updatesQuery));
+      feed.replaceChildren(...(shown.length ? shown.map((entry) => {
+        const newest = entry.items[entry.items.length - 1];
+        const row = el("button", { class: "soc-update-row", type: "button" }, [
+          ringAvatar(avatarEl(entry.user.avatar, nameOf(entry.user), 52), entry.user.username),
+          el("div", { class: "soc-convo-body" }, [
+            el("div", { class: "soc-convo-top" }, [
+              el("span", { class: "soc-convo-name", text: nameOf(entry.user) }),
+              el("span", { class: "soc-convo-time", text: newest ? timeAgo(newest.at) : "" }),
+            ]),
+            el("div", { class: "soc-convo-line" }, [el("span", { text: `${entry.items.length} update${entry.items.length === 1 ? "" : "s"}` })]),
           ]),
-          el("div", { class: "soc-convo-line" }, [el("span", { text: `${entry.items.length} update${entry.items.length === 1 ? "" : "s"}` })]),
-        ]),
-      ]);
-      row.addEventListener("click", () => openStory(entry.items, 0, entry.user));
-      return row;
-    });
+        ]);
+        row.addEventListener("click", () => openStory(entry.items, 0, entry.user));
+        return row;
+      }) : [el("p", { class: "soc-note", text: friends.length ? "No updates match." : "No updates from friends yet. Photos and videos disappear after 24 hours." })]));
+    };
+    search.addEventListener("input", () => { updatesQuery = search.value.trim().toLowerCase(); paintFeed(); });
+    paintFeed();
     body.replaceChildren(
-      el("p", { class: "soc-label", text: "My update" }),
-      myRow,
-      el("p", { class: "soc-label soc-recent", text: "Recent updates" }),
-      ...(friendRows.length ? friendRows : [el("p", { class: "soc-note", text: "No updates from friends yet. Photos and videos disappear after 24 hours." })]),
+      rings,
+      search,
+      el("p", { class: "soc-label", text: "Recent updates" }),
+      feed,
+      el("div", { class: "soc-section-head" }, [
+        el("p", { class: "soc-label", text: "Channels" }),
+        el("button", { type: "button", class: "soc-link", text: "Explore", onclick: null }),
+      ]),
+      el("div", { class: "soc-channel-list" }, channelCards()),
     );
+    const explore = body.querySelector(".soc-link");
+    if (explore) explore.addEventListener("click", () => openSheetWith("Explore channels", el("div", { class: "soc-channel-list" }, channelCards())));
   }
 
   function pickUpdate() {
@@ -2114,18 +2525,32 @@
   }
 
   function groupRow(group) {
-    const line = group.typing ? typingDots() : el("span", { text: group.last || `${group.members} members` });
-    const row = el("button", { class: "soc-convo soc-group-row", type: "button" }, [
+    const key = "group:" + group.id;
+    const muted = isMuted(key);
+    const pinned = isPinned(key);
+    const draft = getDraft(key);
+    const unread = group.unread || 0;
+    const badge = unread > 0 && !muted ? el("span", { class: "soc-badge", text: unread > 99 ? "99+" : String(unread) }) : null;
+    const line = group.typing ? typingDots()
+      : draft ? el("span", { class: "soc-draft", text: "Draft: " + draft })
+      : el("span", { text: group.last || "No messages yet" });
+    const row = el("button", { class: "soc-convo soc-group-row" + (unread > 0 ? " unseen" : "") + (pinned ? " pinned" : ""), type: "button", "data-search": String(group.name).toLowerCase() }, [
       avatarEl(null, group.name, 56),
       el("div", { class: "soc-convo-body" }, [
-        el("div", { class: "soc-convo-top" }, [el("span", { class: "soc-convo-name", text: group.name })]),
+        el("div", { class: "soc-convo-top" }, [
+          el("span", { class: "soc-convo-name", text: group.name }),
+          pinned ? el("span", { class: "soc-pin", html: ICON_PIN, "aria-label": "Pinned" }) : null,
+          muted ? el("span", { class: "soc-mute", html: ICON_MUTE, "aria-label": "Muted" }) : null,
+        ]),
+        el("div", { class: "soc-members", text: `${group.members} members` }),
         el("div", { class: "soc-convo-line" }, [line]),
       ]),
       el("div", { class: "soc-convo-side" }, [
         el("span", { class: "soc-convo-time", text: group.at ? shortTime(group.at) : "" }),
+        badge,
       ]),
     ]);
-    row.addEventListener("click", () => openGroup(group.id));
+    rowPress(row, key, group.name, () => openGroup(group.id));
     return row;
   }
 
@@ -2136,12 +2561,43 @@
     }
     const screen = openScreen("Groups", el("div", { class: "soc-groups" }));
     screen.classList.add("soc-screen-groups");
+    const head = screen.querySelector(".soc-screen-head");
+    head.append(el("div", { class: "soc-head-actions" }, [
+      headIcon("Search groups", ICON_SEARCH, () => {
+        const box = screen.querySelector(".soc-group-search");
+        if (box) { box.hidden = !box.hidden; if (!box.hidden) box.focus(); }
+      }),
+      headIcon("Create group", ICON_GROUP_ADD, () => openNewGroup()),
+    ]));
     paintGroups(screen.querySelector(".soc-screen-body"));
     refreshGroups();
   }
 
   function paintGroups(body) {
     if (!body) return;
+    const chips = el("div", { class: "soc-chips soc-screen-chips" }, [["all", "All"], ["communities", "Communities"], ["pinned", "Pinned"], ["muted", "Muted"]].map(([key, label]) => {
+      const btn = el("button", { type: "button", class: "soc-chip", text: label });
+      btn.setAttribute("aria-pressed", String(groupFilter === key));
+      btn.addEventListener("click", () => { groupFilter = key; paintGroups(body); });
+      return btn;
+    }));
+    const search = el("input", { type: "search", class: "soc-group-search", placeholder: "Search groups", hidden: "", value: groupQuery });
+    const list = el("div", { class: "soc-group-list" });
+    const matches = (group) => {
+      const key = "group:" + group.id;
+      if (groupQuery && !String(group.name).toLowerCase().includes(groupQuery)) return false;
+      if (groupFilter === "communities") return (group.members || 0) >= 10;
+      if (groupFilter === "pinned") return isPinned(key);
+      if (groupFilter === "muted") return isMuted(key);
+      return true;
+    };
+    const paintList = () => {
+      const shown = groupsData.filter(matches);
+      list.replaceChildren(...(shown.length ? shown.map(groupRow) : [
+        el("p", { class: "soc-note", text: groupsData.length ? "No groups match this filter." : "No groups yet. Create one with your friends." }),
+      ]));
+    };
+    search.addEventListener("input", () => { groupQuery = search.value.trim().toLowerCase(); paintList(); });
     const create = el("button", { class: "soc-convo soc-new-group", type: "button" }, [
       el("span", { class: "soc-new-group-icon", html: ICON_PENCIL }),
       el("div", { class: "soc-convo-body" }, [
@@ -2150,12 +2606,8 @@
       ]),
     ]);
     create.addEventListener("click", openNewGroup);
-    body.replaceChildren(
-      create,
-      el("p", { class: "soc-label soc-recent", text: "Your groups" }),
-      ...(groupsData.length ? groupsData.map(groupRow)
-        : [el("p", { class: "soc-note", text: "No groups yet. Create one with your friends." })]),
-    );
+    body.replaceChildren(chips, search, create, el("p", { class: "soc-label soc-recent", text: "Your groups" }), list);
+    paintList();
   }
 
   async function openNewGroup() {
@@ -2203,6 +2655,7 @@
   }
 
   function closeGroup() {
+    flushDraft();
     if (!gp) return;
     clearInterval(gp.timer);
     if (gp.stopRecording) gp.stopRecording();
@@ -2228,6 +2681,7 @@
     const list = el("main", { class: "messages" });
     const error = el("p", { class: "error-text" });
     const parts = buildComposer();
+    wireDraft(parts.input, "group:" + id, parts.composer);
     pane.append(header, list, error, parts.composer);
     app.append(pane);
     app.classList.add("show-chat", "soc-open");
@@ -2872,6 +3326,8 @@
     applyWallpaper(savedWallpaper());
     renderTabBar();
     renderFilterChips();
+    wireSidebarMenu();
+    showLockIfNeeded();
     loadMe().then(refreshMyAvatar);
     const sheetObserver = new MutationObserver(() => {
       if (!$("sheet").hidden) addWallpaperSection();

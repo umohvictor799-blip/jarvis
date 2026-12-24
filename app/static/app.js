@@ -187,6 +187,16 @@
   const chatList = $("chat-list");
   const messagesEl = $("messages");
   const input = $("input");
+  // Zynk drafts: unsent text is kept per chat and shown in the chat list as "Draft:".
+  const ZYNK_DRAFTS = "zynk.drafts";
+  const draftMap = () => { try { return JSON.parse(localStorage.getItem(ZYNK_DRAFTS) || "{}") || {}; } catch (_) { return {}; } };
+  const zynkDraft = (id) => draftMap()["zynk:" + id] || "";
+  function saveZynkDraft(id, text) {
+    const map = draftMap();
+    if (text && text.trim()) map["zynk:" + id] = text; else delete map["zynk:" + id];
+    try { localStorage.setItem(ZYNK_DRAFTS, JSON.stringify(map)); } catch (_) { /* storage blocked */ }
+  }
+  input.addEventListener("input", () => { if (state.activeId) saveZynkDraft(state.activeId, input.value); });
   const sendBtn = $("send-btn");
   const searchEl = $("search");
   const menu = $("menu");
@@ -304,16 +314,22 @@
         el("span", { class: "time", text: formatTime(lastActivity(chat)) }),
         ...(unread > 0 ? [el("span", { class: "soc-badge", text: unread > 99 ? "99+" : String(unread) })] : []),
       ]);
+      const draft = zynkDraft(chat.id);
       const preview = typing
         ? el("div", { class: "preview" }, [el("span", { class: "typing-bubble soc-row-typing", "aria-label": "Typing" }, [el("i"), el("i"), el("i")])])
-        : el("div", { class: "preview", text: previewOf(chat) });
+        : draft
+          ? el("div", { class: "preview" }, [el("span", { class: "soc-draft", text: "Draft: " + draft })])
+          : el("div", { class: "preview", text: previewOf(chat) });
       const item = el("li", {
         class: "chat-item" + (chat.id === state.activeId ? " active" : "") + (unread > 0 ? " unseen" : ""),
         "data-id": chat.id,
       }, [
         el("div", { class: "avatar avatar-bot", text: "J" }),
         el("div", { class: "meta" }, [
-          el("div", { class: "row" }, [el("span", { class: "title", text: BOT_NAME }), side]),
+          el("div", { class: "row" }, [el("span", { class: "title" }, [
+            el("span", { text: BOT_NAME }),
+            el("span", { class: "soc-pin", "aria-label": "Pinned", html: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6l-1 5 3 3v1H7v-1l3-3z"/><path d="M12 13v7"/></svg>' }),
+          ]), side]),
           preview,
         ]),
       ]);
@@ -510,6 +526,7 @@
 
   function openChat(id) {
     state.activeId = id;
+    input.value = zynkDraft(id); // the unsent text waiting in this chat
     const opened = state.chats.find((c) => c.id === id);
     if (opened) opened.unread = 0; // the replies are read now
     saveState();
@@ -574,6 +591,7 @@
     if (pending.has(chat.id)) return;
 
     input.value = "";
+    saveZynkDraft(chat.id, "");
     autoGrow();
     pendingPhoto = null;
     renderAttachBar();
