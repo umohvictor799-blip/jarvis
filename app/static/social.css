@@ -2555,3 +2555,62 @@ body nav#soc-tabs.soc-tabs .soc-tab { min-width: 0 !important; overflow: hidden 
 body nav#soc-tabs.soc-tabs .soc-tab * { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 body nav#soc-tabs.soc-tabs .soc-tab span { font-size: clamp(10px, 3vw, 13px) !important; }
 @media (prefers-reduced-motion: reduce) { body nav#soc-tabs.soc-tabs .soc-liquid-blob { animation: none; } }
+
+/* ===== Incoming call: slide right to answer, slide left to decline ===== */
+body .ic-swipe { margin-top: 0; width: min(340px, 92vw); transition: none; }
+body .ic-swipe .ic-handle { transition: transform 0.25s ease; left: 50%; transform: none; }
+body .ic-swipe .ic-handle.dragging { transition: none; }
+body .ic-hint { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; font-size: 16px; font-weight: 600; letter-spacing: 0.2px; pointer-events: none; opacity: 1; }
+body .ic-hint-left { left: 0; padding-left: 22px; color: #ffd2cf; }
+body .ic-hint-right { right: 0; padding-right: 22px; justify-content: flex-end; }
+body .ic-call.is-incoming .ic-incoming-actions { display: none; }
+
+/* ===== Missed calls in the call log ===== */
+.soc-call-missed { color: #ff6b6b !important; }
+
+/* ===== Chat bubbles: one clean style ===== */
+#chat .msg-row .bubble, .msg-row .bubble {
+  max-width: 78% !important; min-width: 84px; box-sizing: border-box;
+  padding: 8px 12px 6px !important; border-radius: 18px !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18) !important; overflow-wrap: anywhere;
+}
+.msg-row.in .bubble { background: rgba(255, 255, 255, 0.11) !important; color: #f1f4ff !important; border-bottom-left-radius: 6px !important; }
+.msg-row.out .bubble { background: linear-gradient(180deg, #7f8aff 0%, #5865e6 100%) !important; color: #ffffff !important; border-bottom-right-radius: 6px !important; }
+html[data-theme="light"] .msg-row.in .bubble { background: #ffffff !important; color: #14121f !important; }
+html[data-theme="light"] .msg-row.out .bubble { background: linear-gradient(180deg, #6d78f5 0%, #4a56dc 100%) !important; }
+.msg-row .bubble .text { font-size: 16px !important; line-height: 1.35 !important; white-space: pre-wrap; overflow-wrap: anywhere; color: inherit !important; }
+.msg-row .bubble .footer { font-size: 11px !important; line-height: 1 !important; opacity: 0.72 !important; display: flex; justify-content: flex-end; align-items: center; gap: 4px; margin-top: 4px; white-space: nowrap; color: inherit !important; }
+
+/* ===== The three-dot menu: frosted glass ===== */
+.menu {
+  background: rgba(255, 255, 255, 0.62) !important;
+  border: 1px solid rgba(255, 255, 255, 0.8) !important;
+  border-radius: 18px !important;
+  -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
+  backdrop-filter: blur(24px) saturate(180%) !important;
+  box-shadow: 0 16px 40px rgba(10, 14, 30, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
+  overflow: hidden; min-width: 200px; padding: 4px 0;
+}
+.menu button, .menu button:hover {
+  background: transparent !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+  color: #14121f !important; padding: 13px 18px !important; text-align: left; width: 100%; font-size: 15px;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+}
+.menu button + button { border-top: 1px solid rgba(20, 18, 31, 0.08) !important; }
+.menu button.danger { color: #d63c3c !important; }
+html[data-theme="dark"] .menu { background: rgba(30, 36, 50, 0.72) !important; border-color: rgba(255, 255, 255, 0.16) !important; }
+html[data-theme="dark"] .menu button, html[data-theme="dark"] .menu button:hover { color: #f0f4f6 !important; }
+html[data-theme="dark"] .menu button + button { border-top-color: rgba(255, 255, 255, 0.1) !important; }
+
+/* ===== End call button, centred on the call screen: a solid handset on a glossy red disc ===== */
+body .ic-endrow { margin-top: 8px; margin-bottom: 6px; }
+body .ic-end {
+  width: 80px !important; height: 80px !important; border-radius: 50% !important;
+  background: linear-gradient(180deg, #ff6259 0%, #e42a1f 100%) !important;
+  box-shadow: 0 12px 26px rgba(255, 59, 48, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.4) !important;
+  display: grid; place-items: center; border: 0; cursor: pointer;
+}
+body .ic-end:active { transform: scale(0.94); }
+body .ic-end svg { width: 38px !important; height: 38px !important; fill: #ffffff !important; stroke: none !important; transform: none !important; }
+body .ic-end .ic-hang-shape { fill: #ffffff; }
+body .ic-end:active { filter: brightness(0.92); }

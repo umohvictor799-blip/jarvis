@@ -608,7 +608,7 @@
     flip: svg('<path d="M4 9a8 8 0 0 1 14-3.5L20 7.5"/><path d="M20 3.5v4h-4"/><path d="M20 15a8 8 0 0 1-14 3.5L4 16.5"/><path d="M4 20.5v-4h4"/>'),
     record: svg('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/>'),
     stop: svg('<rect x="7.5" y="7.5" width="9" height="9" rx="2" fill="currentColor" stroke="none"/>'),
-    hang: svg('<path d="M3 14c5-4.6 13-4.6 18 0l-2.4 2.9-3.4-1.5v-2.3a11 11 0 0 0-5.6 0v2.3l-3.4 1.5z"/>'),
+    hang: svg('<path class="ic-hang-shape" d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08c-.18-.17-.29-.42-.29-.7 0-.28.11-.53.29-.71C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28-.79-.74-1.69-1.36-2.66-1.85-.33-.16-.56-.5-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z"/>'),
     chevrons: svg('<path d="M9 6l6 6-6 6"/>'),
   };
 
@@ -863,7 +863,8 @@
       }
       if (data.status === "active" && call.role === "caller" && !call.offered) {
         call.offered = true;
-        if (call.refs) call.refs.status.textContent = "Connecting…";
+        stopTone(); // they picked up: the ringing stops at once
+        if (call.refs) call.refs.status.textContent = "Answered · connecting…";
         const pc = makePeer(call);
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
@@ -957,16 +958,16 @@
     }
   }
 
-  // Someone is calling this phone: a full-screen ring with a slide to answer
+  // Someone is calling this phone: slide right to answer, slide left to decline. No buttons.
   function showRinging(call) {
     startTone("ringtone");
     const caller = call.caller;
     const who = caller.name || caller.username;
-    const track = el("div", { class: "ic-slide" });
-    const handle = el("div", { class: "ic-handle", "aria-label": "Slide to answer", role: "slider", tabindex: "0" }, [el("span", { html: CI.chevrons })]);
-    const hint = el("span", { class: "ic-slide-text", text: "slide to answer" });
-    track.append(hint, handle);
-    const decline = el("button", { type: "button", class: "ic-end", "aria-label": "Decline", html: CI.hang });
+    const track = el("div", { class: "ic-slide ic-swipe" });
+    const handle = el("div", { class: "ic-handle", "aria-label": "Slide right to answer, left to decline", role: "slider", tabindex: "0" }, [el("span", { html: CI.chevrons })]);
+    const hintLeft = el("span", { class: "ic-hint ic-hint-left", text: "decline" });
+    const hintRight = el("span", { class: "ic-hint ic-hint-right", text: "answer" });
+    track.append(hintLeft, hintRight, handle);
     const overlay = el("div", { class: "ic-call is-incoming" + (call.video ? " is-video" : " is-voice"), role: "dialog", "aria-label": "Incoming call" }, [
       el("div", { class: "ic-top" }, [
         el("p", { class: "ic-kicker", text: call.video ? "Incoming video call" : "Incoming voice call" }),
@@ -975,32 +976,43 @@
       ]),
       el("div", { class: "ic-avatar" }, [avatarEl(caller.avatar || null, who, 150)]),
       el("div", { class: "ic-pad" }),
-      el("div", { class: "ic-incoming-actions" }, [
-        el("div", { class: "ic-cell" }, [decline, el("span", { class: "ic-label", text: "Decline" })]),
-      ]),
       track,
     ]);
     ringing = { call, overlay };
     document.body.append(overlay);
     document.body.classList.add("in-call");
 
-    decline.addEventListener("click", () => dismissRinging(true));
+    const pad = 4;
+    const size = () => handle.offsetWidth || 64;
+    const centre = () => Math.max(pad, (track.clientWidth - size()) / 2);
+    const far = () => Math.max(pad, track.clientWidth - size() - pad);
+    requestAnimationFrame(() => { handle.style.left = centre() + "px"; });
+    const showHints = (x) => {
+      const c = centre();
+      hintRight.style.opacity = String(Math.max(0, Math.min(1, (x - c) / Math.max(1, far() - c))));
+      hintLeft.style.opacity = String(Math.max(0, Math.min(1, (c - x) / Math.max(1, c - pad))));
+    };
     let drag = null;
-    const travel = () => Math.max(0, track.clientWidth - handle.offsetWidth - 8);
-    handle.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, id: e.pointerId }; handle.setPointerCapture(e.pointerId); handle.classList.add("dragging"); });
+    handle.addEventListener("pointerdown", (e) => {
+      drag = { x: e.clientX, base: parseFloat(handle.style.left) || centre(), id: e.pointerId };
+      handle.setPointerCapture(e.pointerId);
+      handle.classList.add("dragging");
+    });
     handle.addEventListener("pointermove", (e) => {
       if (!drag || e.pointerId !== drag.id) return;
-      const dx = Math.min(travel(), Math.max(0, e.clientX - drag.x));
-      handle.style.transform = `translateX(${dx}px)`;
-      hint.style.opacity = String(1 - dx / Math.max(1, travel()));
+      const x = Math.min(far(), Math.max(pad, drag.base + (e.clientX - drag.x)));
+      handle.style.left = x + "px";
+      showHints(x);
     });
     const release = (e) => {
       if (!drag || e.pointerId !== drag.id) return;
-      const dx = e.clientX - drag.x;
+      const x = parseFloat(handle.style.left) || centre();
       drag = null;
       handle.classList.remove("dragging");
-      if (dx >= travel() * 0.85) answerCall(call);
-      else { handle.style.transform = ""; hint.style.opacity = ""; }
+      const c = centre();
+      if (x >= c + (far() - c) * 0.8) answerCall(call);
+      else if (x <= c - (c - pad) * 0.8) dismissRinging(true);
+      else { handle.style.left = c + "px"; showHints(c); }
     };
     handle.addEventListener("pointerup", release);
     handle.addEventListener("pointercancel", release);
@@ -1055,7 +1067,13 @@
     } catch (_) {
       return;
     }
-    if (ringing && !(data && data.incoming)) { dismissRinging(false); return; }
+    if (ringing && !(data && data.incoming)) {
+      // The caller gave up before you answered: that is a missed call.
+      const gone = ringing.call;
+      dismissRinging(false);
+      recordMissed(gone.caller, gone.video);
+      return;
+    }
     const inc = data && data.incoming;
     if (inc && inc.caller && !ringing && !live) showRinging(inc);
   }
@@ -1077,6 +1095,11 @@
   function recordCall(name, video, startedAt, secs) {
     const list = readCallLog();
     list.unshift({ name: String(name), video: !!video, at: startedAt, secs: secs || 0 });
+    saveCallLog(list);
+  }
+  function recordMissed(caller, video) {
+    const list = readCallLog();
+    list.unshift({ name: String(caller.name || caller.username), video: !!video, at: Date.now(), secs: 0, missed: true });
     saveCallLog(list);
   }
   function fmtCallWhen(ts) {
@@ -1114,8 +1137,8 @@
       body.append(el("div", { class: "soc-action-list" }, list.map((c) => el("div", { class: "soc-call-entry" }, [
         el("span", { class: "soc-call-entry-icon", html: ICON_PHONE }),
         el("span", { class: "soc-call-entry-text" }, [
-          el("strong", { text: c.name }),
-          el("small", { text: fmtCallWhen(c.at) + " · " + fmtClock(c.secs || 0) }),
+          el("strong", { class: c.missed ? "soc-call-missed" : "", text: c.name }),
+          el("small", { class: c.missed ? "soc-call-missed" : "", text: (c.missed ? "Missed · " : "") + fmtCallWhen(c.at) + (c.missed ? "" : " · " + fmtClock(c.secs || 0)) }),
         ]),
       ]))));
       const clear = el("button", { type: "button", class: "soc-btn soc-danger", text: "Clear call log" });
@@ -3062,6 +3085,7 @@
       if (!last || last.mine) continue;
       if (last.id <= (notifiedUpTo[friend.username] || 0)) continue;
       notifiedUpTo[friend.username] = last.id;
+      if (last.id <= (seen[friend.username] || 0)) continue; // already read on this device: no banner again
       if (dm && dm.user.username === friend.username) {
         markSeen(friend.username, last.id); // already on screen
         continue;
