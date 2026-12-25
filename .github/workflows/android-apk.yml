@@ -1,0 +1,71 @@
+name: Build Zynk Android APK
+
+on:
+  push:
+    branches: [jarvisbot]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/android-apk.yml"
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Install Capacitor
+        run: |
+          npm init -y
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+
+      - name: Generate the Android project
+        run: |
+          npx cap add android
+          npx cap sync android
+
+      - name: Declare camera, microphone, vibration and notification permissions
+        run: |
+          MANIFEST=android/app/src/main/AndroidManifest.xml
+          python3 - "$MANIFEST" <<'PY'
+          import sys
+          path = sys.argv[1]
+          s = open(path).read()
+          perms = [
+            "android.permission.CAMERA",
+            "android.permission.RECORD_AUDIO",
+            "android.permission.MODIFY_AUDIO_SETTINGS",
+            "android.permission.VIBRATE",
+            "android.permission.POST_NOTIFICATIONS",
+            "android.permission.ACCESS_COARSE_LOCATION",
+            "android.permission.ACCESS_FINE_LOCATION",
+          ]
+          add = "".join(f'    <uses-permission android:name="{p}" />\n' for p in perms if p not in s)
+          s = s.replace("<application", add + "    <application", 1)
+          open(path, "w").write(s)
+          PY
+
+      - name: Build the debug APK
+        run: |
+          cd android
+          chmod +x ./gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Publish the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: zynk-debug-apk
+          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

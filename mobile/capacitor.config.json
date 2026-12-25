@@ -1,0 +1,14 @@
+{
+  "appId": "com.zynk.app",
+  "appName": "Zynk",
+  "webDir": "../app/static",
+  "server": {
+    "url": "https://jarvisbot-umohvictor799-2492.vercel.app",
+    "cleartext": false,
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  }
+}
