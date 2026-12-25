@@ -2533,15 +2533,24 @@ body .ic-call.is-incoming .ic-incoming-actions .ic-label { font-size: 14px; }
 
 /* ===== Bottom bar: a soft, flexible liquid pill that fits its tab, whatever the text size ===== */
 body nav#soc-tabs.soc-tabs .soc-liquid-blob {
-  top: 4px !important; bottom: 4px !important;
-  border-radius: 46% 54% 52% 48% / 58% 42% 58% 42% !important;
-  animation: zy-blob 6s ease-in-out infinite;
+  top: 6px !important; bottom: 6px !important; height: auto !important;
+  border-radius: 999px !important;
+  animation: none !important;
 }
-@keyframes zy-blob {
-  0%, 100% { border-radius: 46% 54% 52% 48% / 58% 42% 58% 42%; }
-  35% { border-radius: 56% 44% 42% 58% / 46% 56% 44% 54%; }
-  70% { border-radius: 50% 50% 60% 40% / 52% 40% 60% 48%; }
+body nav#soc-tabs.soc-tabs .soc-tab-icon .soc-avatar, body nav#soc-tabs.soc-tabs .soc-tab-icon img {
+  border-radius: 50% !important; overflow: hidden; object-fit: cover;
 }
+
+/* ===== Larger text: labels wrap inside their boxes instead of pushing things out of place ===== */
+.soc-name, .soc-handle, .soc-meta, .soc-convo-name, .soc-last, .soc-note, .soc-label, .soc-row-user > * { min-width: 0; overflow-wrap: anywhere; }
+.soc-btn, .primary-btn, .secondary-btn, .auth-submit, .auth-tabs button, .auth-skip, .auth-forgot, .soc-notify-btn {
+  white-space: normal !important; line-height: 1.25 !important; min-height: 44px; height: auto; text-align: center;
+}
+.sheet-head h2, .soc-screen-head h2, .soc-screen-head .soc-title, .title-large, .auth-brand h1 { overflow-wrap: anywhere; line-height: 1.2; }
+.soc-tab > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.zy-drop-title, .zy-drop-body { white-space: normal; }
+.auth-card, .soc-screen, .sheet-card { max-width: 100%; box-sizing: border-box; }
+.auth-card label span, .auth-error, .auth-reset-note { overflow-wrap: anywhere; }
 body nav#soc-tabs.soc-tabs .soc-tab { min-width: 0 !important; overflow: hidden !important; }
 body nav#soc-tabs.soc-tabs .soc-tab * { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 body nav#soc-tabs.soc-tabs .soc-tab span { font-size: clamp(10px, 3vw, 13px) !important; }
