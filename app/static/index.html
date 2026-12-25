@@ -11,8 +11,8 @@
   <link rel="icon" href="/static/icon.svg?v=25" />
   <link rel="manifest" href="/static/manifest.json?v=25" />
   <link rel="apple-touch-icon" href="/static/icon.svg?v=25" />
-  <link rel="stylesheet" href="/static/style.css?v=52" />
-  <link rel="stylesheet" href="/static/social.css?v=52" />
+  <link rel="stylesheet" href="/static/style.css?v=53" />
+  <link rel="stylesheet" href="/static/social.css?v=53" />
 </head>
 <body>
   <!-- Filter for the liquid navigation indicator -->
@@ -220,7 +220,20 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=52"></script>
-  <script src="/static/social.js?v=52"></script>
+  <script>
+    // Inside the Zynk Android app the pages live on the phone, so requests for the server need its full address.
+    (function () {
+      var SERVER = "https://jarvisbot-umohvictor799-2492.vercel.app";
+      var native = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+      if (!native) return;
+      var original = window.fetch.bind(window);
+      window.fetch = function (input, init) {
+        if (typeof input === "string" && input.charAt(0) === "/" && input.indexOf("/static/") !== 0) input = SERVER + input;
+        return original(input, init);
+      };
+    })();
+  </script>
+  <script src="/static/app.js?v=53"></script>
+  <script src="/static/social.js?v=53"></script>
 </body>
 </html>

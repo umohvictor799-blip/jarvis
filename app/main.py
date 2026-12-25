@@ -35,7 +35,7 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 # Only the app's own origins may call the API from a browser. Set ALLOWED_ORIGINS (comma-separated)
 # in the server environment to add more, for example http://localhost:8766 while developing.
-_DEFAULT_ORIGIN = "https://jarvisbot-umohvictor799-2492.vercel.app"
+_DEFAULT_ORIGIN = "https://jarvisbot-umohvictor799-2492.vercel.app,https://localhost"
 _ALLOWED_ORIGINS = [o.strip() for o in os.environ.get("ALLOWED_ORIGINS", _DEFAULT_ORIGIN).split(",") if o.strip()]
 app.add_middleware(
     CORSMiddleware,
@@ -625,7 +625,7 @@ class TypingRequest(BaseModel):
     ref: str = Field(max_length=60)
 
 
-class JarvisAsk(BaseModel):
+class ZynkAsk(BaseModel):
     question: str = Field(max_length=1000)
 
 
@@ -832,10 +832,10 @@ def maps_config() -> dict:
     return {"key": os.environ.get("GOOGLE_MAPS_API_KEY", "")}
 
 
-@app.post("/dm/{username}/jarvis")
-def ask_jarvis_in_dm(username: str, request: JarvisAsk, authorization: str | None = Header(default=None)) -> dict:
+@app.post("/dm/{username}/zynk-ai")
+def ask_zynk_in_dm(username: str, request: ZynkAsk, authorization: str | None = Header(default=None)) -> dict:
     account = _require_account(authorization)
-    return {"message": _social(lambda: social.ask_jarvis(account["id"], username, request.question))}
+    return {"message": _social(lambda: social.ask_zynk(account["id"], username, request.question))}
 
 
 @app.post("/dm/messages/{message_id}/react")

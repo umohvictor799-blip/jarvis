@@ -2586,7 +2586,7 @@
     const sendPlain = engine.sendNow;
     engine.sendNow = async (kind, content) => {
       const ok = await sendPlain(kind, content);
-      if (ok && kind === "text" && JARVIS_CALL.test(content)) askJarvis(engine, error, user, content);
+      if (ok && kind === "text" && ZYNK_CALL.test(content)) askZynk(engine, error, user, content);
       return ok;
     };
     const typing = attachTyping(parts.input, parts.composer, "dm", user.username);
@@ -4380,7 +4380,7 @@
 
   // ---------- Online dot, shared locations, the map and @Zynk in a chat ----------
   const PING_MS = 45000;
-  const JARVIS_CALL = /@(zynk|jarvis)\b/i;
+  const ZYNK_CALL = /@zynk\b/i;
   let mapsPromise = null;
   let sharingNow = false; // am I sharing my location right now
   let myLabel = "";
@@ -4440,7 +4440,7 @@
         if (!cfg.key) { mapsPromise = null; return null; }
         if (window.google && window.google.maps) return window.google.maps;
         return new Promise((resolve, reject) => {
-          const cb = "jarvisMaps" + Date.now();
+          const cb = "zynkMaps" + Date.now();
           window[cb] = () => resolve(window.google.maps);
           const script = document.createElement("script");
           script.src = "https://maps.googleapis.com/maps/api/js?key=" + encodeURIComponent(cfg.key) + "&callback=" + cb;
@@ -4664,16 +4664,16 @@
   }
 
   // "@Zynk <question>" in a chat: Zynk answers in the same chat, visible to both people.
-  async function askJarvis(engine, error, user, content) {
-    const question = content.replace(/@(zynk|jarvis)\b/gi, "").replace(/\s+/g, " ").trim();
+  async function askZynk(engine, error, user, content) {
+    const question = content.replace(/@zynk\b/gi, "").replace(/\s+/g, " ").trim();
     const thinking = {
-      id: "tmp-jarvis-" + Date.now(), mine: false, kind: "bot", text: "zynk_ai is thinking…",
+      id: "tmp-zynk-" + Date.now(), mine: false, kind: "bot", text: "zynk_ai is thinking…",
       at: new Date().toISOString(), read: false, reactions: [], pending: true,
     };
     engine.state.messages.push(thinking);
     engine.render();
     try {
-      await api(`/dm/${encodeURIComponent(user.username)}/jarvis`, { method: "POST", body: JSON.stringify({ question }) });
+      await api(`/dm/${encodeURIComponent(user.username)}/zynk-ai`, { method: "POST", body: JSON.stringify({ question }) });
     } catch (err) {
       error.textContent = err.message;
     } finally {

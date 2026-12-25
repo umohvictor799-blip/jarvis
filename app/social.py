@@ -532,7 +532,7 @@ JARVIS_CHAT_PROMPT = (
 )
 
 
-def ask_jarvis(account_id: int, username: str, question: str) -> dict:
+def ask_zynk(account_id: int, username: str, question: str) -> dict:
     """Brings Zynk into a chat: he answers the question, and both people see the answer."""
     clean = question.strip()
     if not clean:
