@@ -26,7 +26,18 @@
     const account = session();
     const headers = { "Content-Type": "application/json" };
     if (account) headers.Authorization = `Bearer ${account.token}`;
-    const send = () => fetch(path, { ...options, headers: { ...headers, ...(options.headers || {}) } });
+    // A request that gets no answer must not leave a screen stuck on "Loading": give up after 8 seconds.
+    const send = async () => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
+      try {
+        return await fetch(path, { ...options, signal: controller.signal, headers: { ...headers, ...(options.headers || {}) } });
+      } catch (err) {
+        throw new Error("No connection to Zynk. Check your internet and try again.");
+      } finally {
+        clearTimeout(timer);
+      }
+    };
     let response = await send();
     // A signed-in person is never asked to sign in because of a passing hiccup: retry once, then say we are reconnecting.
     if (response.status === 401 && account) {
@@ -1937,7 +1948,10 @@
           section("Sent requests", data.outgoing, () => [el("span", { class: "soc-pending", text: "Waiting" })]),
         );
       } catch (err) {
-        lists.textContent = err.message;
+        lists.replaceChildren(
+          el("p", { class: "soc-note", text: err.message }),
+          button("Try again", () => { lists.textContent = "Loading…"; return reload(); }),
+        );
       }
     }
 
@@ -1970,6 +1984,7 @@
           results.replaceChildren();
           return;
         }
+        results.replaceChildren(el("p", { class: "soc-note", text: "Searching…" }));
         try {
           const data = await api(`/users/search?q=${encodeURIComponent(q)}`);
           if (seq !== searchSeq) return; // a newer search has been typed since
