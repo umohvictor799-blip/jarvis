@@ -2614,3 +2614,23 @@ body .ic-end:active { transform: scale(0.94); }
 body .ic-end svg { width: 38px !important; height: 38px !important; fill: #ffffff !important; stroke: none !important; transform: none !important; }
 body .ic-end .ic-hang-shape { fill: #ffffff; }
 body .ic-end:active { filter: brightness(0.92); }
+
+/* ===== Chat bubbles, final: one clean shape, no stray corner wedge ===== */
+.msg-row .bubble::after { display: none !important; content: none !important; }
+.msg-row.in .bubble { border: 1px solid rgba(255, 255, 255, 0.07) !important; }
+.msg-row.out .bubble { border: 1px solid rgba(255, 255, 255, 0.12) !important; }
+.msg-row .bubble { border-radius: 18px !important; padding: 9px 13px 7px !important; }
+.msg-row.in .bubble { border-bottom-left-radius: 5px !important; }
+.msg-row.out .bubble { border-bottom-right-radius: 5px !important; }
+.msg-row .bubble .text { font-size: 16px !important; font-weight: 400 !important; }
+.msg-row .bubble .footer { margin-top: 3px !important; }
+
+/* ===== Voice note: only the icon. While recording, the icon pulses; no timer or hint text in the bar ===== */
+.composer .rec-hint, .composer .rec-time, .soc-rec-time, .composer .soc-rec-time { display: none !important; }
+.composer .rec-bar { gap: 0 !important; padding: 0 !important; background: transparent !important; border: 0 !important; }
+.composer .rec-bar .rec-dot { width: 10px !important; height: 10px !important; }
+body .msg-row.in .bubble::after, body .msg-row.out .bubble::after, body .msg-row .bubble::after { content: none !important; display: none !important; }
+
+/* Call timer: shown under the status once the call is connected */
+body .ic-timer { margin: 4px 0 0; font-size: 22px; font-weight: 600; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+body .ic-timer[hidden] { display: none; }

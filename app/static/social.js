@@ -647,6 +647,7 @@
     live = null;
     clearInterval(call.poll);
     clearInterval(call.clock);
+    clearTimeout(call.connectTimer);
     if (call.rec && call.rec.recorder && call.rec.recorder.state !== "inactive") call.rec.recorder.stop();
     if (call.pc) { try { call.pc.close(); } catch (_) { /* already closed */ } }
     if (call.local) call.local.getTracks().forEach((t) => t.stop());
@@ -668,7 +669,9 @@
     const kicker = el("p", { class: "ic-kicker", text: call.video ? "Video call" : "Voice call" });
     const name = el("h2", { class: "ic-name", text: call.name });
     const status = el("p", { class: "ic-status", text: "Calling…" });
-    const btn = (label, icon, cls) => el("button", { type: "button", class: "ic-btn" + (cls ? " " + cls : ""), "aria-label": label, html: icon });
+    const timer = el("p", { class: "ic-timer", text: "00:00" });
+    timer.hidden = true;
+    const btn =(label, icon, cls) => el("button", { type: "button", class: "ic-btn" + (cls ? " " + cls : ""), "aria-label": label, html: icon });
     const labelled = (label, button) => el("div", { class: "ic-cell" }, [button, el("span", { class: "ic-label", text: label })]);
     const speakerBtn = btn("Speaker", CI.speaker);
     const muteBtn = btn("Mute", CI.mic);
@@ -681,14 +684,14 @@
     const overlay = el("div", { class: "ic-call" + (call.video ? " is-video" : " is-voice"), role: "dialog", "aria-label": call.video ? "Video call" : "Voice call" }, [
       remoteVideo,
       localVideo,
-      el("div", { class: "ic-top" }, [kicker, name, status]),
+      el("div", { class: "ic-top" }, [kicker, name, status, timer]),
       avatar,
       el("div", { class: "ic-pad" }),
       el("div", { class: "ic-controls" }, cells),
       el("div", { class: "ic-endrow" }, [endBtn]),
     ]);
     call.overlay = overlay;
-    call.refs = { remoteVideo, localVideo, avatar, status, speakerBtn, muteBtn, videoBtn, flipBtn, recBtn };
+    call.refs = { remoteVideo, localVideo, avatar, status, timer, speakerBtn, muteBtn, videoBtn, flipBtn, recBtn };
     speakerBtn.addEventListener("click", () => toggleSpeaker(call));
     muteBtn.addEventListener("click", () => toggleMute(call));
     if (call.video) {
@@ -795,6 +798,26 @@
     paintCall(call);
   }
 
+  // The call timer: mm:ss, or h:mm:ss once the call passes an hour
+  function callClock(call) {
+    const secs = Math.max(0, Math.round((Date.now() - call.connectedAt) / 1000));
+    const h = Math.floor(secs / 3600);
+    const m = String(Math.floor((secs % 3600) / 60)).padStart(2, "0");
+    const s = String(secs % 60).padStart(2, "0");
+    return h ? `${h}:${m}:${s}` : `${m}:${s}`;
+  }
+  function paintClock(call) {
+    if (call.refs && call.connectedAt) call.refs.timer.textContent = callClock(call);
+  }
+
+  // Phones often block sound until the person taps. If the first play is refused, the next tap on the call screen starts it.
+  function playRemote(call) {
+    if (!call.audio) return;
+    call.audio.play().catch(() => {
+      if (call.overlay) call.overlay.addEventListener("click", () => { if (call.audio) call.audio.play().catch(() => {}); }, { once: true });
+    });
+  }
+
   function makePeer(call) {
     const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
     call.pc = pc;
@@ -811,21 +834,30 @@
           document.body.append(call.audio);
         }
         call.audio.srcObject = call.remote;
-        call.audio.play().catch(() => {});
+        playRemote(call);
       }
       if (e.track.kind === "video" && call.refs) call.refs.remoteVideo.srcObject = call.remote;
     };
+    // If the two phones cannot reach each other, say so instead of waiting on "Connecting…" forever
+    call.connectTimer = setTimeout(() => {
+      if (live !== call || call.connectedAt) return;
+      if (call.refs) call.refs.status.textContent = "Couldn't connect. Check that both phones are online.";
+      setTimeout(() => { if (live === call && !call.connectedAt) finishCall("The call could not connect.", true); }, 4000);
+    }, 30000);
     pc.onconnectionstatechange = () => {
       if (!live || live !== call) return;
-      if (pc.connectionState === "connected" && !call.connectedAt) {
-        call.connectedAt = Date.now();
+      if (pc.connectionState === "connected") {
+        clearTimeout(call.connectTimer);
         stopTone();
-        call.clock = setInterval(() => { if (call.refs) call.refs.status.textContent = "Ongoing call · " + fmtClock(Math.round((Date.now() - call.connectedAt) / 1000)); }, 1000);
-        if (call.refs) call.refs.status.textContent = "Ongoing call · 00:00";
+        if (!call.connectedAt) {
+          call.connectedAt = Date.now();
+          call.clock = setInterval(() => paintClock(call), 1000);
+        }
+        if (call.refs) { call.refs.status.textContent = "Ongoing call"; call.refs.timer.hidden = false; }
+        paintClock(call);
         paintCall(call);
       }
       if (pc.connectionState === "disconnected" && call.refs) call.refs.status.textContent = "Reconnecting…";
-      if (pc.connectionState === "connected" && call.refs && call.connectedAt) call.refs.status.textContent = "Ongoing call · " + fmtClock(Math.round((Date.now() - call.connectedAt) / 1000));
       if (pc.connectionState === "failed") finishCall("The connection was lost.", true);
     };
     return pc;
@@ -874,7 +906,7 @@
       if (data.status === "active" && call.role === "caller" && !call.offered) {
         call.offered = true;
         stopTone(); // they picked up: the ringing stops at once
-        if (call.refs) call.refs.status.textContent = "Ongoing call";
+        if (call.refs) call.refs.status.textContent = "Connecting…";
         const pc = call.pc || makePeer(call);
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
@@ -1064,7 +1096,7 @@
     live = call;
     document.body.classList.add("in-call");
     const overlay = buildCallScreen(call);
-    call.refs.status.textContent = "Ongoing call";
+    call.refs.status.textContent = "Connecting…";
     document.body.append(overlay);
     makePeer(call);
     watchCall(call);
