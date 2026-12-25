@@ -746,6 +746,14 @@ def call_ice(authorization: str | None = Header(default=None)) -> dict:
     secret = os.environ.get("TURN_CREDENTIAL", "").strip()
     if urls and user and secret:
         servers.append({"urls": urls, "username": user, "credential": secret})
+    else:
+        # Stopgap until the server has its own TURN account: Metered's public test relay, so calls still
+        # connect between different networks. Replace with TURN_URLS / TURN_USERNAME / TURN_CREDENTIAL.
+        servers.append({
+            "urls": ["turn:openrelay.metered.ca:80", "turn:openrelay.metered.ca:443", "turn:openrelay.metered.ca:443?transport=tcp"],
+            "username": "openrelayproject",
+            "credential": "openrelayproject",
+        })
     return {"iceServers": servers}
 
 
