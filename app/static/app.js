@@ -1191,14 +1191,6 @@
     window.dispatchEvent(new Event("zynk-account-changed"));
   }
 
-  function skipAuth() {
-    if (!currentAccount()) {
-      try { localStorage.setItem(GUEST_KEY, "1"); } catch (_) { /* storage blocked */ }
-      greetIfEmpty(activeChat());
-      renderAll(true);
-    }
-    hideAuth();
-  }
 
   async function submitAuth(e) {
     e.preventDefault();
@@ -1256,7 +1248,7 @@
   }
 
   function openReset() {
-    const hideIds = ["auth-form", "auth-forgot", "auth-skip", "google-slot", "auth-or"];
+    const hideIds = ["auth-form", "auth-forgot", "google-slot", "auth-or"];
     resetHidden = hideIds.map((id) => [id, $(id).hidden]);
     hideIds.forEach((id) => { $(id).hidden = true; });
     document.querySelector(".auth-tabs").hidden = true;
@@ -2152,7 +2144,6 @@
   $("auth-form").addEventListener("submit", submitAuth);
   $("auth-tab-in").addEventListener("click", () => setAuthMode("signin"));
   $("auth-tab-up").addEventListener("click", () => setAuthMode("signup"));
-  $("auth-skip").addEventListener("click", skipAuth);
   setUpGoogle();
   $("accounts-btn").addEventListener("click", () => openSheet("Accounts", (body) => renderAccounts(body)));
   // The splash closes as soon as the screen is ready, even if the sign-in check is still running.

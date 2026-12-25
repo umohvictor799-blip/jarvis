@@ -2487,3 +2487,24 @@ body .ic-local[hidden], body .ic-call.is-voice .ic-local { display: none !import
   background: #ffffff !important; color: #1e3a8a !important; font-size: 14px; font-weight: 700;
   -webkit-text-fill-color: #1e3a8a; cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,.25);
 }
+
+/* ===== Sign-in card: text is always readable in light and dark mode ===== */
+.auth-card, .auth-card h1, .auth-card label span, .auth-card .auth-reset-note { color: #14121f !important; }
+[data-theme="dark"] .auth-card, [data-theme="dark"] .auth-card h1, [data-theme="dark"] .auth-card label span,
+[data-theme="dark"] .auth-card .auth-reset-note { color: #f0f4f6 !important; }
+.auth-card .auth-tabs button:not(.active) { color: #14121f !important; }
+[data-theme="dark"] .auth-card .auth-tabs button:not(.active) { color: #f0f4f6 !important; }
+
+/* ===== Composer: the message field takes the room left after the buttons, like WhatsApp ===== */
+.composer, #chat .composer, .soc-dm-composer { flex-wrap: wrap !important; gap: 4px !important; }
+.composer textarea, .composer #input, #chat .composer textarea, .soc-dm-composer textarea {
+  flex: 1 1 0 !important; width: auto !important; min-width: 0 !important;
+  max-height: 120px !important; overflow-y: auto !important; white-space: pre-wrap !important;
+  word-break: break-word !important; padding: 9px 14px !important; box-sizing: border-box !important;
+}
+.composer .icon-btn, .composer .attach-btn, .composer .comp-btn, .composer .soc-camera, .composer .soc-attach,
+.composer .send-btn, .composer .soc-mic, #chat .composer > button:not(.soc-camera) {
+  width: 36px !important; height: 36px !important; min-width: 36px !important; flex: 0 0 36px !important; padding: 0 !important;
+}
+.composer .send-btn, .composer .soc-mic { border-radius: 50% !important; }
+.composer .attach-bar, .composer .reply-bar, .composer .emoji-tray, .composer .rec-bar { flex: 0 0 100% !important; }

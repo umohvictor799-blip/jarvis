@@ -1,3 +1,5 @@
+import hashlib
+import inspect
 """Shared Postgres connection (Neon through Vercel). Everything is optional: with no DATABASE_URL the
 app runs without accounts and without long-term memory."""
 
@@ -25,7 +27,7 @@ def _get_pool():
 
             _pool = ConnectionPool(
                 DATABASE_URL,
-                min_size=0,
+                min_size=1,
                 max_size=3,
                 max_idle=60,
                 timeout=8,
@@ -44,9 +46,19 @@ def connect():
 
     global _schema_ready
     if not _schema_ready:
+        # A new server instance used to re-run all the table statements (one round trip each) before its first
+        # request. Now it checks a stored fingerprint of the setup code and runs the statements only when it changed.
         conn = psycopg.connect(DATABASE_URL, connect_timeout=5)
         try:
-            _create_tables(conn)
+            conn.execute("CREATE TABLE IF NOT EXISTS schema_meta (key text PRIMARY KEY, value text NOT NULL)")
+            row = conn.execute("SELECT value FROM schema_meta WHERE key = 'schema'").fetchone()
+            if not row or row[0] != SCHEMA_VERSION:
+                _create_tables(conn)
+                conn.execute(
+                    "INSERT INTO schema_meta (key, value) VALUES ('schema', %s) "
+                    "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+                    (SCHEMA_VERSION,),
+                )
             conn.commit()
         finally:
             conn.close()
@@ -329,3 +341,10 @@ def _create_tables(conn) -> None:
         " at TIMESTAMPTZ NOT NULL DEFAULT now())"
     )
     conn.execute("CREATE INDEX IF NOT EXISTS auth_attempts_bucket_at ON auth_attempts (bucket, at)")
+
+
+# A fingerprint of the table setup code: when it changes, the setup runs once more on the next start.
+try:
+    SCHEMA_VERSION = hashlib.sha256(inspect.getsource(_create_tables).encode()).hexdigest()[:16]
+except (OSError, TypeError):  # no source available: run the setup on each start, as before
+    SCHEMA_VERSION = "always"
