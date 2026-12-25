@@ -2969,6 +2969,23 @@
   }
 
 
+  // In-app drop-down: a glass card slides down from the top when a message arrives while Zynk is open.
+  // Tap it to open the chat; it leaves by itself after a few seconds.
+  function dropNote(title, body, onTap) {
+    document.querySelectorAll(".zy-drop").forEach((n) => n.remove());
+    const note = el("div", { class: "zy-drop", role: "status" }, [
+      el("div", { class: "zy-drop-title", text: title }),
+      el("div", { class: "zy-drop-body", text: body }),
+    ]);
+    note.addEventListener("click", () => { note.remove(); if (onTap) onTap(); });
+    document.body.append(note);
+    requestAnimationFrame(() => requestAnimationFrame(() => note.classList.add("show")));
+    setTimeout(() => {
+      note.classList.remove("show");
+      setTimeout(() => note.remove(), 400);
+    }, 4500);
+  }
+
   // A phone notification when the app is in the background and notifications are switched on.
   async function systemNotify(title, body, key) {
     try {
@@ -3053,6 +3070,7 @@
       const text = last.kind === "added" ? `${name} added you`
         : last.kind === "voice" ? `${name} sent a voice note`
         : `${name}: ${last.text}`;
+      if (!document.hidden && !isMuted("dm:" + friend.username)) dropNote(name, text.replace(name + ": ", ""), () => openDm(friend));
       systemNotify("Zynk", text, "dm:" + friend.username);
     }
     renderConvos();
