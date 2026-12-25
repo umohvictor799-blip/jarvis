@@ -596,7 +596,15 @@
 
   // ---------- Live calls: ring a friend, they slide to answer, then the two phones talk directly (WebRTC) ----------
   // The server only rings the other phone and carries the connection details; the voice and video go phone to phone.
-  const ICE_SERVERS = [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }];
+  let ICE_SERVERS = [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }];
+  let iceLoaded = null;
+  // The relay settings come from the server, so calls can get through between different mobile networks.
+  function loadIce() {
+    if (!iceLoaded) {
+      iceLoaded = api("/calls/ice").then((d) => { if (d && Array.isArray(d.iceServers) && d.iceServers.length) ICE_SERVERS = d.iceServers; }).catch(() => {});
+    }
+    return iceLoaded;
+  }
   const CALL_POLL_MS = 1000;   // while on a call: fetch connection details
   const RING_CHECK_MS = 2500;  // while the app is open: is anyone ringing me?
   const CI = {
@@ -812,10 +820,12 @@
       if (pc.connectionState === "connected" && !call.connectedAt) {
         call.connectedAt = Date.now();
         stopTone();
-        call.clock = setInterval(() => { if (call.refs) call.refs.status.textContent = fmtClock(Math.round((Date.now() - call.connectedAt) / 1000)); }, 1000);
-        if (call.refs) call.refs.status.textContent = "00:00";
+        call.clock = setInterval(() => { if (call.refs) call.refs.status.textContent = "Ongoing call · " + fmtClock(Math.round((Date.now() - call.connectedAt) / 1000)); }, 1000);
+        if (call.refs) call.refs.status.textContent = "Ongoing call · 00:00";
         paintCall(call);
       }
+      if (pc.connectionState === "disconnected" && call.refs) call.refs.status.textContent = "Reconnecting…";
+      if (pc.connectionState === "connected" && call.refs && call.connectedAt) call.refs.status.textContent = "Ongoing call · " + fmtClock(Math.round((Date.now() - call.connectedAt) / 1000));
       if (pc.connectionState === "failed") finishCall("The connection was lost.", true);
     };
     return pc;
@@ -864,8 +874,8 @@
       if (data.status === "active" && call.role === "caller" && !call.offered) {
         call.offered = true;
         stopTone(); // they picked up: the ringing stops at once
-        if (call.refs) call.refs.status.textContent = "Answered · connecting…";
-        const pc = makePeer(call);
+        if (call.refs) call.refs.status.textContent = "Ongoing call";
+        const pc = call.pc || makePeer(call);
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
         sendSignal("offer", JSON.stringify(pc.localDescription));
@@ -899,6 +909,7 @@
       return;
     }
     call.avatar = null;
+    await loadIce();
     const overlay = buildCallScreen(call);
     document.body.append(overlay);
     try {
@@ -1048,11 +1059,12 @@
       notifyProfile(err.message);
       return;
     }
+    await loadIce();
     dismissRinging(false);
     live = call;
     document.body.classList.add("in-call");
     const overlay = buildCallScreen(call);
-    call.refs.status.textContent = "Connecting…";
+    call.refs.status.textContent = "Ongoing call";
     document.body.append(overlay);
     makePeer(call);
     watchCall(call);

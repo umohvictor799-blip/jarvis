@@ -735,6 +735,20 @@ def start_call(username: str, request: CallRequest, authorization: str | None = 
     return {"call": _social(lambda: calls.start(account["id"], username, request.video))}
 
 
+@app.get("/calls/ice")
+def call_ice(authorization: str | None = Header(default=None)) -> dict:
+    """How the two phones find each other. STUN always; a TURN relay too when the server has one configured,
+    so a call still connects when the two phones are on different networks."""
+    _require_account(authorization)
+    servers: list[dict] = [{"urls": "stun:stun.l.google.com:19302"}, {"urls": "stun:stun1.l.google.com:19302"}]
+    urls = [u.strip() for u in os.environ.get("TURN_URLS", "").split(",") if u.strip()]
+    user = os.environ.get("TURN_USERNAME", "").strip()
+    secret = os.environ.get("TURN_CREDENTIAL", "").strip()
+    if urls and user and secret:
+        servers.append({"urls": urls, "username": user, "credential": secret})
+    return {"iceServers": servers}
+
+
 @app.get("/calls/state")
 def call_state(authorization: str | None = Header(default=None)) -> dict:
     account = _require_account(authorization)
