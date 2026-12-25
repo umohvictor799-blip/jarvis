@@ -1982,8 +1982,11 @@
         const seq = ++searchSeq;
         if (q.length < 2) {
           results.replaceChildren();
+          lists.hidden = false;
           return;
         }
+        // While a search is on, only its results show: the friends lists wait underneath.
+        lists.hidden = true;
         results.replaceChildren(el("p", { class: "soc-note", text: "Searching…" }));
         try {
           const data = await api(`/users/search?q=${encodeURIComponent(q)}`);
@@ -1998,7 +2001,12 @@
               : [el("p", { class: "soc-note", text: "No one found with that name." })]),
           );
         } catch (err) {
-          if (seq === searchSeq) results.textContent = err.message;
+          if (seq === searchSeq) {
+            results.replaceChildren(
+              el("p", { class: "soc-note", text: err.message }),
+              button("Try again", () => searchInput.dispatchEvent(new Event("input"))),
+            );
+          }
         }
       }, 120);
     });
