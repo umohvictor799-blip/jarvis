@@ -2674,3 +2674,16 @@ body .soc-voice .soc-voice-bars { flex: 1 1 0 !important; min-width: 0 !importan
 body .soc-voice .soc-voice-bar { min-height: 4px !important; width: auto !important; min-width: 0 !important; flex: 1 1 0 !important; border-radius: 3px !important; }
 body .soc-voice .soc-voice-time, body .soc-voice .soc-voice-speed { flex: 0 0 auto !important; }
 body .soc-voice .soc-voice-speed { margin-left: 0 !important; }
+
+/* Voice note recording: the bar shows a red timer where the text box was, and the mic pulses red */
+body .composer .soc-mic.recording { color: #ef4444 !important; animation: soc-pulse 0.9s ease-in-out infinite !important; }
+body .composer .soc-rec-time[hidden] { display: none !important; }
+body .composer .soc-rec-time:not([hidden]) {
+  display: inline-flex !important; flex: 1 1 0 !important; min-width: 0 !important; height: 40px !important; align-items: center !important;
+  padding: 0 16px !important; border-radius: 22px !important; background: rgba(239, 68, 68, .14) !important; color: #ef4444 !important;
+  font-size: 15px !important; font-weight: 700 !important; font-variant-numeric: tabular-nums !important; white-space: nowrap !important;
+}
+body .composer:has(.soc-mic.recording) textarea, body .composer:has(.soc-mic.recording) #input,
+body .composer:has(.soc-mic.recording) .soc-camera { display: none !important; }
+body .composer:has(.soc-mic.recording) .attach-btn, body .composer:has(.soc-mic.recording) .comp-btn, body .composer:has(.soc-mic.recording) .send-btn { display: none !important; }
+body .composer:has(.soc-mic.recording) .soc-clip, body .composer:has(.soc-mic.recording) .soc-emoji-btn { display: none !important; }
