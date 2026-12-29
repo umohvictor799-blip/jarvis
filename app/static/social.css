@@ -2399,7 +2399,6 @@ html[data-bubble="square"] .msg-row .bubble { border-radius: 6px !important; }
 body .composer .send-btn { color: var(--bubble-out, #6d7cff) !important; }
 
 body .soc-voice { background: transparent !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; }
-body .soc-voice .soc-voice-bars, body .soc-voice .soc-voice-time, body .soc-voice .soc-voice-speed { display: none !important; }
 body .soc-voice .soc-voice-play { width: 38px !important; height: 38px !important; }
 
 body .soc-loc-tiles { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); aspect-ratio: 1 / 1; width: 100%; overflow: hidden; border-radius: 18px; background: #1b2430; }
@@ -2667,3 +2666,11 @@ body .composer .soc-mic, body .composer .soc-camera { color: #7b8498 !important;
 body .composer .attach-bar, body .composer .reply-bar, body .composer .emoji-tray, body .composer .rec-bar { flex: 0 0 100% !important; }
 body .composer.recording .rec-bar { display: flex !important; }
 body .composer .soc-mic, body .composer #mic-btn, body .composer .soc-mic:hover { background: transparent !important; background-color: transparent !important; box-shadow: none !important; border: 0 !important; }
+
+/* Voice notes: the normal voice-note wave, time and speed stay visible */
+body .soc-voice .soc-voice-bars { display: flex !important; height: 30px !important; }
+body .soc-voice .soc-voice-time, body .soc-voice .soc-voice-speed { display: inline-flex !important; }
+body .soc-voice .soc-voice-bars { flex: 1 1 0 !important; min-width: 0 !important; width: 0 !important; overflow: hidden !important; gap: 2px !important; }
+body .soc-voice .soc-voice-bar { min-height: 4px !important; width: auto !important; min-width: 0 !important; flex: 1 1 0 !important; border-radius: 3px !important; }
+body .soc-voice .soc-voice-time, body .soc-voice .soc-voice-speed { flex: 0 0 auto !important; }
+body .soc-voice .soc-voice-speed { margin-left: 0 !important; }

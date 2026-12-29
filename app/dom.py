@@ -31,9 +31,10 @@ ACTIVE_NOW = "interval '2 minutes'"
 
 
 def check_key(given: str | None) -> None:
-    expected = os.environ.get("DOM_KEY", "")
+    # ZYNK_DOM is the name the key now has in the server environment; DOM_KEY is still read so an older setup keeps working.
+    expected = (os.environ.get("ZYNK_DOM") or os.environ.get("DOM_KEY") or "").strip()
     if not expected:
-        raise HTTPException(status_code=503, detail="Zynk DOM is not set up. Add DOM_KEY in the server environment.")
+        raise HTTPException(status_code=503, detail="Zynk DOM is not set up. Add ZYNK_DOM in the server environment.")
     if not given or not hmac.compare_digest(given.encode("utf-8"), expected.encode("utf-8")):
         raise HTTPException(status_code=401, detail="Wrong key.")
 
