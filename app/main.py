@@ -620,6 +620,17 @@ class ReactRequest(BaseModel):
     emoji: str = Field(max_length=16)
 
 
+class EditRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+
+
+class ReportRequest(BaseModel):
+    username: str = Field(min_length=1, max_length=64)
+    reason: str = Field(max_length=32)
+    message_id: int | None = None
+    scope: str | None = Field(default=None, max_length=8)
+
+
 class TypingRequest(BaseModel):
     scope: str = Field(max_length=10)
     ref: str = Field(max_length=60)
@@ -870,6 +881,37 @@ def react_dm(message_id: int, request: ReactRequest, authorization: str | None =
 def react_group(message_id: int, request: ReactRequest, authorization: str | None = Header(default=None)) -> dict:
     account = _require_account(authorization)
     return _social(lambda: engage.react(account["id"], "group", message_id, request.emoji))
+
+
+@app.put("/dm/messages/{message_id}")
+def edit_dm(message_id: int, request: EditRequest, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return _social(lambda: social.edit_message(account["id"], message_id, request.text))
+
+
+@app.delete("/dm/messages/{message_id}")
+def delete_dm(message_id: int, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return _social(lambda: social.delete_message(account["id"], message_id))
+
+
+@app.put("/groups/messages/{message_id}")
+def edit_group_msg(message_id: int, request: EditRequest, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return _social(lambda: groups.edit_group_message(account["id"], message_id, request.text))
+
+
+@app.delete("/groups/messages/{message_id}")
+def delete_group_msg(message_id: int, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    return _social(lambda: groups.delete_group_message(account["id"], message_id))
+
+
+@app.post("/reports")
+def report_person(request: ReportRequest, authorization: str | None = Header(default=None)) -> dict:
+    account = _require_account(authorization)
+    _social(lambda: social.report(account["id"], request.username, request.reason, request.message_id, request.scope))
+    return {"ok": True}
 
 
 @app.get("/dm/inbox")

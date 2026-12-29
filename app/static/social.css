@@ -2687,3 +2687,21 @@ body .composer:has(.soc-mic.recording) textarea, body .composer:has(.soc-mic.rec
 body .composer:has(.soc-mic.recording) .soc-camera { display: none !important; }
 body .composer:has(.soc-mic.recording) .attach-btn, body .composer:has(.soc-mic.recording) .comp-btn, body .composer:has(.soc-mic.recording) .send-btn { display: none !important; }
 body .composer:has(.soc-mic.recording) .soc-clip, body .composer:has(.soc-mic.recording) .soc-emoji-btn { display: none !important; }
+
+/* Deleted, edited, editing, search in chat, per-chat wallpaper, recording wave */
+body .soc-deleted { font-style: italic; opacity: .72; font-size: 15px; }
+body .soc-edited { font-size: 11px; opacity: .6; margin-right: 6px; }
+body .soc-edit-input { width: 100%; box-sizing: border-box; min-height: 90px; padding: 10px 12px; border-radius: 14px; border: 1px solid rgba(127,140,160,.35); background: rgba(127,140,160,.08); color: inherit; font: inherit; font-size: 16px; resize: vertical; }
+body .soc-edit { display: grid; gap: 10px; }
+body .soc-chat-search { display: flex; align-items: center; gap: 6px; padding: 8px 10px; background: rgba(20,22,34,.72); border-bottom: 1px solid rgba(255,255,255,.1); }
+body .soc-chat-search input { flex: 1 1 auto; min-width: 0; padding: 8px 12px; border-radius: 999px; border: 0; background: rgba(255,255,255,.1); color: inherit; font: inherit; font-size: 15px; }
+body .soc-find-count { font-size: 12px; opacity: .75; white-space: nowrap; }
+body .soc-find-btn { width: 32px; height: 32px; border-radius: 50%; border: 0; background: rgba(255,255,255,.1); color: inherit; font-size: 18px; cursor: pointer; }
+body .msg-row.soc-hit .bubble { box-shadow: 0 0 0 2px rgba(250,204,21,.55) !important; }
+body .msg-row.soc-hit-current .bubble { box-shadow: 0 0 0 2px #facc15 !important; }
+body .soc-wall-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
+body .soc-wall-choice { position: relative; height: 84px; border-radius: 14px; border: 1px solid rgba(255,255,255,.16); cursor: pointer; overflow: hidden; }
+body .soc-wall-choice span { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 6px; font-size: 12px; color: #fff; background: rgba(0,0,0,.4); }
+body .soc-rec-wave { display: inline-flex; align-items: center; gap: 2px; height: 20px; margin-left: 10px; }
+body .soc-rec-bar { display: inline-block; width: 3px; height: 12%; border-radius: 2px; background: currentColor; transition: height .1s linear; }
+body .soc-rec-clock { margin-right: 2px; }

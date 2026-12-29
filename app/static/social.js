@@ -164,6 +164,40 @@
   const FOLLOW_KEY = "zynk.follows";
   const LOCK_KEY = "zynk.lockhash";
   const UNLOCK_KEY = "zynk.unlocked";
+  const BIO_KEY = "zynk.biocred"; // the phone's fingerprint or face credential id, optional; used only with the PIN lock
+
+  const bioSupported = () => !!(window.PublicKeyCredential && navigator.credentials && navigator.credentials.create);
+  const toB64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+  const fromB64 = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+  // Sets up the fingerprint or face unlock on this phone (the phone checks it; nothing leaves the device)
+  async function enableFingerprint() {
+    const cred = await navigator.credentials.create({
+      publicKey: {
+        challenge: crypto.getRandomValues(new Uint8Array(32)),
+        rp: { name: "Zynk", id: location.hostname },
+        user: { id: crypto.getRandomValues(new Uint8Array(16)), name: "zynk-lock", displayName: "Zynk lock" },
+        pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+        authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "discouraged" },
+        timeout: 60000,
+      },
+    });
+    if (!cred) throw new Error("Fingerprint was not set up.");
+    localStorage.setItem(BIO_KEY, toB64(cred.rawId));
+  }
+  async function unlockWithFingerprint() {
+    const id = localStorage.getItem(BIO_KEY);
+    if (!id) throw new Error("Fingerprint is not set up.");
+    const assertion = await navigator.credentials.get({
+      publicKey: {
+        challenge: crypto.getRandomValues(new Uint8Array(32)),
+        rpId: location.hostname,
+        allowCredentials: [{ type: "public-key", id: fromB64(id) }],
+        userVerification: "required",
+        timeout: 60000,
+      },
+    });
+    if (!assertion) throw new Error("Fingerprint did not match.");
+  }
 
   function readSet(key) {
     try { return new Set(JSON.parse(localStorage.getItem(key) || "[]")); } catch (_) { return new Set(); }
@@ -324,7 +358,7 @@
   }
 
   // Message actions shown in the hold menu. Each gets the row and bubble it was opened from.
-  function messageMenu(msg) {
+  function messageMenu(msg, opts = {}) {
     const id = String(msg.id);
     const items = [{ label: "Copy", run: () => copyText(msg.text || quoteText(msg)) }];
     items.push({
@@ -332,11 +366,75 @@
       run: (row, bubble) => { const on = toggleIn(MSGPIN_KEY, id); bubble.classList.toggle("soc-msg-pinned", on); },
     });
     if (msg.kind === "text" || msg.kind === "bot" || !msg.kind) items.push({ label: "Forward", run: () => openForward(msg.text) });
+    if (msg.mine && msg.kind === "text" && opts.editMessage) items.push({ label: "Edit", run: () => openEditMessage(msg, opts) });
     items.push({
-      label: "Delete",
+      label: msg.mine && opts.deleteMessage ? "Delete for me" : "Delete",
       run: (row) => { toggleIn(HIDDEN_KEY, id); row.remove(); },
     });
+    if (msg.mine && opts.deleteMessage) items.push({ label: "Delete for everyone", run: () => confirmDeleteEveryone(msg, opts) });
+    if (!msg.mine && opts.scope) items.push({ label: "Report", run: () => openReport({ username: msg.sender_username || opts.reportTo, messageId: msg.id, scope: opts.scope }) });
     return items;
+  }
+
+  // Edit, delete for everyone and report: the sheets behind the message menu
+  function openEditMessage(msg, opts) {
+    const area = el("textarea", { rows: "3", class: "soc-edit-input", "aria-label": "Message text" });
+    area.value = msg.text || "";
+    const note = el("p", { class: "soc-note" });
+    const save = el("button", { type: "button", class: "soc-btn", text: "Save" });
+    save.addEventListener("click", async () => {
+      const text = area.value.trim();
+      if (!text) { note.textContent = "Write something, or delete the message instead."; return; }
+      save.disabled = true;
+      try {
+        await opts.editMessage(msg.id, text);
+        $("sheet").hidden = true;
+        if (opts.changed) opts.changed();
+      } catch (err) {
+        note.textContent = err.message;
+        save.disabled = false;
+      }
+    });
+    openSheetWith("Edit message", el("div", { class: "soc-edit" }, [area, save, note]));
+  }
+
+  function confirmDeleteEveryone(msg, opts) {
+    const note = el("p", { class: "soc-note", text: "This removes the message for everyone in this chat. It cannot be undone." });
+    const confirm = el("button", { type: "button", class: "soc-btn soc-danger", text: "Delete for everyone" });
+    confirm.addEventListener("click", async () => {
+      confirm.disabled = true;
+      try {
+        await opts.deleteMessage(msg.id);
+        $("sheet").hidden = true;
+        if (opts.changed) opts.changed();
+      } catch (err) {
+        note.textContent = err.message;
+        confirm.disabled = false;
+      }
+    });
+    openSheetWith("Delete message?", el("div", {}, [note, confirm]));
+  }
+
+  const REPORT_REASONS = [["spam", "Spam"], ["harassment", "Harassment"], ["scam", "Scam or fraud"], ["inappropriate", "Inappropriate content"], ["other", "Something else"]];
+  // target: { username, messageId?, scope? }. The other person is not told.
+  function openReport(target) {
+    const note = el("p", { class: "soc-note", text: "Pick the reason. Reports are read by the Zynk team. The other person is not told." });
+    const list = el("div", { class: "soc-action-list" });
+    REPORT_REASONS.forEach(([value, label]) => {
+      const btn = el("button", { type: "button", class: "soc-btn soc-ghost", text: label });
+      btn.addEventListener("click", async () => {
+        btn.disabled = true;
+        try {
+          await api("/reports", { method: "POST", body: JSON.stringify({ username: target.username, reason: value, message_id: target.messageId || null, scope: target.scope || null }) });
+          openSheetWith("Report sent", el("p", { class: "soc-note", text: "Thanks. We will look at this." }));
+        } catch (err) {
+          note.textContent = err.message;
+          btn.disabled = false;
+        }
+      });
+      list.append(btn);
+    });
+    openSheetWith("Report", el("div", {}, [note, list]));
   }
 
   function forwardButton(label, send) {
@@ -416,6 +514,17 @@
         }
       }
     };
+    const bioBtn = el("button", { type: "button", class: "soc-btn soc-ghost", text: "Use fingerprint or face" });
+    bioBtn.hidden = !(bioSupported() && localStorage.getItem(BIO_KEY));
+    bioBtn.addEventListener("click", async () => {
+      try {
+        await unlockWithFingerprint();
+        sessionStorage.setItem(UNLOCK_KEY, "1");
+        overlay.remove();
+      } catch (_) {
+        note.textContent = "Fingerprint did not match. Enter your PIN.";
+      }
+    });
     const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "back"].map((k) => {
       if (!k) return el("span");
       const btn = el("button", { type: "button", class: "soc-key", text: k === "back" ? "⌫" : k, "aria-label": k === "back" ? "Delete" : k });
@@ -428,9 +537,11 @@
         dots,
         note,
         el("div", { class: "soc-keypad" }, keys),
+        bioBtn,
       ]),
     ]);
     document.body.append(overlay);
+    if (!bioBtn.hidden) bioBtn.click();
   }
 
   // Log out of this account on this phone. Greyed out when nobody is signed in.
@@ -458,12 +569,27 @@
         paint();
       });
       const nodes = [
-        el("p", { class: "soc-note", text: "Zynk asks for this PIN when it opens. Fingerprint or Face ID needs the installed app, so it is not available in the browser." }),
+        el("p", { class: "soc-note", text: "Zynk asks for this PIN when it opens. The PIN is optional." }),
         pin1, pin2, save,
       ];
+      if (on && bioSupported()) {
+        const has = !!localStorage.getItem(BIO_KEY);
+        const bio = el("button", { type: "button", class: "soc-btn soc-ghost", text: has ? "Turn off fingerprint unlock" : "Use fingerprint or face to unlock (optional)" });
+        bio.addEventListener("click", async () => {
+          if (has) { localStorage.removeItem(BIO_KEY); status.textContent = "Fingerprint unlock is off."; paint(); return; }
+          try {
+            await enableFingerprint();
+            status.textContent = "Fingerprint unlock is on. Your PIN still works.";
+            paint();
+          } catch (err) {
+            status.textContent = "Fingerprint could not be set up on this phone. Your PIN still works.";
+          }
+        });
+        nodes.push(bio);
+      }
       if (on) {
         const off = el("button", { type: "button", class: "soc-btn soc-ghost", text: "Remove app lock" });
-        off.addEventListener("click", () => { localStorage.removeItem(LOCK_KEY); status.textContent = "App lock is off."; paint(); });
+        off.addEventListener("click", () => { localStorage.removeItem(LOCK_KEY); localStorage.removeItem(BIO_KEY); status.textContent = "App lock is off."; paint(); });
         nodes.push(off);
       }
       nodes.push(status);
@@ -2311,6 +2437,14 @@
       return el("div", { class: "soc-event", text: opts.eventText ? opts.eventText(msg) : "" });
     }
     if (msg.kind === "event") return el("div", { class: "soc-event", text: `${msg.sender} ${msg.text}` });
+    if (msg.kind === "deleted") {
+      return el("div", { class: "msg-row " + (msg.mine ? "out" : "in") }, [
+        el("div", { class: "bubble" }, [
+          el("span", { class: "soc-deleted", text: "This message was deleted" }),
+          el("div", { class: "footer" }, [el("span", { text: timeOf(msg.at) })]),
+        ]),
+      ]);
+    }
     let body;
     if (msg.kind === "voice") {
       if (!voiceNodes.has(msg.id)) {
@@ -2336,11 +2470,11 @@
       msg.reply ? quoteBlock(msg.reply) : null,
       body,
       reactionChips(msg, pick),
-      el("div", { class: "footer" }, [el("span", { text: timeOf(msg.at) }), ticks]),
+      el("div", { class: "footer" }, [msg.edited ? el("span", { class: "soc-edited", text: "edited" }) : null, el("span", { text: timeOf(msg.at) }), ticks].filter(Boolean)),
     ].filter(Boolean));
     const row = el("div", { class: "msg-row " + (mine ? "out" : "in") + (msg.pending ? " pending" : "") }, [bubble]);
     if (readSet(MSGPIN_KEY).has(String(msg.id))) bubble.classList.add("soc-msg-pinned");
-    holdToReact(row, bubble, msg, pick, opts.reply, messageMenu(msg));
+    holdToReact(row, bubble, msg, pick, opts.reply, messageMenu(msg, opts));
     let lastTap = 0;
     row.addEventListener("click", (event) => {
       if (msg.pending || event.target.closest("button, audio, video, .soc-voice, .soc-react")) return;
@@ -2485,18 +2619,44 @@
     let stream = null;
     let timer = 0;
     let started = 0;
+    // While recording: the clock, and a wave that moves with the voice coming in
+    const clock = el("span", { class: "soc-rec-clock" });
+    const bars = Array.from({ length: 16 }, () => el("span", { class: "soc-rec-bar" }));
+    const wave = el("span", { class: "soc-rec-wave" }, bars);
+    let analyser = null;
+    let audioCtx = null;
+    let level = new Uint8Array(0);
+    let waveTimer = 0;
+    const drawWave = () => {
+      if (!analyser) return;
+      analyser.getByteTimeDomainData(level);
+      let peak = 0;
+      for (let i = 0; i < level.length; i += 1) peak = Math.max(peak, Math.abs(level[i] - 128));
+      const loud = Math.min(1, peak / 30);
+      bars.forEach((bar, i) => {
+        const wobble = 0.3 + 0.7 * Math.abs(Math.sin(Date.now() / 110 + i * 0.9));
+        bar.style.height = `${Math.max(12, Math.round(loud * wobble * 100))}%`;
+      });
+    };
+    const stopWave = () => {
+      clearInterval(waveTimer);
+      waveTimer = 0;
+      if (audioCtx) { audioCtx.close().catch(() => {}); audioCtx = null; }
+      analyser = null;
+    };
 
     const stop = () => {
       if (recorder && recorder.state !== "inactive") recorder.stop();
       button.classList.remove("recording");
       clearInterval(timer);
       timer = 0;
+      stopWave();
       timeEl.hidden = true;
-      timeEl.textContent = "";
+      timeEl.replaceChildren();
     };
     const tick = () => {
       const secs = Math.floor((Date.now() - started) / 1000);
-      timeEl.textContent = `● ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
+      clock.textContent = `● ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
       if (secs >= 60) stop();
     };
     const toDataUrl = (blob) => new Promise((resolve, reject) => {
@@ -2540,8 +2700,21 @@
         }
       };
       recorder.start();
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AC();
+        const source = audioCtx.createMediaStreamSource(stream);
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 256;
+        source.connect(analyser);
+        level = new Uint8Array(analyser.fftSize);
+        waveTimer = setInterval(drawWave, 100);
+      } catch (_) {
+        stopWave(); // no wave on this phone; the clock still shows
+      }
       button.classList.add("recording");
       started = Date.now();
+      timeEl.replaceChildren(clock, wave);
       timeEl.hidden = false;
       tick();
       timer = setInterval(tick, 500);
@@ -2651,6 +2824,7 @@
     wireDraft(parts.input, "dm:" + user.username, parts.composer);
     // The chat's parts go into the pane before the extras (suggestions, jump-to-latest) are placed around the composer
     pane.append(header, list, error, parts.composer);
+    applyChatWallpaper(user.username, list);
 
     attachAssist(pane, list, parts);
     app.append(pane);
@@ -2662,6 +2836,9 @@
       isOpen: () => !!dm && dm.pane === pane,
       eventText: (msg) => (msg.mine ? `You added ${displayName(user)}` : `${displayName(user)} added you`),
       react: (msg, emoji) => reactTo(engine, error, msg, emoji, `/dm/messages/${msg.id}/react`),
+      editMessage: (id, text) => api(`/dm/messages/${id}`, { method: "PUT", body: JSON.stringify({ text }) }),
+      deleteMessage: (id) => api(`/dm/messages/${id}`, { method: "DELETE" }),
+      scope: "dm", reportTo: user.username, changed: () => engine.refresh(),
       fetchMessages: () => api(`/dm/${enc}`).then((d) => d.messages),
       postMessage: (kind, content, replyTo) => api(`/dm/${enc}`, { method: "POST", body: JSON.stringify({ kind, text: content, reply_to: replyTo || null }) }).then((d) => d.message),
       onFetched: (saved) => {
@@ -2963,6 +3140,7 @@
     const name = displayName(friend);
     if (last.kind === "added") return last.mine ? `You added ${name}` : `${name} added you`;
     if (last.kind === "bot") return "zynk_ai: " + last.text;
+    if (last.kind === "deleted") return (last.mine ? "You: " : "") + "This message was deleted";
     if (last.kind === "voice") return (last.mine ? "You: " : "") + "Voice note";
     if (last.kind === "image") return (last.mine ? "You: " : "") + "Photo";
     if (last.kind === "video") return (last.mine ? "You: " : "") + "Video";
@@ -2987,6 +3165,7 @@
     const badge = unread > 0 && !muted ? el("span", { class: "soc-badge", text: unread > 99 ? "99+" : String(unread) }) : null;
     const line = friend.typing ? typingDots()
       : draft ? el("span", { class: "soc-draft", text: "Draft: " + draft })
+      : last && last.kind === "deleted" ? el("span", { text: (last.mine ? "You: " : "") + "This message was deleted" })
       : last && last.kind === "voice" ? el("span", { html: (last.mine ? "You: " : "") + MIC_INLINE + " Voice note" })
       : el("span", { text: last ? lineFor(friend, last) : "Say hello" });
     const row = el("button", { class: "soc-convo" + (unread > 0 ? " unseen" : "") + (pinned ? " pinned" : ""), type: "button", "data-search": `${displayName(friend)} ${friend.username}`.toLowerCase() }, [
@@ -4140,6 +4319,7 @@
     const parts = buildComposer();
     wireDraft(parts.input, "group:" + id, parts.composer);
     pane.append(header, banner, list, error, parts.composer);
+    applyChatWallpaper("group:" + id, list);
     attachAssist(pane, list, parts);
     app.append(pane);
     app.classList.add("show-chat", "soc-open");
@@ -4150,6 +4330,9 @@
       showSender: true,
       isOpen: () => !!gp && gp.id === id,
       react: (msg, emoji) => reactTo(engine, error, msg, emoji, `/groups/messages/${msg.id}/react`),
+      editMessage: (id, text) => api(`/groups/messages/${id}`, { method: "PUT", body: JSON.stringify({ text }) }),
+      deleteMessage: (id) => api(`/groups/messages/${id}`, { method: "DELETE" }),
+      scope: "group", changed: () => engine.refresh(),
       fetchMessages: () => api(`/groups/${id}/messages`).then((d) => d.messages),
       postMessage: (kind, content, replyTo) => api(`/groups/${id}/messages`, { method: "POST", body: JSON.stringify({ kind, text: content, reply_to: replyTo || null }) }).then((d) => d.message),
     });
@@ -4258,7 +4441,12 @@
     }, true);
     leave.classList.add("soc-danger");
 
+    const groupSearch = el("button", { type: "button", class: "soc-btn soc-ghost", text: "Search in chat" });
+    groupSearch.addEventListener("click", () => { closeScreen(); if (gp && gp.id === id) startChatSearch(gp.pane, gp.list); });
+    const groupWall = el("button", { type: "button", class: "soc-btn soc-ghost", text: "Wallpaper for this chat" });
+    groupWall.addEventListener("click", () => { closeScreen(); if (gp && gp.id === id) openChatWallpaper("group:" + id, gp.list); });
     body.replaceChildren(
+      el("div", { class: "soc-section" }, [groupSearch, groupWall]),
       el("p", { class: "soc-label", text: "Group name" }),
       el("div", { class: "soc-name-row" }, [nameInput, isAdmin ? saveName : el("span", { class: "soc-note", text: "Only admins can rename the group." })]),
       el("p", { class: "soc-label soc-recent", text: `${info.members.length} members` }),
@@ -4735,10 +4923,83 @@
       });
       const look = el("button", { type: "button", class: "soc-btn soc-ghost", text: "Chat settings" });
       look.addEventListener("click", () => { closeScreen(); openChatSettings(); });
-      body.append(look, rename, block, note);
+      const search = el("button", { type: "button", class: "soc-btn soc-ghost", text: "Search in chat" });
+      search.addEventListener("click", () => { closeScreen(); if (dm && dm.user.username === user.username) startChatSearch(dm.pane, dm.list); });
+      const wall = el("button", { type: "button", class: "soc-btn soc-ghost", text: "Wallpaper for this chat" });
+      wall.addEventListener("click", () => { closeScreen(); if (dm && dm.user.username === user.username) openChatWallpaper(user.username, dm.list); });
+      const report = el("button", { type: "button", class: "soc-btn soc-danger", text: `Report @${user.username}` });
+      report.addEventListener("click", () => { closeScreen(); openReport({ username: user.username, scope: "dm" }); });
+      body.append(search, wall, look, rename, block, note, report);
     };
     paint();
     openScreen("Chat options", body);
+  }
+
+  // ---------- Search inside one chat: highlights matching messages and moves between them ----------
+  function startChatSearch(pane, list) {
+    const open = pane.querySelector(".soc-chat-search");
+    if (open) { open.querySelector("input").focus(); return; }
+    const input = el("input", { type: "search", placeholder: "Search in this chat", autocapitalize: "none", autocorrect: "off", "aria-label": "Search in this chat" });
+    const count = el("span", { class: "soc-find-count" });
+    const prev = el("button", { type: "button", class: "soc-find-btn", "aria-label": "Previous match", text: "‹" });
+    const next = el("button", { type: "button", class: "soc-find-btn", "aria-label": "Next match", text: "›" });
+    const close = el("button", { type: "button", class: "soc-find-btn", "aria-label": "Close search", text: "✕" });
+    const bar = el("div", { class: "soc-chat-search" }, [input, count, prev, next, close]);
+    list.before(bar);
+    let hits = [];
+    let at = -1;
+    const clear = () => list.querySelectorAll(".soc-hit, .soc-hit-current").forEach((n) => n.classList.remove("soc-hit", "soc-hit-current"));
+    const show = () => {
+      list.querySelectorAll(".soc-hit-current").forEach((n) => n.classList.remove("soc-hit-current"));
+      count.textContent = hits.length ? `${at + 1} of ${hits.length}` : (input.value.trim() ? "No matches" : "");
+      if (at >= 0) { hits[at].classList.add("soc-hit-current"); hits[at].scrollIntoView({ block: "center" }); }
+    };
+    input.addEventListener("input", () => {
+      clear();
+      const q = input.value.trim().toLowerCase();
+      hits = q ? Array.from(list.querySelectorAll(".msg-row")).filter((row) => {
+        const t = row.querySelector(".text");
+        return t && t.textContent.toLowerCase().includes(q);
+      }) : [];
+      hits.forEach((row) => row.classList.add("soc-hit"));
+      at = hits.length - 1;
+      show();
+    });
+    prev.addEventListener("click", () => { if (hits.length) { at = (at - 1 + hits.length) % hits.length; show(); } });
+    next.addEventListener("click", () => { if (hits.length) { at = (at + 1) % hits.length; show(); } });
+    close.addEventListener("click", () => { clear(); bar.remove(); });
+    input.focus();
+  }
+
+  // ---------- Wallpaper for one chat: overrides the Appearance wallpaper for this chat only ----------
+  function chatWallKey(key) { return "zynk.chatwall." + key; }
+  function applyChatWallpaper(key, list) {
+    let stored = "";
+    try { stored = localStorage.getItem(chatWallKey(key)) || ""; } catch (_) { stored = ""; }
+    if (!stored) { list.style.removeProperty("--chat-wallpaper-image"); return; }
+    if (stored === "Plain") { list.style.setProperty("--chat-wallpaper-image", "none"); return; }
+    const value = wallpaperValue(stored);
+    if (value) list.style.setProperty("--chat-wallpaper-image", value);
+    else list.style.removeProperty("--chat-wallpaper-image");
+  }
+  function openChatWallpaper(key, list) {
+    const grid = el("div", { class: "soc-wall-grid" });
+    const choices = [{ name: "Default", value: "" }].concat(WALLPAPERS);
+    choices.forEach((item) => {
+      const btn = el("button", { type: "button", class: "soc-wall-choice", "aria-label": item.name, title: item.name });
+      btn.style.background = item.value || "var(--body-bg)";
+      btn.append(el("span", { text: item.name }));
+      btn.addEventListener("click", () => {
+        try {
+          if (item.name === "Default") localStorage.removeItem(chatWallKey(key));
+          else localStorage.setItem(chatWallKey(key), item.name);
+        } catch (_) { /* storage blocked */ }
+        applyChatWallpaper(key, list);
+        $("sheet").hidden = true;
+      });
+      grid.append(btn);
+    });
+    openSheetWith("Chat wallpaper", el("div", {}, [el("p", { class: "soc-note", text: "Only this chat changes. Default follows Appearance." }), grid]));
   }
 
   function openMap(focusUsername) {

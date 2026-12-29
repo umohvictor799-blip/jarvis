@@ -219,16 +219,17 @@ def group_messages(account_id: int, group_id: int) -> list[dict]:
         _require_member(conn, group_id, account_id)
         rows = conn.execute(
             "SELECT m.id, m.sender_id, COALESCE(NULLIF(a.name, ''), a.username), m.content, m.kind, m.created_at, "
-            "m.reply_name, m.reply_text "
+            "m.reply_name, m.reply_text, m.edited_at, a.username "
             "FROM group_messages m LEFT JOIN accounts a ON a.id = m.sender_id "
             "WHERE m.group_id = %s ORDER BY m.id DESC LIMIT 200",
             (group_id,),
         ).fetchall()
         reacts = reactions_for(conn, "group", [r[0] for r in rows], account_id)
     return [
-        {"id": r[0], "mine": r[1] == account_id, "sender": r[2] or "Someone", "text": r[3], "kind": r[4],
-         "at": r[5].isoformat(), "reactions": reacts.get(r[0], []),
-         "reply": {"name": r[6], "text": r[7]} if r[6] else None}
+        {"id": r[0], "mine": r[1] == account_id, "sender": r[2] or "Someone", "text": "" if r[4] == "deleted" else r[3],
+         "kind": r[4], "at": r[5].isoformat(), "reactions": reacts.get(r[0], []),
+         "reply": {"name": r[6], "text": r[7]} if r[6] else None, "edited": r[8] is not None,
+         "sender_username": r[9]}
         for r in reversed(rows)
     ]
 
@@ -264,3 +265,36 @@ def send_group_message(account_id: int, group_id: int, text: str, kind: str = "t
     return {"id": row[0], "mine": True, "sender": sender, "text": clean, "kind": kind,
             "at": row[1].isoformat(), "reactions": [],
             "reply": {"name": reply_name, "text": reply_text} if reply_name else None}
+
+
+def edit_group_message(account_id: int, message_id: int, text: str) -> dict:
+    """Changes the text of a message you sent in a group. Only text messages can be edited."""
+    with db.connect() as conn:
+        row = conn.execute("SELECT group_id, sender_id, kind FROM group_messages WHERE id = %s", (message_id,)).fetchone()
+        if not row:
+            raise SocialError("That message is gone.")
+        _require_member(conn, row[0], account_id)
+        if row[1] != account_id:
+            raise SocialError("You can only edit your own messages.")
+        if row[2] != "text":
+            raise SocialError("Only text messages can be edited.")
+        clean = check_content(conn, account_id, "text", text, max_text=MAX_GROUP_TEXT)
+        conn.execute("UPDATE group_messages SET content = %s, edited_at = now() WHERE id = %s", (clean, message_id))
+    return {"id": message_id, "text": clean, "edited": True}
+
+
+def delete_group_message(account_id: int, message_id: int) -> dict:
+    """Deletes a group message for everyone. The sender or a group admin can do it."""
+    with db.connect() as conn:
+        row = conn.execute("SELECT group_id, sender_id FROM group_messages WHERE id = %s", (message_id,)).fetchone()
+        if not row:
+            raise SocialError("That message is gone.")
+        role = _require_member(conn, row[0], account_id)
+        if row[1] != account_id and role != "admin":
+            raise SocialError("You can only delete your own messages.")
+        conn.execute(
+            "UPDATE group_messages SET kind = 'deleted', content = '', deleted_at = now(), "
+            "reply_name = NULL, reply_text = NULL WHERE id = %s",
+            (message_id,),
+        )
+    return {"id": message_id, "deleted": True}

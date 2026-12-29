@@ -264,6 +264,9 @@ def _create_tables(conn) -> None:
     for table in ("direct_messages", "group_messages"):
         conn.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS reply_name TEXT")
         conn.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS reply_text TEXT")
+        # Edits and deletes for everyone: a deleted message keeps its row and shows as "deleted".
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS edited_at TIMESTAMPTZ")
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ")
     # A status comment also lands in the chat as a message that points at the status (shown with its photo or video).
     conn.execute("ALTER TABLE direct_messages ADD COLUMN IF NOT EXISTS status_id INTEGER")
     # Blocks: a blocked person cannot message the blocker, and the blocker cannot message them.
@@ -273,6 +276,17 @@ def _create_tables(conn) -> None:
         " blocked_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,"
         " created_at TIMESTAMPTZ NOT NULL DEFAULT now(),"
         " PRIMARY KEY (blocker_id, blocked_id))"
+    )
+    # Reports: someone flags a person (and optionally one message) for review. Kept for the admin to read.
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS reports ("
+        " id SERIAL PRIMARY KEY,"
+        " reporter_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,"
+        " reported_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,"
+        " message_id INTEGER,"
+        " scope TEXT,"
+        " reason TEXT NOT NULL,"
+        " created_at TIMESTAMPTZ NOT NULL DEFAULT now())"
     )
     conn.execute(
         "CREATE TABLE IF NOT EXISTS calls ("

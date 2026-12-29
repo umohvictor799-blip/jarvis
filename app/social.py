@@ -204,7 +204,7 @@ def messages_with(account_id: int, username: str, limit: int = 100) -> list[dict
             (other, account_id),
         )
         rows = conn.execute(
-            "SELECT m.id, m.sender_id, m.content, m.created_at, m.kind, m.read_at, m.reply_name, m.reply_text, "
+            "SELECT m.id, m.sender_id, m.content, m.created_at, m.kind, m.read_at, m.reply_name, m.reply_text, m.edited_at, "
             "st.kind, st.content FROM direct_messages m LEFT JOIN statuses st ON st.id = m.status_id "
             "WHERE ((m.sender_id = %s AND m.recipient_id = %s) OR (m.sender_id = %s AND m.recipient_id = %s)) "
             "AND (m.expires_at IS NULL OR m.expires_at > now()) "
@@ -220,21 +220,24 @@ def messages_with(account_id: int, username: str, limit: int = 100) -> list[dict
 
 
 def _message(row, account_id: int) -> dict:
+    # Row layout: id, sender, content, created_at, kind, read_at, reply_name, reply_text, edited_at, [status kind, status content]
     reply = {"name": row[6], "text": row[7]} if len(row) > 7 and row[6] else None
+    kind = row[4]
     message = {
         "id": row[0],
         "mine": row[1] == account_id,
-        "text": row[2],
+        "text": "" if kind == "deleted" else row[2],
         "at": row[3].isoformat(),
-        "kind": row[4],
+        "kind": kind,
         "read": row[5] is not None,
         "reactions": [],
         "reply": reply,
+        "edited": len(row) > 8 and row[8] is not None,
     }
-    if row[4] == "status" and len(row) > 9:
+    if kind == "status" and len(row) > 10:
         # The status the comment was made on: its photo or video (or text) comes with the message.
         # kind is None when the status has already passed its 24 hours.
-        message["status"] = {"kind": row[8], "content": row[9], "gone": row[8] is None}
+        message["status"] = {"kind": row[9], "content": row[10], "gone": row[9] is None}
     return message
 
 
@@ -389,6 +392,50 @@ def _dm_quote(conn, account_id: int, other: int, reply_to: int | None) -> tuple:
         (reply_to, account_id, other, other, account_id),
     ).fetchone()
     return (row[0], quote_text(row[2], row[1])) if row else (None, None)
+
+
+REPORT_REASONS = ("spam", "harassment", "scam", "inappropriate", "other")
+
+
+def edit_message(account_id: int, message_id: int, text: str) -> dict:
+    """Changes the text of a message you sent. Only text messages can be edited."""
+    with db.connect() as conn:
+        row = conn.execute("SELECT sender_id, kind FROM direct_messages WHERE id = %s", (message_id,)).fetchone()
+        if not row or row[0] != account_id:
+            raise SocialError("You can only edit your own messages.")
+        if row[1] != "text":
+            raise SocialError("Only text messages can be edited.")
+        clean = check_content(conn, account_id, "text", text)
+        conn.execute("UPDATE direct_messages SET content = %s, edited_at = now() WHERE id = %s", (clean, message_id))
+    return {"id": message_id, "text": clean, "edited": True}
+
+
+def delete_message(account_id: int, message_id: int) -> dict:
+    """Deletes a message you sent for both people. It stays in the chat as 'This message was deleted'."""
+    with db.connect() as conn:
+        row = conn.execute("SELECT sender_id FROM direct_messages WHERE id = %s", (message_id,)).fetchone()
+        if not row or row[0] != account_id:
+            raise SocialError("You can only delete your own messages.")
+        conn.execute(
+            "UPDATE direct_messages SET kind = 'deleted', content = '', deleted_at = now(), "
+            "reply_name = NULL, reply_text = NULL WHERE id = %s",
+            (message_id,),
+        )
+    return {"id": message_id, "deleted": True}
+
+
+def report(account_id: int, username: str, reason: str, message_id: int | None = None, scope: str | None = None) -> None:
+    """Flags a person, or one message, for review. Nothing is shown to the other person."""
+    if reason not in REPORT_REASONS:
+        raise SocialError("Choose a reason for the report.")
+    with db.connect() as conn:
+        other = _account_id_for(conn, username)
+        if other == account_id:
+            raise SocialError("You cannot report yourself.")
+        conn.execute(
+            "INSERT INTO reports (reporter_id, reported_id, message_id, scope, reason) VALUES (%s, %s, %s, %s, %s)",
+            (account_id, other, message_id, scope if scope in ("dm", "group") else None, reason),
+        )
 
 
 def set_block(account_id: int, username: str, blocked: bool) -> None:
