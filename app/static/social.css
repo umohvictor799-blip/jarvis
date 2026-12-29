@@ -2634,3 +2634,36 @@ body .msg-row.in .bubble::after, body .msg-row.out .bubble::after, body .msg-row
 /* Call timer: shown under the status once the call is connected */
 body .ic-timer { margin: 4px 0 0; font-size: 22px; font-weight: 600; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
 body .ic-timer[hidden] { display: none; }
+
+/* ---- One message bar for every chat (Zynk AI, friends, groups), laid out like the Zynk AI bar in the screenshot ----
+   Glass bar, actions on the sides (attach / emoji / camera on the left; voice note and send on the right), text pill in the middle. */
+body .composer {
+  display: flex !important; flex-wrap: wrap !important; align-items: center !important;
+  gap: 4px !important; margin: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+  padding: 6px 8px !important; border-radius: 28px !important;
+  background: rgba(255, 255, 255, .72) !important; border: 1px solid rgba(0, 0, 0, .08) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .12) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(140%) !important; backdrop-filter: blur(18px) saturate(140%) !important;
+}
+body[data-theme="dark"] .composer, [data-theme="dark"] body .composer {
+  background: rgba(20, 22, 34, .6) !important; border-color: rgba(255, 255, 255, .12) !important; box-shadow: 0 8px 24px rgba(0, 0, 0, .3) !important;
+}
+body .composer textarea, body .composer #input {
+  flex: 1 1 0 !important; width: 0 !important; min-width: 0 !important; min-height: 40px !important; max-height: 120px !important;
+  padding: 10px 16px !important; margin: 0 !important; border: 0 !important; border-radius: 22px !important;
+  background: rgba(0, 0, 0, .05) !important; box-shadow: none !important; outline: none !important;
+  font-size: 16px !important; line-height: 1.35 !important; color: inherit !important; resize: none !important;
+}
+[data-theme="dark"] body .composer textarea, [data-theme="dark"] body .composer #input, body[data-theme="dark"] .composer textarea { background: rgba(255, 255, 255, .08) !important; }
+body .composer > button {
+  flex: 0 0 auto !important; width: 40px !important; height: 40px !important; min-width: 40px !important; padding: 0 !important;
+  display: inline-flex !important; align-items: center !important; justify-content: center !important;
+  border: 0 !important; border-radius: 50% !important; background: transparent !important; background-image: none !important;
+  box-shadow: none !important; color: #7b8498 !important;
+}
+body .composer > button svg { width: 24px !important; height: 24px !important; }
+body .composer .send-btn { color: #6d7cff !important; }
+body .composer .soc-mic, body .composer .soc-camera { color: #7b8498 !important; }
+body .composer .attach-bar, body .composer .reply-bar, body .composer .emoji-tray, body .composer .rec-bar { flex: 0 0 100% !important; }
+body .composer.recording .rec-bar { display: flex !important; }
+body .composer .soc-mic, body .composer #mic-btn, body .composer .soc-mic:hover { background: transparent !important; background-color: transparent !important; box-shadow: none !important; border: 0 !important; }
